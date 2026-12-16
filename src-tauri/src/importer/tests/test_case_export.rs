@@ -110,7 +110,7 @@ fn test_export_sequence_creates_valid_zip() {
     let mut archive = zip::ZipArchive::new(file).unwrap();
     let mut entry_names: Vec<String> = Vec::new();
     for i in 0..archive.len() {
-        entry_names.push(archive.by_index(i).unwrap().name().to_string());
+        entry_names.push(archive.by_index(i).unwrap().name().unwrap().to_string());
     }
     assert!(entry_names.contains(&"sequence.json".to_string()));
     assert!(entry_names.contains(&"69063/manifest.json".to_string()));
@@ -194,7 +194,7 @@ fn test_export_sequence_empty_list_creates_valid_zip() {
     let file = fs::File::open(&export_path).unwrap();
     let mut archive = zip::ZipArchive::new(file).unwrap();
     assert_eq!(archive.len(), 1, "Should contain only sequence.json");
-    assert_eq!(archive.by_index(0).unwrap().name(), "sequence.json");
+    assert_eq!(archive.by_index(0).unwrap().name().unwrap(), "sequence.json");
 }
 
 /// Regression: export_aaocase should NOT produce a saves.json entry in the ZIP.
@@ -232,7 +232,7 @@ fn test_export_aaocase_no_saves_json_in_zip() {
     let file = fs::File::open(&export_path).unwrap();
     let mut archive = zip::ZipArchive::new(file).unwrap();
     let entry_names: Vec<String> = (0..archive.len())
-        .map(|i| archive.by_index(i).unwrap().name().to_string())
+        .map(|i| archive.by_index(i).unwrap().name().unwrap().to_string())
         .collect();
     assert!(!entry_names.contains(&"saves.json".to_string()),
         "Current export should not contain saves.json");
@@ -280,7 +280,7 @@ fn test_export_sequence_no_saves_json_in_zip() {
     let file = fs::File::open(&export_path).unwrap();
     let mut archive = zip::ZipArchive::new(file).unwrap();
     let entry_names: Vec<String> = (0..archive.len())
-        .map(|i| archive.by_index(i).unwrap().name().to_string())
+        .map(|i| archive.by_index(i).unwrap().name().unwrap().to_string())
         .collect();
     assert!(!entry_names.contains(&"saves.json".to_string()),
         "Current sequence export should not contain saves.json");
@@ -326,7 +326,7 @@ fn test_export_aaocase_with_saves() {
     let file = fs::File::open(&export_path).unwrap();
     let mut archive = zip::ZipArchive::new(file).unwrap();
     let entry_names: Vec<String> = (0..archive.len())
-        .map(|i| archive.by_index(i).unwrap().name().to_string())
+        .map(|i| archive.by_index(i).unwrap().name().unwrap().to_string())
         .collect();
     assert!(entry_names.contains(&"saves.json".to_string()),
         "Export with saves should contain saves.json");
@@ -380,7 +380,7 @@ fn test_export_sequence_with_saves() {
     let file = fs::File::open(&zip_path).unwrap();
     let mut archive = zip::ZipArchive::new(file).unwrap();
     let entry_names: Vec<String> = (0..archive.len())
-        .map(|i| archive.by_index(i).unwrap().name().to_string())
+        .map(|i| archive.by_index(i).unwrap().name().unwrap().to_string())
         .collect();
     assert!(entry_names.contains(&"saves.json".to_string()),
         "Sequence export with saves should contain saves.json");
@@ -426,7 +426,7 @@ fn test_export_with_none_saves_is_backward_compatible() {
     let file = fs::File::open(&zip_path).unwrap();
     let mut archive = zip::ZipArchive::new(file).unwrap();
     let entry_names: Vec<String> = (0..archive.len())
-        .map(|i| archive.by_index(i).unwrap().name().to_string())
+        .map(|i| archive.by_index(i).unwrap().name().unwrap().to_string())
         .collect();
     assert!(!entry_names.contains(&"saves.json".to_string()));
 

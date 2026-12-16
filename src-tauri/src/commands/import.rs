@@ -291,7 +291,9 @@ fn detect_file_type(path: &std::path::Path) -> Option<String> {
         if let Ok(file) = std::fs::File::open(path) {
             if let Ok(mut archive) = zip::ZipArchive::new(file) {
                 let names: Vec<String> = (0..archive.len())
-                    .filter_map(|i| archive.by_index(i).ok().map(|f| f.name().to_string()))
+                    .filter_map(|i| {
+                        archive.by_index(i).ok().and_then(|f| f.name().ok().map(|n| n.to_string()))
+                    })
                     .collect();
                 if names.iter().any(|n| n == "manifest.json" || n.ends_with("/manifest.json")) {
                     return Some("aaocase".to_string());

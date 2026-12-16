@@ -212,7 +212,7 @@ fn import_multi_case_zip(
                 .by_index(i)
                 .map_err(|e| format!("Failed to read ZIP entry {}: {}", i, e))?;
 
-            let entry_name = entry.name().to_string();
+            let entry_name = entry.name()?.to_string();
             if !entry_name.starts_with(&prefix) {
                 continue;
             }
@@ -272,7 +272,7 @@ fn import_multi_case_zip(
             .by_index(i)
             .map_err(|e| format!("Failed to read ZIP entry {}: {}", i, e))?;
 
-        let entry_name = entry.name().to_string();
+        let entry_name = entry.name()?.to_string();
         if !entry_name.starts_with("defaults/") {
             continue;
         }
@@ -391,7 +391,7 @@ fn import_collection_zip(
     let mut case_ids: Vec<u32> = Vec::new();
     for i in 0..archive.len() {
         if let Ok(entry) = archive.by_index(i) {
-            let name = entry.name().to_string();
+            let name = entry.name()?.to_string();
             if let Some(prefix) = name.strip_suffix("/manifest.json") {
                 if let Ok(id) = prefix.parse::<u32>() {
                     if !case_ids.contains(&id) {
@@ -443,7 +443,7 @@ fn import_collection_zip(
                 .by_index(i)
                 .map_err(|e| format!("Failed to read ZIP entry {}: {}", i, e))?;
 
-            let entry_name = entry.name().to_string();
+            let entry_name = entry.name()?.to_string();
             if !entry_name.starts_with(&prefix) {
                 continue;
             }
@@ -505,7 +505,7 @@ fn import_collection_zip(
             .by_index(i)
             .map_err(|e| format!("Failed to read ZIP entry {}: {}", i, e))?;
 
-        let entry_name = entry.name().to_string();
+        let entry_name = entry.name()?.to_string();
         if !entry_name.starts_with("defaults/") {
             continue;
         }
@@ -654,7 +654,7 @@ fn import_single_case_zip(
             .by_index(i)
             .map_err(|e| format!("Failed to read ZIP entry {}: {}", i, e))?;
 
-        let entry_name = entry.name().to_string();
+        let entry_name = entry.name()?.to_string();
 
         // Route defaults/ entries to engine_dir, plugins/ to global plugins/
         let is_default = entry_name.starts_with("defaults/");

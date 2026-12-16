@@ -101,7 +101,7 @@ pub async fn import_aaoplug(
             .by_index(i)
             .map_err(|e| format!("Failed to read ZIP entry {}: {}", i, e))?;
 
-        let entry_name = entry.name().to_string();
+        let entry_name = entry.name()?.to_string();
 
         // Skip the aaoplug manifest — we already read it and don't want to overwrite global manifest
         if entry_name == "manifest.json" { continue; }

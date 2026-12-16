@@ -353,7 +353,7 @@ fn test_export_after_dedup_includes_defaults() {
     let mut found_manifest = false;
     for i in 0..archive.len() {
         let entry = archive.by_index(i).unwrap();
-        let name = entry.name().to_string();
+        let name = entry.name().unwrap().to_string();
         if name.contains("defaults/images/chars/Olga/1.gif") {
             found_default = true;
         }

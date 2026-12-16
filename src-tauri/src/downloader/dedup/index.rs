@@ -1,7 +1,10 @@
 use std::fs;
 use std::path::Path;
 
-use redb::{Database, MultimapTableDefinition, ReadableDatabase, TableDefinition};
+use redb::{
+    Database, MultimapTableDefinition, ReadableDatabase, ReadableMultimapTable, ReadableTable,
+    TableDefinition,
+};
 
 use crate::error::AppError;
 use super::helpers::{hash_file, normalize_ext};
@@ -337,7 +340,7 @@ impl DedupIndex {
             let txn = self.db.begin_read().ok()?;
             let table = txn.open_table(HASH_BY_PATH).ok()?;
             let mut entries = Vec::new();
-            if let Ok(range) = table.range::<&str>(&*prefix_owned..) {
+            if let Ok(range) = table.range(prefix_owned.as_str()..) {
                 for item in range.flatten() {
                     let path = item.0.value().to_string();
                     if !path.starts_with(&prefix_owned) {
@@ -385,7 +388,7 @@ impl DedupIndex {
             let table = txn.open_table(HASH_BY_PATH).ok()?;
 
             let mut result = Vec::new();
-            if let Ok(range) = table.range::<&str>("case/"..) {
+            if let Ok(range) = table.range("case/"..) {
                 for item in range.flatten() {
                     let path = item.0.value().to_string();
                     if !path.starts_with("case/") {

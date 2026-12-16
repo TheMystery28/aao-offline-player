@@ -195,7 +195,7 @@ pub fn import_aaosave(
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i)
             .map_err(|e| format!("Failed to read ZIP entry {}: {}", i, e))?;
-        let name = entry.name().to_string();
+        let name = entry.name()?.to_string();
         if entry.is_dir() { continue; }
 
         if name.starts_with("plugins/") {
