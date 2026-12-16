@@ -27,6 +27,11 @@ export { switchInspectTab };
 export function initLibrary(ctx) {
   const invoke = ctx.invoke;
   const Channel = ctx.Channel;
+  const exportProgress = document.getElementById("export-progress");
+  const exportProgressPhase = document.getElementById("export-progress-phase");
+  const exportProgressBarInner = document.getElementById("export-progress-bar-inner");
+  const exportProgressText = document.getElementById("export-progress-text");
+  let exportProgressHideTimer = null;
   const statusMsg = ctx.statusMsg;
   const caseList = ctx.caseList;
   const emptyLibrary = ctx.emptyLibrary;
@@ -265,7 +270,6 @@ export function initLibrary(ctx) {
                 }).catch(function (e) {
                   console.error("[MAIN] export sequence error:", e);
                   statusMsg.textContent = "Export error: " + e;
-                  ctx.progressContainer.classList.add("hidden");
                 });
               });
             });
@@ -491,26 +495,81 @@ export function initLibrary(ctx) {
     );
   }
 
+  function setExportProgressBar(pct) {
+    if (!exportProgressBarInner) return;
+    exportProgressBarInner.style.width = Math.max(0, Math.min(100, pct)) + "%";
+  }
+
+  function showExportProgress(phaseLabel) {
+    if (exportProgressHideTimer) {
+      clearTimeout(exportProgressHideTimer);
+      exportProgressHideTimer = null;
+    }
+    if (exportProgress) exportProgress.classList.remove("hidden");
+    if (exportProgressPhase) exportProgressPhase.textContent = phaseLabel;
+    setExportProgressBar(0);
+    if (exportProgressText) exportProgressText.textContent = "";
+  }
+
+  function scheduleExportProgressHide(delayMs) {
+    if (exportProgressHideTimer) clearTimeout(exportProgressHideTimer);
+    exportProgressHideTimer = setTimeout(function () {
+      exportProgressHideTimer = null;
+      if (exportProgress) exportProgress.classList.add("hidden");
+    }, delayMs);
+  }
+
+  function showExportError(err) {
+    if (exportProgressPhase) exportProgressPhase.textContent = "Export failed";
+    if (exportProgressText) {
+      const message = err && err.message ? err.message : String(err);
+      exportProgressText.textContent = message || "Unknown error";
+    }
+    scheduleExportProgressHide(8000);
+  }
+
   function withExportProgress(phaseLabel, exportFn) {
-    ctx.progressContainer.classList.remove("hidden");
-    ctx.progressPhase.textContent = phaseLabel;
-    ctx.progressBarInner.style.width = "0%";
-    ctx.progressText.textContent = "";
+    showExportProgress(phaseLabel);
 
     const onEvent = new Channel();
     onEvent.onmessage = function (msg) {
-      if (msg.event === "progress") {
-        const pct = Math.round((msg.data.completed / msg.data.total) * 100);
-        ctx.progressBarInner.style.width = pct + "%";
-        ctx.progressText.textContent = msg.data.completed + " / " + msg.data.total + " files (" + pct + "%)";
+      if (!msg) return;
+      if (msg.event === "export_progress" || msg.event === "progress") {
+        const data = msg.data || {};
+        const completed = Number(data.completed) || 0;
+        const total = Number(data.total) || 0;
+        const pct = total > 0 ? Math.min(100, Math.round((completed / total) * 100)) : 0;
+        setExportProgressBar(pct);
+        const copying = msg.event === "export_progress" && data.phase === "copying";
+        if (exportProgressPhase) exportProgressPhase.textContent = copying ? "Saving export..." : phaseLabel;
+        if (exportProgressText) {
+          exportProgressText.textContent = copying
+            ? formatBytes(completed) + " / " + formatBytes(total) + " (" + pct + "%)"
+            : completed + " / " + total + " files (" + pct + "%)";
+        }
       } else if (msg.event === "finished") {
-        ctx.progressBarInner.style.width = "100%";
-        ctx.progressPhase.textContent = "Export complete!";
-        ctx.progressText.textContent = formatBytes(msg.data.total_bytes);
+        const data = msg.data || {};
+        setExportProgressBar(100);
+        if (exportProgressPhase) exportProgressPhase.textContent = "Export complete!";
+        if (exportProgressText) exportProgressText.textContent = formatBytes(data.total_bytes || 0);
+        scheduleExportProgressHide(6000);
+      } else if (msg.event === "error") {
+        const data = msg.data || {};
+        showExportError(data.message || "Export failed");
       }
     };
 
-    return exportFn(onEvent);
+    let result;
+    try {
+      result = exportFn(onEvent);
+    } catch (e) {
+      showExportError(e);
+      return Promise.reject(e);
+    }
+    return Promise.resolve(result).catch(function (e) {
+      showExportError(e);
+      throw e;
+    });
   }
 
   function exportCase(caseId, title) {
@@ -539,14 +598,12 @@ export function initLibrary(ctx) {
           }).catch(function (e) {
             console.error("[MAIN] export error:", e);
             statusMsg.textContent = "Export error: " + e;
-            ctx.progressContainer.classList.add("hidden");
           });
         });
       })
       .catch(function (e) {
         console.error("[MAIN] export error:", e);
         statusMsg.textContent = "Export error: " + e;
-        ctx.progressContainer.classList.add("hidden");
       });
   }
 

@@ -4,20 +4,33 @@ import { applySpoilerBlur, removeSpoilerBlur } from './helpers.js';
 let inspectRequestId = 0;
 let inspectLightboxTrigger = null;
 let inspectLightboxBound = false;
+let inspectLightboxHistoryPushed = false;
 
 export function isInspectLightboxOpen() {
   const box = document.getElementById('inspect-lightbox');
   return !!(box && !box.classList.contains('hidden'));
 }
 
-export function closeInspectLightbox() {
+function hideInspectLightbox(restoreFocus) {
   const box = document.getElementById('inspect-lightbox');
-  if (!box || box.classList.contains('hidden')) return;
+  if (!box || box.classList.contains('hidden')) return false;
   box.classList.add('hidden');
   const trigger = inspectLightboxTrigger;
   inspectLightboxTrigger = null;
-  if (trigger && document.contains(trigger) && typeof trigger.focus === 'function') {
+  if (restoreFocus && trigger && document.contains(trigger) && typeof trigger.focus === 'function') {
     trigger.focus();
+  }
+  return true;
+}
+
+export function closeInspectLightbox() {
+  const wasOpen = hideInspectLightbox(true);
+  if (!wasOpen) return;
+  if (inspectLightboxHistoryPushed) {
+    inspectLightboxHistoryPushed = false;
+    if (window.history && window.history.state && window.history.state.aaoInspectLightbox) {
+      window.history.back();
+    }
   }
 }
 
@@ -25,13 +38,14 @@ function bindInspectLightbox() {
   if (inspectLightboxBound) return;
   inspectLightboxBound = true;
   const box = document.getElementById('inspect-lightbox');
-  const closeBtn = document.getElementById('inspect-lightbox-close');
-  if (closeBtn) closeBtn.addEventListener('click', closeInspectLightbox);
   if (box) {
-    box.addEventListener('click', function (e) {
-      if (e.target === box) closeInspectLightbox();
-    });
+    box.addEventListener('click', closeInspectLightbox);
   }
+  window.addEventListener('popstate', function () {
+    if (!isInspectLightboxOpen()) return;
+    inspectLightboxHistoryPushed = false;
+    hideInspectLightbox(true);
+  });
   document.addEventListener('keydown', function (e) {
     if (!isInspectLightboxOpen()) return;
     if (e.key === 'Escape') {
@@ -41,7 +55,7 @@ function bindInspectLightbox() {
     }
     if (e.key === 'Tab') {
       e.preventDefault();
-      if (closeBtn) closeBtn.focus();
+      if (box) box.focus();
     }
   });
 }
@@ -52,13 +66,21 @@ function openInspectLightbox(trigger, img, caption) {
   const captionEl = document.getElementById('inspect-lightbox-caption');
   if (!box || !image) return;
   bindInspectLightbox();
+  if (!isInspectLightboxOpen() && window.history && typeof window.history.pushState === 'function') {
+    const currentState = window.history.state && typeof window.history.state === 'object' ? window.history.state : {};
+    try {
+      window.history.pushState(Object.assign({}, currentState, { aaoInspectLightbox: true }), "");
+      inspectLightboxHistoryPushed = true;
+    } catch (e) {
+      inspectLightboxHistoryPushed = false;
+    }
+  }
   inspectLightboxTrigger = trigger;
   image.src = img.url;
   image.alt = img.name;
   if (captionEl) captionEl.textContent = caption;
   box.classList.remove('hidden');
-  const closeBtn = document.getElementById('inspect-lightbox-close');
-  if (closeBtn) closeBtn.focus();
+  box.focus();
 }
 
 function imageCaption(img, showCases) {

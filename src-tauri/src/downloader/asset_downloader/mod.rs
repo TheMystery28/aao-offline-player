@@ -38,6 +38,12 @@ pub enum DownloadEvent {
         bytes_downloaded: u64,
         elapsed_ms: u64,
     },
+    #[serde(rename = "export_progress")]
+    ExportProgress {
+        phase: String,
+        completed: u64,
+        total: u64,
+    },
     #[serde(rename = "finished")]
     Finished {
         downloaded: usize,

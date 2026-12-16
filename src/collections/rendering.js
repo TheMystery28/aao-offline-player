@@ -632,13 +632,11 @@ export function exportCollection(ctx, collection, caseIds) {
         }).catch(function (e) {
           console.error("[MAIN] export collection error:", e);
           statusMsg.textContent = "Export error: " + e;
-          ctx.progressContainer.classList.add("hidden");
         });
       });
     })
     .catch(function (e) {
       console.error("[MAIN] export collection error:", e);
       statusMsg.textContent = "Export error: " + e;
-      ctx.progressContainer.classList.add("hidden");
     });
 }

@@ -5,7 +5,9 @@
 //! `.aaosave` files.
 
 use std::fs;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::ipc::Channel;
 use tauri::State;
 
@@ -25,25 +27,92 @@ fn resolve_export_path(dest_path: &str, data_dir: &Path) -> (PathBuf, Option<Str
     }
 }
 
+fn send_export_progress(
+    on_event: &Channel<DownloadEvent>,
+    last_percent: &AtomicU64,
+    phase: &str,
+    completed: u64,
+    total: u64,
+) {
+    let clamped = completed.min(total);
+    let percent = if total > 0 {
+        ((clamped as u128 * 100) / total as u128) as u64
+    } else {
+        0
+    };
+    let is_final = total > 0 && clamped >= total;
+    let previous = last_percent.swap(percent, Ordering::Relaxed);
+    if previous == u64::MAX || is_final || percent != previous {
+        let _ = on_event.send(DownloadEvent::ExportProgress {
+            phase: phase.to_string(),
+            completed,
+            total,
+        });
+    }
+}
+
+fn copy_stream_with_progress<R: Read, W: Write>(
+    reader: &mut R,
+    writer: &mut W,
+    total: u64,
+    on_progress: &mut dyn FnMut(u64, u64),
+) -> Result<u64, AppError> {
+    let mut buffer = vec![0u8; 256 * 1024];
+    let mut copied = 0u64;
+    on_progress(0, total);
+    loop {
+        let read = reader
+            .read(&mut buffer)
+            .map_err(|e| format!("Failed to read temp export: {}", e))?;
+        if read == 0 {
+            break;
+        }
+        writer
+            .write_all(&buffer[..read])
+            .map_err(|e| format!("Failed to write to content URI: {}", e))?;
+        copied += read as u64;
+        on_progress(copied, total);
+    }
+    writer
+        .flush()
+        .map_err(|e| format!("Failed to flush content URI: {}", e))?;
+    Ok(copied)
+}
+
 fn write_to_content_uri<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     export_path: &Path,
     uri: &str,
+    on_event: &Channel<DownloadEvent>,
 ) -> Result<(), AppError> {
     use tauri_plugin_fs::FsExt;
-    use std::io::Write;
-    let data = fs::read(export_path)
-        .map_err(|e| format!("Failed to read temp export: {}", e))?;
-    let dest_url = reqwest::Url::parse(uri)
-        .map_err(|e| format!("Failed to parse content URI: {}", e))?;
-    let dest_fp = tauri_plugin_fs::FilePath::from(dest_url);
-    let opts = tauri_plugin_fs::OpenOptions::new().write(true).create(true).clone();
-    let mut file = app.fs().open(dest_fp, opts)
-        .map_err(|e| format!("Failed to open content URI for writing: {}", e))?;
-    file.write_all(&data)
-        .map_err(|e| format!("Failed to write to content URI: {}", e))?;
+
+    let result = (|| -> Result<(), AppError> {
+        let mut source = fs::File::open(export_path)
+            .map_err(|e| format!("Failed to read temp export: {}", e))?;
+        let total = source
+            .metadata()
+            .map_err(|e| format!("Failed to read temp export metadata: {}", e))?
+            .len();
+        let dest_url = reqwest::Url::parse(uri)
+            .map_err(|e| format!("Failed to parse content URI: {}", e))?;
+        let dest_fp = tauri_plugin_fs::FilePath::from(dest_url);
+        let opts = tauri_plugin_fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .clone();
+        let mut file = app.fs().open(dest_fp, opts)
+            .map_err(|e| format!("Failed to open content URI for writing: {}", e))?;
+        let last_percent = AtomicU64::new(u64::MAX);
+        let mut on_progress = |completed: u64, total_bytes: u64| {
+            send_export_progress(on_event, &last_percent, "copying", completed, total_bytes);
+        };
+        copy_stream_with_progress(&mut source, &mut file, total, &mut on_progress)?;
+        Ok(())
+    })();
     let _ = fs::remove_file(export_path);
-    Ok(())
+    result
 }
 
 async fn run_blocking_export<F>(
@@ -57,15 +126,16 @@ where
 {
     let on_event_clone = on_event.clone();
     tokio::task::spawn_blocking(move || {
+        let last_percent = AtomicU64::new(u64::MAX);
         let progress_cb: Box<dyn Fn(usize, usize) + Send + Sync> =
             Box::new(move |completed, total| {
-                let _ = on_event_clone.send(DownloadEvent::Progress {
-                    completed,
-                    total,
-                    current_url: format!("{}/{}", completed, total),
-                    bytes_downloaded: 0,
-                    elapsed_ms: 0,
-                });
+                send_export_progress(
+                    &on_event_clone,
+                    &last_percent,
+                    "packing",
+                    completed as u64,
+                    total as u64,
+                );
             });
         f(progress_cb)
     })
@@ -100,7 +170,15 @@ where
         .await?;
 
         if let Some(ref uri) = content_uri {
-            write_to_content_uri(&app, &export_path_for_uri, uri)?;
+            let app_for_copy = app.clone();
+            let path_for_copy = export_path_for_uri.clone();
+            let uri_for_copy = uri.clone();
+            let events_for_copy = on_event.clone();
+            tokio::task::spawn_blocking(move || {
+                write_to_content_uri(&app_for_copy, &path_for_copy, &uri_for_copy, &events_for_copy)
+            })
+            .await
+            .map_err(|e| AppError::Other(format!("Export copy task failed: {}", e)))??;
         }
 
         Ok(size)
@@ -118,6 +196,9 @@ where
             Ok(size)
         }
         Err(e) => {
+            if content_uri.is_some() {
+                let _ = fs::remove_file(&export_path_for_uri);
+            }
             // Unblock the frontend; the JS "error" handler dismisses the spinner.
             let _ = on_event.send(DownloadEvent::Error { message: e.to_string() });
             Err(e)
@@ -207,6 +288,7 @@ pub async fn export_sequence(
 /// Export a case collection as one `.aaocase` ZIP file.
 #[tauri::command]
 pub async fn export_collection(
+    app: tauri::AppHandle,
     paths: State<'_, AppPaths>,
     collection_id: String,
     dest_path: String,
@@ -215,20 +297,20 @@ pub async fn export_collection(
     on_event: Channel<DownloadEvent>,
 ) -> Result<u64, AppError> {
     let data_dir = paths.data_dir.clone();
+    let data_dir_for_closure = data_dir.clone();
 
     let coll_data = coll::load_collections(&data_dir);
     let collection = coll_data.collections.iter()
         .find(|c| c.id == collection_id)
         .ok_or_else(|| format!("Collection {} not found", collection_id))?
         .clone();
-
-    let export_path = PathBuf::from(&dest_path);
     let include_plugins_flag = include_plugins.unwrap_or(true);
+    let collection_id_for_log = collection.id.clone();
 
-    let size = run_blocking_export(on_event.clone(), move |progress_cb| {
+    let size = run_export(app, &dest_path, &data_dir, on_event, move |export_path, progress_cb| {
         importer::export_collection(
             &collection,
-            &data_dir,
+            &data_dir_for_closure,
             &export_path,
             Some(&*progress_cb),
             saves.as_ref(),
@@ -237,13 +319,7 @@ pub async fn export_collection(
     })
     .await?;
 
-    let _ = on_event.send(DownloadEvent::Finished {
-        downloaded: 0,
-        failed: 0,
-        total_bytes: size,
-        dedup_saved_bytes: 0,
-    });
-
+    log::info!("Exported collection {} to {} ({} bytes)", collection_id_for_log, dest_path, size);
     Ok(size)
 }
 
@@ -342,9 +418,76 @@ mod tests {
         assert_eq!(*call_count.lock().unwrap(), 3, "expected exactly 3 progress events");
         for s in sent.lock().unwrap().iter() {
             assert!(
-                s.contains("\"progress\""),
-                "event JSON must be a progress event: {s}"
+                s.contains("\"export_progress\""),
+                "event JSON must be an export progress event: {s}"
             );
+            assert!(
+                s.contains("\"phase\":\"packing\""),
+                "packing phase must be present: {s}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn test_run_blocking_export_throttles_dense_progress() {
+        let sent: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+        let sent_clone = sent.clone();
+        let on_event = tauri::ipc::Channel::new(move |body| {
+            if let tauri::ipc::InvokeResponseBody::Json(s) = body {
+                sent_clone.lock().unwrap().push(s);
+            }
+            Ok(())
+        });
+
+        run_blocking_export(on_event, |progress_cb| {
+            for completed in 1..=1000 {
+                progress_cb(completed, 1000);
+            }
+            Ok(0u64)
+        })
+        .await
+        .unwrap();
+
+        let events = sent.lock().unwrap();
+        assert!(
+            events.len() <= 103,
+            "dense progress must be throttled, got {} events",
+            events.len()
+        );
+        let last = events.last().expect("at least one progress event");
+        assert!(last.contains("\"completed\":1000"), "last event must be final: {last}");
+        assert!(last.contains("\"total\":1000"), "last event must carry total: {last}");
+        assert!(last.contains("\"export_progress\""), "last event must be export progress: {last}");
+    }
+
+    #[test]
+    fn test_copy_stream_with_progress_copies_chunks() {
+        use std::io::Cursor;
+
+        let data: Vec<u8> = (0..(1024 * 1024)).map(|i| (i % 251) as u8).collect();
+        let total = data.len() as u64;
+        let mut reader = Cursor::new(data.as_slice());
+        let mut writer: Vec<u8> = Vec::new();
+        let mut progress: Vec<(u64, u64)> = Vec::new();
+
+        let copied = copy_stream_with_progress(
+            &mut reader,
+            &mut writer,
+            total,
+            &mut |done, size| progress.push((done, size)),
+        )
+        .unwrap();
+
+        assert_eq!(copied, total);
+        assert_eq!(writer, data);
+        assert_eq!(progress.first().copied(), Some((0, total)));
+        assert_eq!(progress.last().copied(), Some((total, total)));
+        assert!(progress.len() >= 2, "stream copy must report progress");
+        let mut previous = 0;
+        for (done, size) in progress {
+            assert_eq!(size, total);
+            assert!(done >= previous, "progress must be monotonic");
+            previous = done;
         }
     }
 

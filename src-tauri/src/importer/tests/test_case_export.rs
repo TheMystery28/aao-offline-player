@@ -119,6 +119,71 @@ fn test_export_sequence_creates_valid_zip() {
     assert!(entry_names.contains(&"69064/trial_data.json".to_string()));
 }
 
+/// Sequence progress must include default assets in the total from the start.
+#[test]
+fn test_sequence_export_progress_total_is_stable_with_defaults() {
+    let engine = tempfile::tempdir().unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let case_dir = engine.path().join("case/81001");
+    fs::create_dir_all(case_dir.join("assets")).unwrap();
+    let default_rel = "defaults/shared/ab/pic.png";
+    let default_path = engine.path().join(default_rel);
+    fs::create_dir_all(default_path.parent().unwrap()).unwrap();
+    fs::write(&default_path, "default data").unwrap();
+
+    let mut asset_map = HashMap::new();
+    asset_map.insert("https://example.test/pic.png".to_string(), default_rel.to_string());
+    let manifest = CaseManifest {
+        case_id: 81001,
+        title: "Part 1".to_string(),
+        author: "Author".to_string(),
+        language: "en".to_string(),
+        download_date: "2025-01-01T00:00:00Z".to_string(),
+        format: "v6".to_string(),
+        sequence: None,
+        assets: AssetSummary { case_specific: 0, shared_defaults: 1, total_downloaded: 0, total_size_bytes: 0 },
+        asset_map,
+        failed_assets: vec![],
+        has_plugins: false,
+        has_case_config: false,
+    };
+    write_manifest(&manifest, &case_dir).unwrap();
+    fs::write(case_dir.join("trial_info.json"), "{}").unwrap();
+    fs::write(case_dir.join("trial_data.json"), "{}").unwrap();
+
+    let seq_list = serde_json::json!([{"id": 81001, "title": "Part 1"}]);
+    let progress: std::cell::RefCell<Vec<(usize, usize)>> = std::cell::RefCell::new(Vec::new());
+    let cb = |completed: usize, total: usize| {
+        progress.borrow_mut().push((completed, total));
+    };
+    let export_path = tmp.path().join("sequence-progress.aaocase");
+    export_sequence(
+        &[81001],
+        "Progress Sequence",
+        &seq_list,
+        engine.path(),
+        &export_path,
+        Some(&cb),
+        None,
+        true,
+    )
+    .unwrap();
+
+    let events = progress.into_inner();
+    assert!(!events.is_empty(), "export must report progress");
+    let expected_total = events[0].1;
+    assert!(
+        events.iter().all(|(_, total)| *total == expected_total),
+        "progress total must stay stable: {events:?}"
+    );
+    let mut previous = 0;
+    for (completed, total) in &events {
+        assert!(*completed >= previous, "completed must be monotonic: {events:?}");
+        assert!(*completed <= *total, "completed must not exceed total: {events:?}");
+        previous = *completed;
+    }
+}
+
 /// Exporting a sequence with a missing case should return an error.
 #[test]
 fn test_export_sequence_missing_case_returns_error() {

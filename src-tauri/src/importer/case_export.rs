@@ -60,13 +60,9 @@ impl<'a> ZipProgress<'a> {
     }
 
     fn advance(&mut self) {
-        self.advance_with_total(self.total);
-    }
-
-    fn advance_with_total(&mut self, total: usize) {
         self.completed += 1;
         if let Some(cb) = &self.on_progress {
-            cb(self.completed, total);
+            cb(self.completed, self.total);
         }
     }
 }
@@ -178,14 +174,13 @@ fn write_default_assets(
     options: zip::write::SimpleFileOptions,
     progress: &mut ZipProgress,
 ) {
-    let progress_total = progress.total + defaults.len();
     for default_path in defaults {
         let full_path = engine_dir.join(default_path);
         let full_path = crate::downloader::vfs::resolve_path(&full_path, engine_dir, engine_dir);
         if let Ok(data) = fs::read(&full_path) {
             let _ = zip.start_file(default_path.as_str(), options);
             let _ = io::Write::write_all(zip, &data);
-            progress.advance_with_total(progress_total);
+            progress.advance();
         }
     }
 }
@@ -564,6 +559,7 @@ pub fn export_collection(
         }
     }
 
+    let seen_defaults = collect_defaults_for_export(engine_dir, &case_ids);
     let file = fs::File::create(dest_path)
         .map_err(|e| format!("Failed to create ZIP file: {}", e))?;
     let mut zip = zip::ZipWriter::new(file);
@@ -571,7 +567,7 @@ pub fn export_collection(
         .compression_method(zip::CompressionMethod::Deflated);
 
     let mut progress = ZipProgress::new(
-        1 + count_case_payload_files(engine_dir, &case_ids),
+        1 + count_case_payload_files(engine_dir, &case_ids) + seen_defaults.len(),
         on_progress,
     );
 
@@ -588,7 +584,6 @@ pub fn export_collection(
         write_case_payload(&mut zip, case_id, engine_dir, options, &mut progress)?;
     }
 
-    let seen_defaults = collect_defaults_for_export(engine_dir, &case_ids);
     write_default_assets(&mut zip, engine_dir, &seen_defaults, options, &mut progress);
 
     write_saves_json(&mut zip, saves, options)?;
@@ -626,6 +621,7 @@ pub fn export_sequence(
     saves: Option<&Value>,
     include_plugins: bool,
 ) -> Result<u64, AppError> {
+    let seen_defaults = collect_defaults_for_export(engine_dir, case_ids);
     let file = fs::File::create(dest_path)
         .map_err(|e| format!("Failed to create ZIP file: {}", e))?;
     let mut zip = zip::ZipWriter::new(file);
@@ -633,7 +629,7 @@ pub fn export_sequence(
         .compression_method(zip::CompressionMethod::Deflated);
 
     let mut progress = ZipProgress::new(
-        1 + count_case_payload_files(engine_dir, case_ids),
+        1 + count_case_payload_files(engine_dir, case_ids) + seen_defaults.len(),
         on_progress,
     );
 
@@ -654,7 +650,6 @@ pub fn export_sequence(
         write_case_payload(&mut zip, case_id, engine_dir, options, &mut progress)?;
     }
 
-    let seen_defaults = collect_defaults_for_export(engine_dir, case_ids);
     write_default_assets(&mut zip, engine_dir, &seen_defaults, options, &mut progress);
 
     write_saves_json(&mut zip, saves, options)?;

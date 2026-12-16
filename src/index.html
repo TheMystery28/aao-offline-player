@@ -147,6 +147,14 @@
       <p id="status-msg"></p>
     </main>
 
+    <div id="export-progress" class="export-progress hidden" role="status" aria-live="polite">
+      <div id="export-progress-phase" class="export-progress-phase"></div>
+      <div class="export-progress-bar-outer">
+        <div id="export-progress-bar-inner" class="export-progress-bar-inner"></div>
+      </div>
+      <div id="export-progress-text" class="export-progress-text"></div>
+    </div>
+
     <!-- Player screen, hidden by default -->
     <div id="player-container" class="hidden">
       <div id="player-toolbar">
@@ -180,8 +188,7 @@
       </div>
     </div>
 
-    <div id="inspect-lightbox" class="inspect-lightbox hidden" role="dialog" aria-modal="true" aria-labelledby="inspect-lightbox-caption">
-      <button id="inspect-lightbox-close" class="inspect-lightbox-close" aria-label="Close image preview">&times;</button>
+    <div id="inspect-lightbox" class="inspect-lightbox hidden" role="dialog" aria-modal="true" aria-labelledby="inspect-lightbox-caption" tabindex="-1">
       <img id="inspect-lightbox-image" class="inspect-lightbox-image" src="" alt="" />
       <div id="inspect-lightbox-caption" class="inspect-lightbox-caption"></div>
     </div>
