@@ -61,6 +61,28 @@ function testLoadingBarCompletion() {
 	});
 }
 
+function testLoadingBarFailureContext() {
+	TestHarness.suite('Loading Bar Failure Context');
+
+	var bar = new LoadingBar();
+	var logs = [];
+	var originalLog = console.log;
+	console.log = function(message) { logs.push(String(message)); };
+	try {
+		bar.addOne();
+		bar.failedOne('case/101/assets/foo.png', 'Image Evidence icon #1');
+	} finally {
+		console.log = originalLog;
+	}
+	var found = false;
+	for (var i = 0; i < logs.length; i++) {
+		if (logs[i].indexOf('case/101/assets/foo.png') !== -1 && logs[i].indexOf('Image Evidence icon #1') !== -1) {
+			found = true;
+		}
+	}
+	TestHarness.assert(found, 'failedOne logs both the asset URL and its context label');
+}
+
 function testLoadingBarWaitsForPending() {
 	TestHarness.suite('Loading Bar Pending Wait');
 

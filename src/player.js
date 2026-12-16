@@ -1,4 +1,5 @@
 import { debugLog } from './debug.js';
+import { createRuntimeFailureStore } from './runtimeFailures.js';
 
 /**
  * Player module: owns the game iframe, toolbar, and save backup and restore.
@@ -56,6 +57,7 @@ export function initPlayer(ctx) {
   const backBtn = document.getElementById("back-btn");
   const playerTitle = document.getElementById("player-title");
   const settingsAutoSave = document.getElementById("settings-autosave");
+  const runtimeFailures = createRuntimeFailureStore();
 
   // Keep the toolbar title in sync when the iframe navigates; attach this listener once, not on each showPlayer call.
   gameFrame.addEventListener("load", function () {
@@ -74,8 +76,8 @@ export function initPlayer(ctx) {
 
   // --- Player controls ---
 
-  function showPlayer(title, url, author) {
-    runtimeFailedAssets.length = 0; // Clear failures from the previous case.
+  function showPlayer(title, url, author, caseId) {
+    runtimeFailures.showCase(caseId, url);
     debugLog("[PLAYER] showPlayer title=" + title + " url=" + url);
     if (author) {
       playerTitle.textContent = title + " — " + author;
@@ -147,6 +149,7 @@ export function initPlayer(ctx) {
   }
 
   function showLauncher() {
+    runtimeFailures.hideCase();
     // Leave fullscreen on return to the launcher; the library must never stay fullscreen.
     try {
       if (window.__TAURI__ && window.__TAURI__.window) {
@@ -398,17 +401,13 @@ export function initPlayer(ctx) {
     }
   });
 
-  // Collect runtime asset load failures the engine reports over postMessage.
-  // The list resets when a new case starts and is read by the Inspect modal.
-  const runtimeFailedAssets = [];
   window.addEventListener("message", function (event) {
     if (event.data && event.data.type === "aao-asset-failed" && event.data.resource) {
-      runtimeFailedAssets.push(event.data.resource);
+      runtimeFailures.add({ resource: event.data.resource, context: event.data.context });
     }
   });
 
-  function getRuntimeFailedAssets() { return runtimeFailedAssets; }
-  function clearRuntimeFailedAssets() { runtimeFailedAssets.length = 0; }
+  function getRuntimeFailedAssets(caseId) { return runtimeFailures.get(caseId); }
 
-  return { showPlayer: showPlayer, showLauncher: showLauncher, getRuntimeFailedAssets: getRuntimeFailedAssets, clearRuntimeFailedAssets: clearRuntimeFailedAssets };
+  return { showPlayer: showPlayer, showLauncher: showLauncher, getRuntimeFailedAssets: getRuntimeFailedAssets };
 }

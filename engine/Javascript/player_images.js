@@ -182,7 +182,7 @@ function preloadImage(uri, imgOriginInfo)
 
 	var img = new Image();
 	registerEventHandler(img, 'load', images_loading.loadedOne, false);
-	registerEventHandler(img, 'error', images_loading.failedOne.bind(images_loading, `Image ${imgOriginInfo} ${uri}`), false);
+	registerEventHandler(img, 'error', images_loading.failedOne.bind(images_loading, uri, `Image ${imgOriginInfo}`), false);
 
 	// Setting img.src makes the browser fetch and cache the image.
 	// No DOM append is needed, avoiding 200+ unnecessary insertions.

@@ -1,154 +1,8 @@
-import { formatBytes, escapeHtml, showUpdateModal, showConfirmModal, groupCasesBySequence, applySpoilerBlur } from './helpers.js';
+import { formatBytes, escapeHtml, showUpdateModal, showConfirmModal, groupCasesBySequence } from './helpers.js';
 import { buildSequenceGroupCore } from './collections/rendering.js';
 import { debugLog } from './debug.js';
-
-// ── Asset gallery utilities ────────────────────────────────────────────────
-
-const IMAGE_EXTS = ['gif', 'png', 'jpg', 'jpeg', 'webp', 'bmp', 'svg'];
-const AUDIO_EXTS = ['mp3', 'ogg', 'wav', 'aac', 'm4a', 'flac'];
-
-function getExt(path) { return (path.split('.').pop() || '').toLowerCase(); }
-function isImage(path) { return IMAGE_EXTS.indexOf(getExt(path)) !== -1; }
-function isAudio(path) { return AUDIO_EXTS.indexOf(getExt(path)) !== -1; }
-
-export function switchInspectTab(name) {
-  const tabs = ['images', 'audio', 'failed'];
-  tabs.forEach(function (t) {
-    const tabBtn = document.querySelector('.inspect-tab[data-tab="' + t + '"]');
-    const panel = document.getElementById('inspect-' + t + '-panel');
-    if (tabBtn) tabBtn.classList.toggle('active', t === name);
-    if (panel) panel.classList.toggle('hidden', t !== name);
-  });
-}
-
-export async function showInspectModal(manifest, serverUrl, runtimeFailures) {
-  // The library listing returns slim manifests without asset_map, so fetch the full manifest.
-  let full = manifest;
-  try {
-    full = await window.__TAURI__.core.invoke('get_case_manifest', { caseId: manifest.case_id });
-  } catch (e) {
-    console.warn('[Inspect] Failed to load full manifest:', e);
-  }
-  const images = [];
-  const audio = [];
-  const assetMap = full.asset_map || {};
-
-  Object.keys(assetMap).forEach(function (localUrl) {
-    const localPath = assetMap[localUrl];
-    // Match Rust case_relative(): assets/* get the case/{id}/ prefix; defaults/* are served as-is.
-    const serverPath = localPath.indexOf('assets/') === 0
-      ? 'case/' + manifest.case_id + '/' + localPath
-      : localPath;
-    const fullUrl = serverUrl + '/' + serverPath;
-    const name = localPath.split('/').pop();
-    if (isImage(localPath)) {
-      images.push({ url: fullUrl, name: name });
-    } else if (isAudio(localPath)) {
-      audio.push({ url: fullUrl, name: name });
-    }
-  });
-
-  // Gather download failures and assets missing from disk.
-  const downloadFailed = full.failed_assets || [];
-  let missingAssets = [];
-  try {
-    missingAssets = await window.__TAURI__.core.invoke('get_missing_assets', { caseId: manifest.case_id });
-  } catch (e) {
-    console.warn('[Inspect] Failed to check missing assets:', e);
-  }
-  // Merge download failures, disk-missing assets, and runtime load failures.
-  const runtimeEntries = (runtimeFailures || []).map(function (r) {
-    return { url: r, error: 'Failed to load at runtime' };
-  });
-  const failed = downloadFailed.concat(
-    missingAssets.map(function (m) {
-      return { url: m.url, error: 'File missing from disk: ' + m.local_path };
-    })
-  ).concat(runtimeEntries);
-  // Drop duplicate entries by url.
-  const seenUrls = {};
-  const dedupedFailed = [];
-  for (let i = 0; i < failed.length; i++) {
-    if (!seenUrls[failed[i].url]) {
-      seenUrls[failed[i].url] = true;
-      dedupedFailed.push(failed[i]);
-    }
-  }
-
-  // Update the modal title and counters.
-  const titleEl = document.getElementById('inspect-modal-title');
-  if (titleEl) titleEl.textContent = manifest.title + ' \u2014 Assets';
-  const imgCount = document.getElementById('inspect-image-count');
-  if (imgCount) imgCount.textContent = images.length;
-  const audCount = document.getElementById('inspect-audio-count');
-  if (audCount) audCount.textContent = audio.length;
-  const failCount = document.getElementById('inspect-failed-count');
-  if (failCount) failCount.textContent = dedupedFailed.length;
-
-  // Fill the images grid.
-  const imgGrid = document.getElementById('inspect-image-grid');
-  if (imgGrid) {
-    imgGrid.innerHTML = '';
-    images.forEach(function (img) {
-      const el = document.createElement('img');
-      el.className = 'inspect-image-item';
-      el.src = img.url;
-      el.title = img.name;
-      el.alt = img.name;
-      el.loading = 'lazy';
-      applySpoilerBlur(el);
-      imgGrid.appendChild(el);
-    });
-  }
-
-  // Fill the audio list.
-  const audioList = document.getElementById('inspect-audio-list');
-  if (audioList) {
-    audioList.innerHTML = '';
-    audio.forEach(function (aud) {
-      const row = document.createElement('div');
-      row.className = 'inspect-audio-row';
-      const label = document.createElement('span');
-      label.className = 'inspect-audio-name';
-      label.textContent = aud.name;
-      applySpoilerBlur(label);
-      const player = document.createElement('audio');
-      player.controls = true;
-      player.src = aud.url;
-      row.appendChild(label);
-      row.appendChild(player);
-      audioList.appendChild(row);
-    });
-  }
-
-  // Fill the failed-assets list.
-  const failedList = document.getElementById('inspect-failed-list');
-  if (failedList) {
-    failedList.innerHTML = '';
-    if (dedupedFailed.length === 0) {
-      failedList.innerHTML = '<p class="muted">No failed downloads.</p>';
-    } else {
-      dedupedFailed.forEach(function (f) {
-        const row = document.createElement('div');
-        row.className = 'inspect-failed-row';
-        const urlDiv = document.createElement('div');
-        urlDiv.className = 'inspect-failed-url';
-        urlDiv.textContent = f.url;
-        const errDiv = document.createElement('div');
-        errDiv.className = 'inspect-failed-error';
-        errDiv.textContent = f.error;
-        row.appendChild(urlDiv);
-        row.appendChild(errDiv);
-        failedList.appendChild(row);
-      });
-    }
-  }
-
-  // Open on the images tab and show the modal.
-  switchInspectTab('images');
-  const modal = document.getElementById('inspect-modal');
-  if (modal) modal.classList.remove('hidden');
-}
+import { showInspectScopeModal, switchInspectTab } from './inspectModal.js';
+export { switchInspectTab };
 
 // ──────────────────────────────────────────────────────────────────────────
 
@@ -493,7 +347,7 @@ export function initLibrary(ctx) {
 
       const playBtn = document.createElement("button");
       playBtn.className = "play-btn";
-      playBtn.innerHTML = "&#9654;";
+      playBtn.innerHTML = "&#9654; Play";
       playBtn.title = "Play this part";
       playBtn.addEventListener("click", (function (c) {
         return function () { playCase(c.case_id, c.title); };
@@ -560,9 +414,7 @@ export function initLibrary(ctx) {
       inspectPartBtn.title = "Browse case assets";
       inspectPartBtn.addEventListener("click", (function (m) {
         return function () {
-          invoke("get_server_url").then(function (serverUrl) {
-            showInspectModal(m, serverUrl, ctx.getRuntimeFailedAssets ? ctx.getRuntimeFailedAssets() : []);
-          });
+          showInspectScopeModal(ctx, { kind: 'case', title: m.title, cases: [m] });
         };
       })(manifest));
       actions.appendChild(inspectPartBtn);
@@ -607,7 +459,7 @@ export function initLibrary(ctx) {
     invoke("open_game", { caseId: caseId })
       .then(function (url) {
         debugLog("[MAIN] open_game returned url=" + url);
-        ctx.showPlayer(title, url);
+        ctx.showPlayer(title, url, undefined, caseId);
       })
       .catch(function (e) {
         console.error("[MAIN] open_game error:", e);
@@ -738,6 +590,6 @@ export function initLibrary(ctx) {
     deleteCase: deleteCase,
     exportCase: exportCase,
     withExportProgress: withExportProgress,
-    showInspectModal: showInspectModal
+    showInspectModal: function (scope) { return showInspectScopeModal(ctx, scope); }
   };
 }

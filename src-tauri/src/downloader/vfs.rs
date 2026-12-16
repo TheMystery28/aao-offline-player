@@ -121,13 +121,11 @@ pub fn write_vfs_pointer(pointer_path: &Path, target_relative: &str) -> std::io:
 /// A VFS pointer counts as existing only when its target file also exists.
 pub fn asset_exists(data_dir: &Path, local_path: &str) -> bool {
     let disk_path = data_dir.join(local_path);
-    if !disk_path.exists() {
+    if !disk_path.is_file() {
         return false;
     }
-    match read_vfs_pointer(&disk_path) {
-        Some(target) => data_dir.join(&target).is_file(),
-        None => true,
-    }
+    let resolved = resolve_path(&disk_path, data_dir, data_dir);
+    resolved.is_file() && read_vfs_pointer(&resolved).is_none()
 }
 
 /// Resolve a file path to the physical file on disk.
@@ -310,6 +308,35 @@ mod tests {
         write_vfs_pointer(&pointer, "defaults/images/chars/Apollo/3.gif").unwrap();
         // The target does NOT exist
         assert!(!asset_exists(dir.path(), "defaults/images/charsStill/Apollo/3.gif"));
+    }
+
+    #[test]
+    fn test_asset_exists_follows_multi_hop_vfs_pointers() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path();
+        let target = data.join("defaults/images/chars/Apollo/3.gif");
+        fs::create_dir_all(target.parent().unwrap()).unwrap();
+        fs::write(&target, b"GIF89a real data").unwrap();
+
+        let middle = data.join("defaults/images/charsStill/Apollo/3.gif");
+        write_vfs_pointer(&middle, "defaults/images/chars/Apollo/3.gif").unwrap();
+        let start = data.join("defaults/images/charsStartup/Apollo/3.gif");
+        write_vfs_pointer(&start, "defaults/images/charsStill/Apollo/3.gif").unwrap();
+
+        assert!(asset_exists(data, "defaults/images/charsStartup/Apollo/3.gif"));
+    }
+
+    #[test]
+    fn test_asset_exists_rejects_broken_multi_hop_vfs_pointer() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path();
+        let middle = data.join("defaults/images/charsStill/Apollo/3.gif");
+        fs::create_dir_all(middle.parent().unwrap()).unwrap();
+        write_vfs_pointer(&middle, "defaults/images/chars/Apollo/3.gif").unwrap();
+        let start = data.join("defaults/images/charsStartup/Apollo/3.gif");
+        write_vfs_pointer(&start, "defaults/images/charsStill/Apollo/3.gif").unwrap();
+
+        assert!(!asset_exists(data, "defaults/images/charsStartup/Apollo/3.gif"));
     }
 
     #[test]

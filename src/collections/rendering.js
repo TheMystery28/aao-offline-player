@@ -156,7 +156,7 @@ export function appendCollectionGroup(ctx, collection, allCases, sequenceGroups,
             .then(function (url) {
               const sep = url.indexOf("?") === -1 ? "?" : "&";
               const fullUrl = url + sep + "save_data=" + encodeURIComponent(lastSave.saveDataBase64);
-              ctx.showPlayer(matchTitle, fullUrl);
+              ctx.showPlayer(matchTitle, fullUrl, undefined, lastSave.partId);
             })
             .catch(function (e) { statusMsg.textContent = "Error: " + e; });
         }).catch(function(e) { statusMsg.textContent = "Error: " + e; });
@@ -173,6 +173,21 @@ export function appendCollectionGroup(ctx, collection, allCases, sequenceGroups,
     return function () { ctx.showEditCollectionModal(col); };
   })(collection));
   footer.appendChild(editBtn);
+
+  if (allCollectionCaseIds.length > 0) {
+    const inspectColBtn = document.createElement("button");
+    inspectColBtn.className = "inspect-btn small-btn";
+    inspectColBtn.textContent = "Inspect";
+    inspectColBtn.title = "Browse assets for this collection";
+    inspectColBtn.setAttribute("aria-label", "Inspect " + collection.title);
+    inspectColBtn.addEventListener("click", (function (col, caseIds) {
+      return function () {
+        const collectionCases = caseIds.map(function (id) { return allCases[id]; }).filter(Boolean);
+        ctx.showInspectModal({ kind: 'collection', title: col.title, cases: collectionCases });
+      };
+    })(collection, allCollectionCaseIds));
+    footer.appendChild(inspectColBtn);
+  }
 
   // Export collection button
   const exportColBtn = document.createElement("button");
@@ -373,7 +388,7 @@ export function buildSequenceGroupCore(ctx, sequenceTitle, sequenceList, downloa
               // Add the save_data query parameter to the URL.
               const sep = url.indexOf("?") === -1 ? "?" : "&";
               const fullUrl = url + sep + "save_data=" + encodeURIComponent(lastSave.saveDataBase64);
-              ctx.showPlayer(matchTitle, fullUrl);
+              ctx.showPlayer(matchTitle, fullUrl, undefined, lastSave.partId);
             })
             .catch(function (e) {
               statusMsg.textContent = "Error: " + e;
@@ -398,6 +413,20 @@ export function buildSequenceGroupCore(ctx, sequenceTitle, sequenceList, downloa
       };
     })(missingIds, sequenceTitle));
     seqFooter.appendChild(dlBtn);
+  }
+
+  if (downloadedCases.length > 0) {
+    const inspectSeqBtn = document.createElement("button");
+    inspectSeqBtn.className = "inspect-btn small-btn";
+    inspectSeqBtn.textContent = "Inspect";
+    inspectSeqBtn.title = "Browse assets for this sequence";
+    inspectSeqBtn.setAttribute("aria-label", "Inspect " + sequenceTitle);
+    inspectSeqBtn.addEventListener("click", (function (title, cases) {
+      return function () {
+        ctx.showInspectModal({ kind: 'sequence', title: title, cases: cases });
+      };
+    })(sequenceTitle, downloadedCases));
+    seqFooter.appendChild(inspectSeqBtn);
   }
 
   groupEl.appendChild(header);
@@ -478,9 +507,7 @@ export function appendCaseCardInto(ctx, container, c) {
   inspectBtn.title = "Browse case assets";
   inspectBtn.setAttribute("aria-label", "Inspect " + c.title);
   inspectBtn.addEventListener("click", function () {
-    invoke("get_server_url").then(function (serverUrl) {
-      ctx.showInspectModal(c, serverUrl, ctx.getRuntimeFailedAssets ? ctx.getRuntimeFailedAssets() : []);
-    });
+    ctx.showInspectModal({ kind: 'case', title: c.title, cases: [c] });
   });
   actionsDiv.insertBefore(inspectBtn, deleteBtnEl);
 
@@ -500,7 +527,7 @@ export function appendCaseCardInto(ctx, container, c) {
           .then(function (url) {
             const sep = url.indexOf("?") === -1 ? "?" : "&";
             const fullUrl = url + sep + "save_data=" + encodeURIComponent(lastSave.saveDataBase64);
-            ctx.showPlayer(caseTitle, fullUrl);
+            ctx.showPlayer(caseTitle, fullUrl, undefined, caseId);
           })
           .catch(function (e) { statusMsg.textContent = "Error: " + e; });
       }).catch(function(e) { statusMsg.textContent = "Error: " + e; });

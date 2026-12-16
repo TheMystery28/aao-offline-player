@@ -166,6 +166,7 @@
 			['Nodes', typeof testNodes === 'function' ? testNodes : null],
 			['Frame Data', typeof testFrameData === 'function' ? testFrameData : null],
 			['Loading Bar Completion', typeof testLoadingBarCompletion === 'function' ? testLoadingBarCompletion : null],
+			['Loading Bar Failure Context', typeof testLoadingBarFailureContext === 'function' ? testLoadingBarFailureContext : null],
 			['Loading Bar Pending Wait', typeof testLoadingBarWaitsForPending === 'function' ? testLoadingBarWaitsForPending : null],
 			['Loading Bar Late Add and Overflow', typeof testLoadingBarLateAddAndOverflow === 'function' ? testLoadingBarLateAddAndOverflow : null],
 			['Image Preloader Filtering', typeof testImagePreloaderFiltersDescriptors === 'function' ? testImagePreloaderFiltersDescriptors : null],

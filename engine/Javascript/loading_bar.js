@@ -101,17 +101,19 @@ function LoadingBar()
 
 
 	// Record one object as failed
-	self.failedOne = function(resource_id)
+	self.failedOne = function(resource_id, resource_context)
 	{
 		if(current_loaded + current_failed >= current_target) return;
 		current_failed++;
 		if (typeof resource_id !== "undefined") {
-			console.log("Failed to load: " + resource_id);
+			var context = (typeof resource_context !== "undefined" && resource_context !== null) ? String(resource_context) : "";
+			console.log("Failed to load: " + resource_id + (context ? " (" + context + ")" : ""));
 			// Tell the parent frame (the launcher) so the Inspect modal can show runtime failures
 			if (window.parent && window.parent !== window) {
 				window.parent.postMessage({
 					type: 'aao-asset-failed',
-					resource: String(resource_id)
+					resource: String(resource_id),
+					context: context
 				}, '*');
 			}
 		}

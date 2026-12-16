@@ -111,7 +111,7 @@ Modules.load(new Object({
 						volume: music.volume
 					});
 				} catch(e) {
-					sounds_loading.failedOne(`Music ID #${music.id}: ${url}`);
+					sounds_loading.failedOne(rawUrl, `Music ID #${music.id}`);
 					continue;
 				}
 
@@ -123,10 +123,10 @@ Modules.load(new Object({
 					console.error('[SOUND] playerror on ' + music_id + ' | state: ' + howl.state() + ' | sound ' + id + ' | ' + msg);
 				});
 
-				let failureLabel = `Music ID #${music.id}: ${url}`;
+				let failureContext = `Music ID #${music.id}`;
 				verifyAudioAsset(rawUrl, url,
 					function() { sounds_loading.loadedOne(); },
-					function() { sounds_loading.failedOne(failureLabel); }
+					function() { sounds_loading.failedOne(rawUrl, failureContext); }
 				);
 			}
 			
@@ -139,18 +139,19 @@ Modules.load(new Object({
 				let sound_id = 'sound_' + sound.id;
 				if(SoundHowler.getSoundById(sound_id)) continue;
 
-				let url = _audioUrl(getSoundUrl(sound));
-				let failureLabel = `Sound ID #${sound.id}: ${url}`;
+				let rawUrl = getSoundUrl(sound);
+				let url = _audioUrl(rawUrl);
+				let failureContext = `Sound ID #${sound.id}`;
 				sounds_loading.addOne();
 				try {
 					SoundHowler.registerSound(sound_id, {
 						url: url,
 						onload: sounds_loading.loadedOne,
-						onloaderror: sounds_loading.failedOne.bind(sounds_loading, failureLabel),
+						onloaderror: sounds_loading.failedOne.bind(sounds_loading, rawUrl, failureContext),
 						volume: sound.volume
 					});
 				} catch(e) {
-					sounds_loading.failedOne(failureLabel);
+					sounds_loading.failedOne(rawUrl, failureContext);
 				}
 			}
 			
@@ -183,19 +184,21 @@ Modules.load(new Object({
 				let voice_id = 'voice_-' + i;
 				if(SoundHowler.getSoundById(voice_id)) continue;
 
-				let url = getVoiceUrls(-i).map(_audioUrl);
-				let failureLabel = `Voice ID #${i}: ${url}`;
+				let rawUrls = getVoiceUrls(-i);
+				let urls = rawUrls.map(_audioUrl);
+				let failureUrl = rawUrls[0] || '';
+				let failureContext = `Voice ID #${i}`;
 				sounds_loading.addOne();
 				try {
 					SoundHowler.registerSound(voice_id, {
-						urls: url,
+						urls: urls,
 						loop: false,
 						onload: sounds_loading.loadedOne,
-						onloaderror: sounds_loading.failedOne.bind(sounds_loading, failureLabel),
+						onloaderror: sounds_loading.failedOne.bind(sounds_loading, failureUrl, failureContext),
 						volume: 70
 					});
 				} catch(e) {
-					sounds_loading.failedOne(failureLabel);
+					sounds_loading.failedOne(failureUrl, failureContext);
 				}
 			}
 		}
