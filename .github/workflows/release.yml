@@ -196,12 +196,12 @@ jobs:
         id: cache-ndk
         uses: actions/cache@v5
         with:
-          path: /usr/local/lib/android/sdk/ndk/28.0.12674087
-          key: ${{ runner.os }}-ndk-28.0.12674087
+          path: /usr/local/lib/android/sdk/ndk/28.0.13004108
+          key: ${{ runner.os }}-ndk-28.0.13004108
 
       - name: Install Android NDK
         if: steps.cache-ndk.outputs.cache-hit != 'true'
-        run: sdkmanager "ndk;28.0.12674087"
+        run: sdkmanager "ndk;28.0.13004108"
 
       - name: Install Node.js
         uses: actions/setup-node@v6
@@ -269,7 +269,7 @@ jobs:
       - name: Build Android APK
         run: npx tauri android build
         env:
-          NDK_HOME: /usr/local/lib/android/sdk/ndk/28.0.12674087
+          NDK_HOME: /usr/local/lib/android/sdk/ndk/28.0.13004108
 
       - name: Sign APK
         uses: ilharp/sign-android-release@v1
