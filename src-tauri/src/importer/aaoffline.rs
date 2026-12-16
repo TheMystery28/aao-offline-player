@@ -390,5 +390,6 @@ pub fn import_aaoffline_batch(
         batch_errors,
         dedup_saved_bytes: total_dedup_saved,
         collection: None,
+        sequence: None,
     })
 }

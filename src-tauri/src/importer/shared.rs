@@ -27,12 +27,22 @@ pub struct ImportResult {
     /// Collection metadata when the imported archive was a collection.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub collection: Option<crate::collections::Collection>,
+    /// Sequence metadata when the imported archive was a sequence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sequence: Option<SequenceInfo>,
     /// For batch imports, the errors reported for cases that failed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub batch_errors: Vec<String>,
     /// Bytes saved during import by skipping duplicate files.
     #[serde(default)]
     pub dedup_saved_bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SequenceInfo {
+    pub title: String,
+    #[serde(default)]
+    pub list: Vec<Value>,
 }
 
 /// Return value shared by the import functions.

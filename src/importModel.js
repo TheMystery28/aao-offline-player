@@ -27,6 +27,18 @@ export function buildImportSummary(result, dedupSavedBytes) {
     };
   }
 
+  if (result.sequence) {
+    return {
+      kind: "sequence",
+      title: result.sequence.title || "Imported Sequence",
+      caseCount: manifests.length,
+      totalAssets: totalAssets,
+      totalBytes: totalBytes,
+      actualBytes: actualBytes,
+      dedupSavedBytes: dedup
+    };
+  }
+
   if (manifests.length > 1) {
     return {
       kind: "batch",

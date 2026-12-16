@@ -32,6 +32,34 @@ test('summarizes a collection with its own title and aggregate case info', () =>
   assert.equal(summary.dedupSavedBytes, 50);
 });
 
+test('summarizes a sequence with its own title and aggregate case info', () => {
+  const result = {
+    manifest: {
+      title: 'Part 1',
+      author: 'Author One',
+      assets: { total_downloaded: 1, total_size_bytes: 100 }
+    },
+    sequence: {
+      title: 'My Sequence',
+      list: [{ id: 1, title: 'Part 1' }, { id: 2, title: 'Part 2' }]
+    },
+    batch_manifests: [
+      { title: 'Part 1', author: 'Author One', assets: { total_downloaded: 2, total_size_bytes: 100 } },
+      { title: 'Part 2', author: 'Author Two', assets: { total_downloaded: 3, total_size_bytes: 250 } }
+    ],
+    dedup_saved_bytes: 50
+  };
+
+  const summary = buildImportSummary(result, 50);
+  assert.equal(summary.kind, 'sequence');
+  assert.equal(summary.title, 'My Sequence');
+  assert.equal(summary.caseCount, 2);
+  assert.equal(summary.totalAssets, 5);
+  assert.equal(summary.totalBytes, 350);
+  assert.equal(summary.actualBytes, 300);
+  assert.equal(summary.dedupSavedBytes, 50);
+});
+
 test('keeps single-case imports labeled with the case title and author', () => {
   const result = {
     manifest: {

@@ -105,10 +105,11 @@ export function initImport(ctx) {
           const summary = buildImportSummary(result, dedupSavedBytes || result.dedup_saved_bytes || 0);
           const dedupInfo = summary.dedupSavedBytes > 0 ? ' — saved ' + formatBytes(summary.dedupSavedBytes) + ' by dedup' : '';
 
-          if (summary.kind === "collection") {
+          if (summary.kind === "collection" || summary.kind === "sequence") {
+            const unit = summary.kind === "sequence" ? "part" : "case";
             importResult.innerHTML =
               '<strong>' + escapeHtml(summary.title) + '</strong> &mdash; imported (' +
-              summary.caseCount + ' case' + (summary.caseCount !== 1 ? 's' : '') + ', ' +
+              summary.caseCount + ' ' + unit + (summary.caseCount !== 1 ? 's' : '') + ', ' +
               summary.totalAssets + ' assets, ' + formatBytes(summary.actualBytes) + savesInfo + dedupInfo + ')' + missingInfo;
           } else if (summary.kind === "batch") {
             // Batch import: a parent folder with several case subfolders

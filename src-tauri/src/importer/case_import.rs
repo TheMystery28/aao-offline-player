@@ -128,40 +128,60 @@ pub fn import_aaocase_zip(zip_path: &Path, engine_dir: &Path, dedup_index: Optio
 
         let manifest = manifests.first().cloned()
             .ok_or_else(|| AppError::Other("No cases were imported from the collection ZIP".to_string()))?;
-        let mut missing_defaults: std::collections::HashSet<&str> = std::collections::HashSet::new();
-        for case_manifest in &manifests {
-            for path in case_manifest.asset_map.values() {
-                if path.starts_with("defaults/") && !engine_dir.join(path).is_file() {
-                    missing_defaults.insert(path.as_str());
-                }
-            }
-        }
 
         return Ok(ImportResult {
             manifest,
             saves,
-            missing_defaults: missing_defaults.len(),
+            missing_defaults: missing_default_count(&manifests, engine_dir),
             batch_manifests: manifests,
             batch_errors: Vec::new(),
             dedup_saved_bytes,
             collection: Some(collection),
+            sequence: None,
         });
     }
 
     // sequence.json marks the multi-case format
-    let output = if let Ok(seq_json) = read_zip_text(&mut archive, "sequence.json") {
-        import_multi_case_zip(&mut archive, &seq_json, engine_dir, dedup_index, on_progress)?
-    } else {
-        // Legacy single-case format
-        import_single_case_zip(&mut archive, engine_dir, dedup_index, on_progress)?
-    };
+    if let Ok(seq_json) = read_zip_text(&mut archive, "sequence.json") {
+        let (sequence, manifests, dedup_saved_bytes) =
+            import_multi_case_zip(&mut archive, &seq_json, engine_dir, dedup_index, on_progress)?;
+
+        let manifest = manifests.first().cloned()
+            .ok_or_else(|| AppError::Other("No cases were imported from the multi-case ZIP".to_string()))?;
+
+        return Ok(ImportResult {
+            manifest,
+            saves,
+            missing_defaults: missing_default_count(&manifests, engine_dir),
+            batch_manifests: manifests,
+            batch_errors: Vec::new(),
+            dedup_saved_bytes,
+            collection: None,
+            sequence: Some(sequence),
+        });
+    }
+
+    // Legacy single-case format
+    let output = import_single_case_zip(&mut archive, engine_dir, dedup_index, on_progress)?;
 
     // Count defaults listed in the manifest's asset_map that are missing on disk.
     let missing_defaults = output.manifest.asset_map.values()
         .filter(|p| p.starts_with("defaults/") && !engine_dir.join(p).is_file())
         .count();
 
-    Ok(ImportResult { manifest: output.manifest, saves, missing_defaults, batch_manifests: Vec::new(), batch_errors: Vec::new(), dedup_saved_bytes: output.dedup_saved_bytes, collection: None })
+    Ok(ImportResult { manifest: output.manifest, saves, missing_defaults, batch_manifests: Vec::new(), batch_errors: Vec::new(), dedup_saved_bytes: output.dedup_saved_bytes, collection: None, sequence: None })
+}
+
+fn missing_default_count(manifests: &[CaseManifest], engine_dir: &Path) -> usize {
+    let mut missing: std::collections::HashSet<&str> = std::collections::HashSet::new();
+    for case_manifest in manifests {
+        for path in case_manifest.asset_map.values() {
+            if path.starts_with("defaults/") && !engine_dir.join(path).is_file() {
+                missing.insert(path.as_str());
+            }
+        }
+    }
+    missing.len()
 }
 
 /// Import the case directories and shared defaults from a sequence or collection ZIP.
@@ -360,21 +380,24 @@ fn import_case_directories(
     Ok((manifests, dedup_saved_bytes))
 }
 
-/// Import all cases from a multi-case ZIP that carries a sequence.json.
-/// Returns the manifest of the first case.
+/// Returns the sequence metadata, every imported case manifest, and the bytes saved by dedup.
 fn import_multi_case_zip(
     archive: &mut zip::ZipArchive<fs::File>,
     seq_json: &str,
     engine_dir: &Path,
     dedup_index: Option<&DedupIndex>,
     on_progress: Option<&dyn Fn(usize, usize)>,
-) -> Result<super::shared::ImportOutput, AppError> {
+) -> Result<(SequenceInfo, Vec<CaseManifest>, u64), AppError> {
     let seq_value: Value = serde_json::from_str(seq_json)
         .map_err(|e| format!("Failed to parse sequence.json: {}", e))?;
 
     let case_list = seq_value["list"]
         .as_array()
         .ok_or_else(|| AppError::Other("sequence.json missing 'list' array".to_string()))?;
+    let title = seq_value["title"]
+        .as_str()
+        .unwrap_or("Imported Sequence")
+        .to_string();
 
     let case_ids: Vec<u32> = case_list
         .iter()
@@ -393,8 +416,12 @@ fn import_multi_case_zip(
         on_progress,
     )?;
 
-    let manifest = manifests.into_iter().next().ok_or_else(|| AppError::Other("No cases were imported from the multi-case ZIP".to_string()))?;
-    Ok(super::shared::ImportOutput { manifest, dedup_saved_bytes })
+    if manifests.is_empty() {
+        return Err(AppError::Other("No cases were imported from the multi-case ZIP".to_string()));
+    }
+
+    let sequence = SequenceInfo { title, list: case_list.clone() };
+    Ok((sequence, manifests, dedup_saved_bytes))
 }
 
 /// Import all cases from a collection ZIP that carries a collection.json.

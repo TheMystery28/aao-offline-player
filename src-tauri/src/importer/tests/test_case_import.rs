@@ -219,8 +219,14 @@ fn test_import_multi_case_zip() {
     ).unwrap();
 
     // Import into a fresh engine dir
-    let manifest = import_aaocase_zip(&export_path, engine_import.path(), None, None).unwrap().manifest;
-    assert_eq!(manifest.case_id, 69063); // First case's manifest
+    let result = import_aaocase_zip(&export_path, engine_import.path(), None, None).unwrap();
+    assert_eq!(result.manifest.case_id, 69063); // First case's manifest
+    let serialized = serde_json::to_value(&result).unwrap();
+    assert_eq!(serialized["sequence"]["title"], "A Turnabout Called Justice");
+    assert_eq!(serialized["sequence"]["list"].as_array().unwrap().len(), 2);
+    assert_eq!(result.batch_manifests.len(), 2);
+    assert_eq!(result.batch_manifests[0].case_id, 69063);
+    assert_eq!(result.batch_manifests[1].case_id, 69064);
 
     // Both cases should be present
     assert!(engine_import.path().join("case/69063/manifest.json").exists());
