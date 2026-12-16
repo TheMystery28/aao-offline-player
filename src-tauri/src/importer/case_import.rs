@@ -118,20 +118,34 @@ pub fn import_aaocase_zip(zip_path: &Path, engine_dir: &Path, dedup_index: Optio
 
     // collection.json marks the collection format
     if let Ok(coll_json) = read_zip_text(&mut archive, "collection.json") {
-        let output = import_collection_zip(&mut archive, &coll_json, engine_dir, dedup_index, on_progress)?;
+        let (collection, manifests, dedup_saved_bytes) =
+            import_collection_zip(&mut archive, &coll_json, engine_dir, dedup_index, on_progress)?;
 
         // Add the collection to the collections store
-        if let Some(collection) = output.collection {
-            let mut coll_data = crate::collections::load_collections(engine_dir);
-            coll_data.collections.push(collection);
-            crate::collections::save_collections(engine_dir, &coll_data)?;
+        let mut coll_data = crate::collections::load_collections(engine_dir);
+        coll_data.collections.push(collection.clone());
+        crate::collections::save_collections(engine_dir, &coll_data)?;
+
+        let manifest = manifests.first().cloned()
+            .ok_or_else(|| AppError::Other("No cases were imported from the collection ZIP".to_string()))?;
+        let mut missing_defaults: std::collections::HashSet<&str> = std::collections::HashSet::new();
+        for case_manifest in &manifests {
+            for path in case_manifest.asset_map.values() {
+                if path.starts_with("defaults/") && !engine_dir.join(path).is_file() {
+                    missing_defaults.insert(path.as_str());
+                }
+            }
         }
 
-        let missing_defaults = output.manifest.asset_map.values()
-            .filter(|p| p.starts_with("defaults/") && !engine_dir.join(p).is_file())
-            .count();
-
-        return Ok(ImportResult { manifest: output.manifest, saves, missing_defaults, batch_manifests: Vec::new(), batch_errors: Vec::new(), dedup_saved_bytes: output.dedup_saved_bytes });
+        return Ok(ImportResult {
+            manifest,
+            saves,
+            missing_defaults: missing_defaults.len(),
+            batch_manifests: manifests,
+            batch_errors: Vec::new(),
+            dedup_saved_bytes,
+            collection: Some(collection),
+        });
     }
 
     // sequence.json marks the multi-case format
@@ -147,7 +161,7 @@ pub fn import_aaocase_zip(zip_path: &Path, engine_dir: &Path, dedup_index: Optio
         .filter(|p| p.starts_with("defaults/") && !engine_dir.join(p).is_file())
         .count();
 
-    Ok(ImportResult { manifest: output.manifest, saves, missing_defaults, batch_manifests: Vec::new(), batch_errors: Vec::new(), dedup_saved_bytes: output.dedup_saved_bytes })
+    Ok(ImportResult { manifest: output.manifest, saves, missing_defaults, batch_manifests: Vec::new(), batch_errors: Vec::new(), dedup_saved_bytes: output.dedup_saved_bytes, collection: None })
 }
 
 /// Import the case directories and shared defaults from a sequence or collection ZIP.
@@ -161,8 +175,8 @@ fn import_case_directories(
     engine_dir: &Path,
     dedup_index: Option<&DedupIndex>,
     on_progress: Option<&dyn Fn(usize, usize)>,
-) -> Result<(Option<CaseManifest>, u64), AppError> {
-    let mut first_manifest: Option<CaseManifest> = None;
+) -> Result<(Vec<CaseManifest>, u64), AppError> {
+    let mut manifests: Vec<CaseManifest> = Vec::new();
     let total_entries = archive.len();
     let mut progress_count: usize = 0;
 
@@ -183,8 +197,8 @@ fn import_case_directories(
         let case_dir = engine_dir.join("case").join(case_id.to_string());
 
         if case_dir.join("manifest.json").exists() {
-            if first_manifest.is_none() {
-                first_manifest = Some(read_manifest(&case_dir)?);
+            if !manifests.iter().any(|m| m.case_id == case_id) {
+                manifests.push(read_manifest(&case_dir)?);
             }
             continue;
         }
@@ -244,8 +258,8 @@ fn import_case_directories(
 
         if case_dir.join("manifest.json").exists() {
             let manifest = read_manifest(&case_dir)?;
-            if first_manifest.is_none() {
-                first_manifest = Some(manifest);
+            if !manifests.iter().any(|m| m.case_id == case_id) {
+                manifests.push(manifest);
             }
         }
     }
@@ -334,15 +348,16 @@ fn import_case_directories(
                 }
             }
 
-            if let Some(ref fm) = first_manifest {
-                if fm.case_id == case_id {
-                    first_manifest = Some(read_manifest(&case_dir)?);
+            if manifests.iter().any(|m| m.case_id == case_id) {
+                let updated = read_manifest(&case_dir)?;
+                if let Some(index) = manifests.iter().position(|m| m.case_id == case_id) {
+                    manifests[index] = updated;
                 }
             }
         }
     }
 
-    Ok((first_manifest, dedup_saved_bytes))
+    Ok((manifests, dedup_saved_bytes))
 }
 
 /// Import all cases from a multi-case ZIP that carries a sequence.json.
@@ -370,7 +385,7 @@ fn import_multi_case_zip(
         return Err("sequence.json has empty list".to_string().into());
     }
 
-    let (first_manifest, dedup_saved_bytes) = import_case_directories(
+    let (manifests, dedup_saved_bytes) = import_case_directories(
         archive,
         &case_ids,
         engine_dir,
@@ -378,19 +393,19 @@ fn import_multi_case_zip(
         on_progress,
     )?;
 
-    let manifest = first_manifest.ok_or_else(|| AppError::Other("No cases were imported from the multi-case ZIP".to_string()))?;
-    Ok(super::shared::ImportOutput { manifest, collection: None, dedup_saved_bytes })
+    let manifest = manifests.into_iter().next().ok_or_else(|| AppError::Other("No cases were imported from the multi-case ZIP".to_string()))?;
+    Ok(super::shared::ImportOutput { manifest, dedup_saved_bytes })
 }
 
 /// Import all cases from a collection ZIP that carries a collection.json.
-/// Returns the first case's manifest and the rebuilt Collection object.
+/// Returns the rebuilt Collection object, every imported case manifest, and the bytes saved by dedup.
 fn import_collection_zip(
     archive: &mut zip::ZipArchive<fs::File>,
     coll_json: &str,
     engine_dir: &Path,
     dedup_index: Option<&DedupIndex>,
     on_progress: Option<&dyn Fn(usize, usize)>,
-) -> Result<super::shared::ImportOutput, AppError> {
+) -> Result<(crate::collections::Collection, Vec<CaseManifest>, u64), AppError> {
     let coll_value: Value = serde_json::from_str(coll_json)
         .map_err(|e| format!("Failed to parse collection.json: {}", e))?;
 
@@ -424,7 +439,7 @@ fn import_collection_zip(
         return Err("Collection ZIP contains no case data".to_string().into());
     }
 
-    let (first_manifest, dedup_saved_bytes) = import_case_directories(
+    let (manifests, dedup_saved_bytes) = import_case_directories(
         archive,
         &case_ids,
         engine_dir,
@@ -432,8 +447,9 @@ fn import_collection_zip(
         on_progress,
     )?;
 
-    let manifest = first_manifest
-        .ok_or_else(|| AppError::Other("No cases were imported from the collection ZIP".to_string()))?;
+    if manifests.is_empty() {
+        return Err(AppError::Other("No cases were imported from the collection ZIP".to_string()));
+    }
 
     // Assemble the Collection object
     let collection = crate::collections::Collection {
@@ -443,7 +459,7 @@ fn import_collection_zip(
         created_date: crate::collections::now_iso8601(),
     };
 
-    Ok(super::shared::ImportOutput { manifest, collection: Some(collection), dedup_saved_bytes })
+    Ok((collection, manifests, dedup_saved_bytes))
 }
 
 
@@ -634,5 +650,5 @@ fn import_single_case_zip(
         }
     }
 
-    Ok(super::shared::ImportOutput { manifest, collection: None, dedup_saved_bytes })
+    Ok(super::shared::ImportOutput { manifest, dedup_saved_bytes })
 }

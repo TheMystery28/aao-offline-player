@@ -20,9 +20,13 @@ pub struct ImportResult {
     /// A non-zero value means the `.aaocase` was exported without defaults, using the old format.
     #[serde(default)]
     pub missing_defaults: usize,
-    /// For batch imports, every manifest that was imported. Empty for single imports.
+    /// For multi-case imports (batch or collection), every manifest that was imported.
+    /// Empty for single imports.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub batch_manifests: Vec<CaseManifest>,
+    /// Collection metadata when the imported archive was a collection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collection: Option<crate::collections::Collection>,
     /// For batch imports, the errors reported for cases that failed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub batch_errors: Vec<String>,
@@ -33,11 +37,10 @@ pub struct ImportResult {
 
 /// Return value shared by the import functions.
 ///
-/// Bundles the manifest with an optional collection and the deduplication stats.
+/// Bundles the manifest with the deduplication stats.
 #[derive(Debug)]
 pub(crate) struct ImportOutput {
     pub(crate) manifest: CaseManifest,
-    pub(crate) collection: Option<crate::collections::Collection>,
     pub(crate) dedup_saved_bytes: u64,
 }
 

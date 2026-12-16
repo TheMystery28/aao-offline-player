@@ -98,7 +98,7 @@ pub async fn import_case(
             // Single aaoffline case folder with no subfolders
             let _ = on_event.send(DownloadEvent::Started { total: 0 });
             let output = importer::import_aaoffline(&path, &data_dir, dedup_index.as_deref(), Some(&progress_cb))?;
-            importer::ImportResult { manifest: output.manifest, saves: None, missing_defaults: 0, batch_manifests: Vec::new(), batch_errors: Vec::new(), dedup_saved_bytes: output.dedup_saved_bytes }
+            importer::ImportResult { manifest: output.manifest, saves: None, missing_defaults: 0, batch_manifests: Vec::new(), batch_errors: Vec::new(), dedup_saved_bytes: output.dedup_saved_bytes, collection: None }
         } else {
             return Err(format!(
                 "No index.html found in {} and no subfolders with cases found either.",
@@ -133,6 +133,7 @@ pub async fn import_case(
                             manifest: output.manifest, saves: None,
                             missing_defaults: 0, batch_manifests: Vec::new(),
                             batch_errors: Vec::new(), dedup_saved_bytes: output.dedup_saved_bytes,
+                            collection: None,
                         })
                     } else {
                         Err("No index.html found in ZIP".to_string().into())

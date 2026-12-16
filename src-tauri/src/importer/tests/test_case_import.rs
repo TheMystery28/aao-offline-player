@@ -503,6 +503,103 @@ fn test_regression_invalid_zip_still_errors() {
     assert!(result.is_err());
 }
 
+fn create_collection_case_fixture(
+    engine_dir: &std::path::Path,
+    case_id: u32,
+    title: &str,
+    assets: &[(&str, usize)],
+) -> CaseManifest {
+    let case_dir = engine_dir.join("case").join(case_id.to_string());
+    fs::create_dir_all(case_dir.join("assets")).unwrap();
+
+    let mut asset_map = HashMap::new();
+    let mut total_bytes = 0u64;
+    for (name, size) in assets {
+        let seed = format!("{}-{}", case_id, name).into_bytes();
+        let data: Vec<u8> = seed.iter().copied().cycle().take(*size).collect();
+        fs::write(case_dir.join("assets").join(name), &data).unwrap();
+        total_bytes += data.len() as u64;
+        asset_map.insert(
+            format!("http://example.com/{}/{}", case_id, name),
+            format!("assets/{}", name),
+        );
+    }
+
+    let manifest = CaseManifest {
+        case_id,
+        title: title.to_string(),
+        author: "Collection Author".to_string(),
+        language: "en".to_string(),
+        download_date: "2026-01-01T00:00:00Z".to_string(),
+        format: "Def6".to_string(),
+        sequence: None,
+        assets: AssetSummary {
+            case_specific: assets.len(),
+            shared_defaults: 0,
+            total_downloaded: assets.len(),
+            total_size_bytes: total_bytes,
+        },
+        asset_map,
+        failed_assets: vec![],
+        has_plugins: false,
+        has_case_config: false,
+    };
+    write_manifest(&manifest, &case_dir).unwrap();
+    fs::write(
+        case_dir.join("trial_info.json"),
+        serde_json::json!({"id": case_id, "title": title}).to_string(),
+    ).unwrap();
+    fs::write(case_dir.join("trial_data.json"), "{}").unwrap();
+    manifest
+}
+
+#[test]
+fn test_import_collection_returns_collection_name_and_all_manifests() {
+    let tmp = tempfile::tempdir().unwrap();
+    let engine_export = tempfile::tempdir().unwrap();
+    let engine_import = tempfile::tempdir().unwrap();
+
+    create_collection_case_fixture(engine_export.path(), 71001, "First Case", &[("bg.png", 12)]);
+    create_collection_case_fixture(engine_export.path(), 71002, "Second Case", &[("bg.png", 20), ("music.mp3", 30)]);
+
+    let collection = crate::collections::Collection {
+        id: "col-export".to_string(),
+        title: "Case Collection Alpha".to_string(),
+        items: vec![
+            crate::collections::CollectionItem::Case { case_id: 71001 },
+            crate::collections::CollectionItem::Case { case_id: 71002 },
+        ],
+        created_date: "2026-01-01T00:00:00Z".to_string(),
+    };
+    let zip_path = tmp.path().join("collection.aaocase");
+    export_collection(&collection, engine_export.path(), &zip_path, None, None, false).unwrap();
+
+    let result = import_aaocase_zip(&zip_path, engine_import.path(), None, None).unwrap();
+    assert_eq!(result.manifest.case_id, 71001);
+    assert_eq!(result.manifest.title, "First Case");
+
+    let serialized = serde_json::to_value(&result).unwrap();
+    assert_eq!(serialized["collection"]["title"], "Case Collection Alpha");
+    assert_eq!(serialized["collection"]["items"].as_array().unwrap().len(), 2);
+
+    assert_eq!(result.batch_manifests.len(), 2);
+    assert_eq!(result.batch_manifests[0].case_id, 71001);
+    assert_eq!(result.batch_manifests[1].case_id, 71002);
+    assert_eq!(
+        result.batch_manifests.iter().map(|m| m.assets.total_downloaded).sum::<usize>(),
+        3
+    );
+    assert_eq!(
+        result.batch_manifests.iter().map(|m| m.assets.total_size_bytes).sum::<u64>(),
+        62
+    );
+
+    assert_eq!(serialized["batch_manifests"].as_array().unwrap().len(), 2);
+
+    let stored = crate::collections::load_collections(engine_import.path());
+    assert!(stored.collections.iter().any(|c| c.title == "Case Collection Alpha"));
+}
+
 /// Regression: a ZIP without manifest.json still makes import_aaocase_zip fail.
 #[test]
 fn test_regression_zip_without_manifest_errors() {

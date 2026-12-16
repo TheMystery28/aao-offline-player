@@ -1,5 +1,6 @@
 import { formatBytes, escapeHtml, showPromptModal } from './helpers.js';
 import { debugLog } from './debug.js';
+import { buildImportSummary } from './importModel.js';
 
 /**
  * Set up the Import section: DOM controls and event listeners.
@@ -64,7 +65,6 @@ export function initImport(ctx) {
 
     invoke("import_case", { sourcePath: sourcePath, onEvent: onEvent })
       .then(function (result) {
-        const manifest = result.manifest;
         let savesInfo = "";
 
         // Merge any saves from the imported file into localStorage.
@@ -102,18 +102,18 @@ export function initImport(ctx) {
               '&mdash; some links may no longer work.</span>';
           }
 
-          // Batch import: a parent folder with several case subfolders
-          if (result.batch_manifests && result.batch_manifests.length > 1) {
-            let totalAssets = 0;
-            let totalBytes = 0;
-            for (let i = 0; i < result.batch_manifests.length; i++) {
-              totalAssets += result.batch_manifests[i].assets.total_downloaded;
-              totalBytes += result.batch_manifests[i].assets.total_size_bytes;
-            }
-            const actualBatchBytes = totalBytes - dedupSavedBytes;
-            const dedupInfo = dedupSavedBytes > 0 ? ' — saved ' + formatBytes(dedupSavedBytes) + ' by dedup' : '';
-            let html = '<strong>' + result.batch_manifests.length + ' cases imported</strong> (' +
-              totalAssets + ' assets, ' + formatBytes(actualBatchBytes) + savesInfo + dedupInfo + ')';
+          const summary = buildImportSummary(result, dedupSavedBytes || result.dedup_saved_bytes || 0);
+          const dedupInfo = summary.dedupSavedBytes > 0 ? ' — saved ' + formatBytes(summary.dedupSavedBytes) + ' by dedup' : '';
+
+          if (summary.kind === "collection") {
+            importResult.innerHTML =
+              '<strong>' + escapeHtml(summary.title) + '</strong> &mdash; imported (' +
+              summary.caseCount + ' case' + (summary.caseCount !== 1 ? 's' : '') + ', ' +
+              summary.totalAssets + ' assets, ' + formatBytes(summary.actualBytes) + savesInfo + dedupInfo + ')' + missingInfo;
+          } else if (summary.kind === "batch") {
+            // Batch import: a parent folder with several case subfolders
+            let html = '<strong>' + summary.caseCount + ' cases imported</strong> (' +
+              summary.totalAssets + ' assets, ' + formatBytes(summary.actualBytes) + savesInfo + dedupInfo + ')';
             if (result.batch_errors && result.batch_errors.length > 0) {
               html += '<br><span style="color:#e8a030;">' + result.batch_errors.length +
                 ' case(s) skipped: ' + escapeHtml(result.batch_errors.join("; ")) + '</span>';
@@ -161,12 +161,11 @@ export function initImport(ctx) {
             }
           } else {
             // Single-case import
-            const singleDedupInfo = dedupSavedBytes > 0 ? ' — saved ' + formatBytes(dedupSavedBytes) + ' by dedup' : '';
             importResult.innerHTML =
-              '<strong>' + escapeHtml(manifest.title) + '</strong> by ' +
-              escapeHtml(manifest.author) + ' &mdash; imported (' +
-              manifest.assets.total_downloaded + ' assets, ' +
-              formatBytes(manifest.assets.total_size_bytes) + savesInfo + singleDedupInfo + ')' + missingInfo;
+              '<strong>' + escapeHtml(summary.title) + '</strong> by ' +
+              escapeHtml(summary.author) + ' &mdash; imported (' +
+              summary.totalAssets + ' assets, ' +
+              formatBytes(summary.totalBytes) + savesInfo + dedupInfo + ')' + missingInfo;
           }
 
           importResult.className = "result-success";
