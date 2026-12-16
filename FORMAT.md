@@ -1,8 +1,8 @@
 # The .aaocase Format
 
-Cases can be exported as `.aaocase` files — compressed ZIP archives designed for sharing.
+You can export cases as `.aaocase` files, compressed ZIP archives designed for sharing.
 
-A `.aaocase` file contains everything needed to play the case offline:
+A `.aaocase` file holds everything needed to play a case offline:
 
 ```
 MyCase.aaocase
@@ -14,15 +14,15 @@ MyCase.aaocase
 ├── plugins/             (optional) Bundled plugins
 │   ├── manifest.json    Plugin list
 │   ├── plugin.js        Plugin code
-│   └── assets/          Plugin assets (flat folder — fonts, sounds, images)
+│   └── assets/          Plugin assets (flat folder: fonts, sounds, images)
 ├── case_config.json     (optional) Plugin config overrides
 ├── plugin_params.json   (optional) Plugin parameter overrides (by_sequence/by_collection scopes)
 └── saves.json           (optional) Game progress / save data
 ```
 
-On import, plugins from the ZIP are added to the global `plugins/` pool and scoped to the imported case. If the plugin already exists globally, only the scope is updated — the file is not duplicated.
+On import, any plugins in the ZIP are added to the global `plugins/` pool and scoped to the imported case. If a plugin already exists globally, importing updates only its scope and doesn't duplicate the file.
 
-For multi-part sequences, a single `.aaocase` bundles all parts together:
+For multi-part sequences, one `.aaocase` file bundles every part together:
 
 ```
 MySequence.aaocase
@@ -35,7 +35,7 @@ MySequence.aaocase
 └── saves.json           (optional) Saves for all parts
 ```
 
-Collections (user-created groups of cases and/or sequences) have their own format:
+Collections, which are user-created groups of cases, sequences, or both, have their own format:
 
 ```
 MyCollection.aaocase
@@ -50,11 +50,11 @@ MyCollection.aaocase
 └── saves.json           (optional) Saves for all cases
 ```
 
-The `collection.json` distinguishes this from a regular sequence export. It contains the collection title and an ordered list of items — each item is either a standalone case (by ID) or a sequence (by title). On import, all cases are restored and the collection grouping is recreated automatically.
+The `collection.json` file distinguishes a collection from a regular sequence export. It holds the collection title and an ordered list of items, where each item is either a standalone case (by ID) or a sequence (by title). Importing restores all the cases and recreates the collection grouping automatically.
 
 ## plugin_params.json (optional)
 
-When a `.aaocase` includes plugins with parameter overrides scoped to a specific sequence or collection, those overrides are stored in `plugin_params.json` at the ZIP root:
+If a `.aaocase` includes plugins with parameter overrides scoped to a specific sequence or collection, those overrides live in `plugin_params.json` at the ZIP root:
 
 ```json
 {
@@ -76,26 +76,26 @@ When a `.aaocase` includes plugins with parameter overrides scoped to a specific
 }
 ```
 
-Plugin parameters cascade at runtime: plugin defaults → global overrides → collection overrides → sequence overrides → per-case overrides. The `plugin_params.json` captures the sequence and collection layers so they survive export/import.
+At runtime, plugin parameters cascade in this order: plugin defaults → global overrides → collection overrides → sequence overrides → per-case overrides. `plugin_params.json` captures the sequence and collection layers so they survive export and import.
 
-Sharing a case is as simple as exporting it and sending the `.aaocase` file. The recipient imports it into their app — no internet connection needed, no re-downloading. Save data can be optionally included, so players can share their progress.
+Sharing a case is as simple as exporting it and sending the `.aaocase` file. The recipient imports it into their app without an internet connection or any re-downloading. Save data can optionally be included, so players can share their progress.
 
 # The .aaoplug Format
 
-Plugins can be distributed independently from cases as `.aaoplug` files — compressed ZIP archives containing the plugin code and assets.
+Plugins can be distributed independently of cases as `.aaoplug` files, compressed ZIP archives containing plugin code and assets.
 
 ```
 MyPlugin.aaoplug
 ├── manifest.json        Plugin metadata
 ├── plugin.js            Plugin code (or multiple .js files)
-├── assets/              Plugin assets — flat folder, no subfolders
+├── assets/              Plugin assets (flat folder, no subfolders)
 │   ├── custom_font.woff
 │   ├── voice_blip1.opus
 │   └── custom_bg.png
 └── case_config.json     (optional) Config overrides for the case
 ```
 
-The `manifest.json` declares the plugin's scripts and assets:
+The `manifest.json` file declares the plugin's scripts and assets:
 
 ```json
 {
@@ -114,13 +114,13 @@ The `manifest.json` declares the plugin's scripts and assets:
 }
 ```
 
-When importing a `.aaoplug`, the plugin is installed to the global `plugins/` pool. The user can configure its scope — enabling or disabling it for specific cases, sequences, or collections. Plugin code and assets are stored once; multiple cases share the same files. The plugin is reference-counted: it's deleted when the last case using it removes it.
+Importing a `.aaoplug` installs the plugin into the global `plugins/` pool. You can configure its scope, enabling or disabling it for specific cases, sequences, or collections. Plugin code and assets are stored once, and multiple cases share the same files. Plugins are reference-counted: when the last case using a plugin removes it, its files are deleted.
 
-If the manifest declares external asset URLs, they are downloaded during import. At runtime, all assets are local — the plugin engine never fetches from the internet.
+If the manifest declares external asset URLs, the app downloads them during import. At runtime, all assets are local; the plugin engine never fetches from the internet.
 
 ### Standalone JS Plugins and @assets
 
-Plugins can also be distributed as standalone `.js` files (without a `.aaoplug` ZIP). These can declare required remote assets via a JSDoc `@assets` block:
+You can also distribute plugins as standalone `.js` files without a `.aaoplug` ZIP. These files can declare required remote assets in a JSDoc `@assets` block:
 
 ```js
 /**
@@ -133,11 +133,11 @@ Plugins can also be distributed as standalone `.js` files (without a `.aaoplug` 
 EnginePlugins.register({ ... });
 ```
 
-When attached via "Attach Code", the backend parses the `@assets` block and downloads each URL to `plugins/assets/`. The plugin works fully offline after import.
+When you attach the file through "Attach Code", the backend parses the `@assets` block and downloads each URL to `plugins/assets/`. After import, the plugin works fully offline.
 
 ## Plugin Assets
 
-All plugin assets live in a flat `plugins/assets/` folder shared across all plugins. Plugins access them via relative paths at runtime:
+All plugin assets live in one flat `plugins/assets/` folder shared by every plugin. Plugins access them through relative paths at runtime:
 
 ```js
 var baseUrl = 'plugins/assets/';
@@ -145,15 +145,15 @@ var baseUrl = 'plugins/assets/';
 ```
 
 Assets can be:
-- **Bundled** in the `.aaoplug` or `.aaocase` ZIP (extracted on import)
-- **External** URLs declared in `manifest.json` → `assets.external` (downloaded during import)
-- **Declared via `@assets`** in standalone JS plugins (downloaded when attached)
+- **Bundled** in the `.aaoplug` or `.aaocase` ZIP, extracted during import
+- **External** URLs listed in `manifest.json` under `assets.external`, downloaded during import
+- **Declared via `@assets`** in standalone JS plugins, downloaded when the plugin is attached
 
-At runtime, ALL assets are local. No online fetching ever happens during gameplay.
+At runtime, all assets are local. Nothing is fetched online during gameplay.
 
 ## Plugin Auto-Cleanup
 
-Plugins receive a per-plugin tracked API. The engine automatically cleans up resources when a plugin is disabled:
+Each plugin gets its own tracked API. When a plugin is disabled, the engine automatically cleans up its resources:
 
 | API method | Auto-cleaned |
 |---|---|
@@ -165,11 +165,11 @@ Plugins receive a per-plugin tracked API. The engine automatically cleans up res
 | `api.timers.setInterval()` / `setTimeout()` / `requestAnimationFrame()` | Timer cleared |
 | `events.on()` | Listener removed by namespace |
 
-Plugins can optionally return `{ destroy: function() { ... } }` from `init()` for custom cleanup (e.g., removing manually added DOM elements). The manual `destroy()` runs before auto-cleanup.
+Plugins can optionally return `{ destroy: function() { ... } }` from `init()` to handle custom cleanup, such as removing manually added DOM elements. The manual `destroy()` runs before automatic cleanup.
 
 # The .aaosave Format
 
-Saves can be exported as lightweight `.aaosave` files — compressed ZIP archives for sharing game progress without re-exporting the full case and assets.
+You can export saves as lightweight `.aaosave` files, compressed ZIP archives for sharing game progress without re-exporting the full case and its assets.
 
 ```
 MySave.aaosave
@@ -186,7 +186,7 @@ MySave.aaosave
 
 ## saves.json
 
-Contains the raw save data, keyed by case ID and timestamp:
+This file holds the raw save data, keyed by case ID and timestamp:
 
 ```json
 {
@@ -196,11 +196,11 @@ Contains the raw save data, keyed by case ID and timestamp:
 }
 ```
 
-Each save entry is a JSON string (not parsed — stored as-is). The timestamp is the millisecond epoch when the save was created.
+Each save entry is a JSON string that's stored as-is rather than parsed. The timestamp is the millisecond epoch at which the save was created.
 
 ## metadata.json
 
-Provides human-readable context without parsing saves.json:
+This file provides human-readable context without parsing saves.json:
 
 ```json
 {
@@ -215,19 +215,19 @@ Provides human-readable context without parsing saves.json:
 
 ## Plugins (optional)
 
-When exporting, the user can choose to include plugins. Active plugins for each case are read from the global `plugins/` pool and bundled per-case under `plugins/{case_id}/`. On import, plugins are added to the global pool and scoped to the target case.
+During export, you can choose whether to include plugins. The app reads the active plugins for each case from the global `plugins/` pool and bundles them per case under `plugins/{case_id}/`. On import, the app adds plugins to the global pool and scopes them to the target case.
 
 ## Importing from a Save Link
 
-AAO online share links contain save data as a URL parameter:
+AAO online share links carry save data in a URL parameter:
 
 ```
 https://aaonline.fr/player.php?trial_id=69063&save_data=eyJ0cmlhbF9pZCI6...
 ```
 
-The `save_data` value is `Base64(JSON.stringify(saveObject))`. The app can import saves by pasting:
-- A full URL with `save_data=...`
+The `save_data` value is `Base64(JSON.stringify(saveObject))`. To import a save, paste:
+- A full URL containing `save_data=...`
 - A raw base64 string (just the save_data value)
 - A raw JSON string (the decoded save object)
 
-The save object must contain a numeric `trial_id` field to identify which case it belongs to.
+The save object must include a numeric `trial_id` field so the app can tell which case it belongs to.

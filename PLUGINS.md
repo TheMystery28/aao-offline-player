@@ -1,6 +1,6 @@
 # Plugin System Documentation
 
-The AAO Offline Player engine supports plugins — JS files that extend the player with custom behavior. Plugins get a tracked API with automatic cleanup, so disabling a plugin undoes all its effects without reloading the page.
+The AAO Offline Player engine supports plugins, which are JS files that extend the player with custom behavior. Each plugin gets a tracked API with automatic cleanup, so disabling it undoes all its effects without reloading the page.
 
 ## Quick start
 
@@ -14,16 +14,16 @@ EnginePlugins.register({
 });
 ```
 
-Place the file in the `plugins/` folder, or paste it via **Attach Code** in the player settings panel.
+Put the file in the `plugins/` folder, or paste it through **Attach Code** in the player settings panel.
 
 ## Lifecycle
 
-1. **Register** — Plugin script loads and calls `EnginePlugins.register(descriptor)`. The descriptor is queued.
-2. **Init** — After `player:init` fires, the system calls `descriptor.init(config, events, api)` with three arguments:
-   - `config` — EngineConfig instance for reading/writing settings
-   - `events` — Namespaced event wrapper (auto-cleaned on destroy)
-   - `api` — Per-plugin tracked API (auto-cleaned on destroy)
-3. **Destroy** — When the plugin is disabled or the case closes, auto-cleanup runs. If `init()` returned `{ destroy: function() {...} }`, the manual destroy runs first, then auto-cleanup.
+1. **Register**: The plugin script loads and calls `EnginePlugins.register(descriptor)`. The descriptor is queued.
+2. **Init**: After `player:init` fires, the system calls `descriptor.init(config, events, api)` with three arguments:
+   - `config`: EngineConfig instance for reading and writing settings
+   - `events`: Namespaced event wrapper (auto-cleaned on destroy)
+   - `api`: Per-plugin tracked API (auto-cleaned on destroy)
+3. **Destroy**: When the plugin is disabled or the case closes, auto-cleanup runs. If `init()` returned `{ destroy: function() {...} }`, the manual destroy runs first, followed by auto-cleanup.
 
 ## Plugin descriptor
 
@@ -59,7 +59,7 @@ EnginePlugins.register({
 });
 ```
 
-Parameters appear automatically in the settings panel. Values cascade: plugin default < collection override < sequence override < case override < session override.
+Parameters appear in the settings panel automatically. Values cascade in this order: plugin default < collection override < sequence override < case override < session override.
 
 ## API reference
 
@@ -78,7 +78,7 @@ api.dom.setClass(el, cls)
 api.dom.emptyNode(el)
 api.dom.setNodeTextContents(el, text)
 
-// Tracked — auto-removed on destroy
+// Tracked, removed automatically on destroy
 api.dom.injectCSS(cssText)           // Returns { element, remove() }
 api.dom.injectStylesheet(href)       // Returns { element, remove() }
 api.dom.onMediaQuery(query, handler) // Returns { matches, remove() }
@@ -106,7 +106,7 @@ api.sound.playSound(id)
 api.sound.fadeMusic(volume, duration)
 api.sound.crossfadeMusic(id, samePosition, volume, duration)
 
-// Tracked — auto-unloaded on destroy
+// Tracked, unloaded automatically on destroy
 api.sound.registerSound(id, { urls: [...], loop: false, volume: 100 })
 api.sound.unloadSound(id)
 
@@ -127,16 +127,16 @@ api.courtRecord.getElement(type, id)          // Returns DOM element
 ### api.input
 
 ```javascript
-// Tracked — auto-removed on destroy
+// Tracked, removed automatically on destroy
 api.input.onKeyDown(handler)
 api.input.onKeyUp(handler)
 api.input.offKeyDown(handler)         // Manual removal
 api.input.offKeyUp(handler)           // Manual removal
 
-// Tracked — listens to input:action events for a specific action name
+// Tracked, listens to input:action events for a specific action name
 api.input.registerAction(actionName, handler)
 
-// Tracked — registers a control binding that appears in the settings controls table.
+// Tracked, registers a control binding that appears in the settings controls table.
 // Plugin bindings show in italic below built-in controls.
 // Auto-removed from the table when the plugin is destroyed.
 api.input.registerBinding({
@@ -150,9 +150,9 @@ api.input.unregisterBinding(action)   // Manual removal
 
 ### api.controls
 
-Disable/replace built-in control modules. Tracked — auto-re-enabled on destroy.
+Disable or replace built-in control modules. This is tracked, so the modules are re-enabled automatically on destroy.
 
-Supports per-source granularity: pass `'keyboard'` or `'gamepad'` as the second argument to disable only one input source while leaving the other active. Omit the source to disable both.
+Per-source granularity is supported: pass `'keyboard'` or `'gamepad'` as the second argument to disable just one input source and leave the other active. Omit the source to disable both.
 
 ```javascript
 // Modules: 'keyboard_controls', 'gamepad_controls', 'option_navigator', 'courtrecord_navigator'
@@ -165,7 +165,7 @@ api.controls.isDisabled('option_navigator')            // true only if BOTH sour
 api.controls.isDisabled('option_navigator', 'keyboard') // true if keyboard specifically disabled
 ```
 
-When a module is disabled, its rows in the settings controls table are grayed out automatically. If only one source is disabled, only the corresponding column (Keyboard or Gamepad) is grayed out.
+Disabling a module automatically grays out its rows in the settings controls table. If you disable only one source, only the corresponding column (Keyboard or Gamepad) is grayed out.
 
 ### api.settings
 
@@ -180,7 +180,7 @@ api.settings.removeSection('My Plugin')
 
 ### api.timers
 
-All tracked — auto-cleared on destroy.
+All of these are tracked and cleared automatically on destroy.
 
 ```javascript
 api.timers.setInterval(fn, delay)
@@ -200,7 +200,7 @@ api.display.getBottomScreen()        // screen_display object
 
 ## Events
 
-Listen via `events.on(name, handler, priority)`. All listeners are auto-namespaced to `plugin:{name}` and auto-removed on destroy.
+Listen with `events.on(name, handler, priority)`. Every listener is automatically namespaced to `plugin:{name}` and removed on destroy.
 
 | Event | Data | When |
 |-------|------|------|
@@ -208,7 +208,7 @@ Listen via `events.on(name, handler, priority)`. All listeners are auto-namespac
 | `frame:before` | `{ frameIndex, frameId, frameData }` | Before frame executes |
 | `frame:after` | `{ frameIndex, frameId, frameData }` | After frame executes |
 | `frame:willLeave` | `{ dialogueText, dialogueHTML, speakerName }` | Before leaving current frame |
-| `proceed` | — | Proceed button clicked |
+| `proceed` | None | Proceed button clicked |
 | `input:action` | `{ source, action }` | Input action fired (cancellable) |
 | `input:release` | `{ source, action }` | Input released |
 | `courtrecord:select` | `{ type, id }` | Evidence/profile selected |
@@ -228,13 +228,13 @@ Listen via `events.on(name, handler, priority)`. All listeners are auto-namespac
 | `courtrecord:nav:highlight` | `{ index, element, tab }` | CR highlight moved |
 | `courtrecord:nav:select` | `{ index, element, tab }` | CR item selected |
 | `courtrecord:nav:check` | `{ index, element, tab }` | CR item check opened |
-| `controls:registry:changed` | — | Controls table needs rebuild |
+| `controls:registry:changed` | None | Controls table needs rebuild |
 | `controls:module:changed` | `{ module }` | Module disabled/enabled (grayout updates) |
 | `controls:action:changed` | `{ action, disabled }` | Action disabled/enabled via settings toggle |
 
 ### Cancelling input actions
 
-`input:action` events are cancellable. Register at a lower priority number to fire before built-in handlers:
+`input:action` events can be cancelled. Register with a lower priority number to run before built-in handlers:
 
 ```javascript
 events.on('input:action', function(data) {
@@ -247,7 +247,7 @@ events.on('input:action', function(data) {
 
 ## Overriding built-in controls
 
-A plugin can fully replace a built-in control module:
+A plugin can replace a built-in control module completely:
 
 ```javascript
 init: function(config, events, api) {
@@ -275,7 +275,7 @@ init: function(config, events, api) {
 
 ## Asset downloads (@assets)
 
-Plugins can declare remote assets that are downloaded automatically when attached to a case:
+Plugins can declare remote assets that the app downloads automatically when you attach the plugin to a case:
 
 ```javascript
 /**
@@ -299,18 +299,18 @@ EnginePlugins.register({
 ```
 
 Rules:
-- `@assets` block inside a `/** */` comment
-- Each line: `filename = https://url`
-- Files downloaded to `plugins/assets/` when plugin is attached
-- Filename collisions with other plugins auto-resolved by appending `_2`, `_3`, etc.
+- The `@assets` block goes inside a `/** */` comment
+- Each line takes the form `filename = https://url`
+- Files are downloaded to `plugins/assets/` when the plugin is attached
+- Filename collisions with other plugins are resolved automatically by appending `_2`, `_3`, etc.
 
 ## Distribution
 
 ### Raw JS file
-Place in `plugins/` folder or paste via **Attach Code** in the player settings.
+Put the file in the `plugins/` folder, or paste it through **Attach Code** in the player settings.
 
 ### .aaoplug bundle
-A ZIP with `.aaoplug` extension containing:
+A ZIP archive with the `.aaoplug` extension containing:
 ```
 my_plugin.aaoplug
   manifest.json
@@ -331,11 +331,11 @@ my_plugin.aaoplug
 ```
 
 ### Bundled in .aaocase exports
-Case exports can include plugins. On import, plugins are extracted and activated for the case.
+Case exports can include plugins. During import, the app extracts them and activates them for the case.
 
 ## Scoping
 
-Plugins are stored in a global `plugins/` folder with scoped activation:
+Plugins live in a global `plugins/` folder and activate by scope:
 
 | Scope | Meaning |
 |-------|---------|
@@ -344,11 +344,11 @@ Plugins are stored in a global `plugins/` folder with scoped activation:
 | Sequence | Active for all parts of a sequence |
 | Case | Active for one specific case |
 
-When a plugin is enabled individually for every case in a sequence, the scope is auto-promoted to sequence-level. Plugins are reference-counted: when the last case using a plugin removes it, the plugin files are deleted.
+When you enable a plugin individually for every case in a sequence, its scope is automatically promoted to sequence level. Plugins are reference-counted: when the last case using a plugin removes it, the plugin files are deleted.
 
 ## Auto-cleanup summary
 
-Everything marked "tracked" in the API is automatically undone when the plugin is destroyed:
+Everything marked "tracked" in the API undoes itself automatically when the plugin is destroyed:
 
 | What | How it's cleaned |
 |------|-----------------|
@@ -364,12 +364,12 @@ Everything marked "tracked" in the API is automatically undone when the plugin i
 | Disabled control modules | Re-enabled |
 | Registered input bindings | Unregistered from InputRegistry |
 
-Manual `destroy()` runs first (if provided), then auto-cleanup. All cleanup steps are wrapped in try/catch — one failure doesn't prevent others.
+If provided, manual `destroy()` runs first, followed by auto-cleanup. Each cleanup step is wrapped in try/catch so one failure doesn't stop the others.
 
 ## Examples
 
 See `engine/plugins_examples/` for working examples:
-- **alt_nametags.js** — CSS injection with configurable params
-- **backlog.js** — DOM creation, event listening, manual destroy
-- **night_mode_auto.js** — Media query listener, config manipulation
-- **custom_blips_v2-standalone.js** — Sound replacement with @assets
+- **alt_nametags.js**: CSS injection with configurable params
+- **backlog.js**: DOM creation, event listening, manual destroy
+- **night_mode_auto.js**: Media query listener, config manipulation
+- **custom_blips_v2-standalone.js**: Sound replacement with @assets
