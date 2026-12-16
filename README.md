@@ -1,11 +1,3 @@
-# ⚠️ Project Status: Archived
-
-The project is no longer actively maintained. It is fully functional as of August 8, 2026, and should stay stable unless aaonline.fr makes breaking changes (which is unlikely). Fork it if you want to continue development.
-
-### Technical Notes for Forkers
-* **Status:** The project is essentially done. The remaining polish is mostly about refining warning messages and reducing false negatives.
-* **The Engine (`engine/`):** The JavaScript engine came from aaonline.fr and was modified for this project without changing its core behavior. I only made low-risk changes that are guaranteed not to cause side effects (e.g., replacing `localStorage` saves with `IndexedDB`). Any major future work should focus on refactoring the engine to make later changes straightforward. Be warned, though: matching legacy behavior makes it a can of worms and pointlessly difficult. It works for now.
-
 # AAO Offline Player
 
 A desktop and mobile app (Tauri v2) for downloading, managing, and playing Ace Attorney Online cases completely offline.
