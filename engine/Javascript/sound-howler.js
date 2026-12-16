@@ -98,34 +98,29 @@ function SoundHowler() {
 			preload: (args.preload !== undefined) ? args.preload : true
 		});
 
-		// For HTML5 Audio with loop_start, set up seek-based looping.
-		// When the track ends, start a new playback node and seek it to loop_start.
-		// IMPORTANT: play() must run BEFORE seek() to avoid a race where seek()
-		// mutates the dying node while _ended() is still cleaning it up, which
-		// creates two concurrent <audio> elements on Android WebView.
+		// HTML5 Audio cannot use Howler sprites for a custom loop point, so the
+		// end handler restarts playback and seeks once the browser has accepted
+		// the new play() call.
 		if (useHtml5 && args.loop && args.loop.start) {
 			var loopStartSec = args.loop.start / 1000;
+			var restartGeneration = 0;
+			newHowl.on('stop', function() {
+				restartGeneration++;
+			});
 			newHowl.on('end', function() {
-				var newId = newHowl.play();
-				if (typeof newId === 'number') {
-					newHowl.seek(loopStartSec, newId);
-
-					// WORKAROUND for the Howler v2.2.4 _playLock queue leak:
-					// While the HTML5 <audio> play() Promise is pending, play()
-					// sets _playLock = true, which queues the seek() above instead
-					// of running it. Once the Promise resolves, Howler releases
-					// the lock without executing queued actions; only internal=true
-					// calls _loadQueue() with no event to drain the queue. Force a
-					// drain on the next tick: the Promise microtask has resolved
-					// by then and _playLock is false, so the queued seek runs normally.
-					// Calling _loadQueue() with no event arg runs the first queued
-					// action, which for a dedicated music Howl is always our seek.
-					setTimeout(function() {
-						if (newHowl && newHowl._queue && newHowl._queue.length > 0) {
-							newHowl._loadQueue();
-						}
-					}, 0);
-				}
+				var generation = ++restartGeneration;
+				// Howler's _ended() calls stop() after emitting 'end', so defer
+				// the restart to the next task.
+				setTimeout(function() {
+					if (generation !== restartGeneration) return;
+					// play() locks until the HTML5 play Promise resolves. Seeking
+					// here would sit in Howler's queue, so wait for 'play'.
+					newHowl.once('play', function(playbackId) {
+						if (generation !== restartGeneration) return;
+						newHowl.seek(loopStartSec, playbackId);
+					});
+					newHowl.play();
+				}, 0);
 			});
 		}
 

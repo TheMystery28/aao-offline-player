@@ -8,12 +8,20 @@
 (function() {
 	function runSafe(name, fn) {
 		try {
-			fn();
+			var result = fn();
+			if (result && typeof result.then === 'function') {
+				return result.catch(function (e) {
+					console.error('[TEST RUNNER] Suite "' + name + '" threw: ' + (e.stack || e));
+					TestHarness.suite(name);
+					TestHarness.assert(false, 'SUITE CRASHED: ' + e);
+				});
+			}
 		} catch (e) {
 			console.error('[TEST RUNNER] Suite "' + name + '" threw: ' + (e.stack || e));
 			TestHarness.suite(name);
 			TestHarness.assert(false, 'SUITE CRASHED: ' + e);
 		}
+		return Promise.resolve();
 	}
 
 	function rebuildDOM() {
@@ -146,7 +154,7 @@
 		});
 	}
 
-	function executeTests() {
+	async function executeTests() {
 		console.log('[TEST RUNNER] Running test suites...');
 
 		// Rebuild the DOM if player_init tore it down
@@ -173,6 +181,7 @@
 		['Save IDB: localstorage_bridge.html Uses IndexedDB (proving)', typeof testSaveIdbBridgeUsesIdb === 'function' ? testSaveIdbBridgeUsesIdb : null],
 			['Sound', typeof testSound === 'function' ? testSound : null],
 		['Sound Loop Mechanism', typeof testSoundLoopMechanism === 'function' ? testSoundLoopMechanism : null],
+		['Sound Loop Controlled Start', typeof testSoundLoopControlledStart === 'function' ? testSoundLoopControlledStart : null],
 		['Sound Liveness Recovery', typeof testSoundLivenessRecovery === 'function' ? testSoundLivenessRecovery : null],
 			['Display', typeof testDisplay === 'function' ? testDisplay : null],
 			['Expression Engine', typeof testExpressionEngine === 'function' ? testExpressionEngine : null],
@@ -189,7 +198,7 @@
 
 		for (var i = 0; i < suites.length; i++) {
 			if (suites[i][1]) {
-				runSafe(suites[i][0], suites[i][1]);
+				await runSafe(suites[i][0], suites[i][1]);
 			}
 		}
 

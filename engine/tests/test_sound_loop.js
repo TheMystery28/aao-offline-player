@@ -3,9 +3,9 @@
  * Regression tests covering the HTML5 audio loop mechanism and recovery of music liveness.
  *
  * Phase 1, Safe Loop Transition:
- *   Checks that the onend handler in sound-howler.js calls play()-then-seek(id)
- *   instead of the buggy seek()-then-play() order that caused concurrent
- *   conflicts between <audio> elements on Android.
+ *   Checks that the end handler in sound-howler.js defers the restart, waits
+ *   for Howler's play event, and then seeks to loop_start without the old
+ *   queue-drain workaround.
  *
  * Phase 2, Liveness Check and Position Recovery:
  *   Checks that playMusic() spots silently-dead music, that playSound() returns
@@ -15,12 +15,11 @@
  */
 
 /**
- * Phase 1: check the onend handler's source for the safe pattern.
+ * Phase 1: check the end handler's source for the safe restart pattern.
  */
 function testSoundLoopMechanism() {
 	TestHarness.suite('Sound Loop Mechanism');
 
-	// --- Load sound-howler.js source for static analysis ---
 	var xhr = new XMLHttpRequest();
 	xhr.open('GET', 'Javascript/sound-howler.js', false);
 	xhr.send();
@@ -30,18 +29,13 @@ function testSoundLoopMechanism() {
 	}
 	var source = xhr.responseText;
 
-	// --- Find the onend handler block ---
-	// Locate the newHowl.on('end', function() section
 	var onendStart = source.indexOf("newHowl.on('end'");
-	TestHarness.assert(onendStart !== -1, 'Found onend handler in sound-howler.js');
+	TestHarness.assert(onendStart !== -1, 'Found end handler in sound-howler.js');
 
-	// Slice out the handler body, from 'end' to the closing });
 	var onendBody = '';
 	if (onendStart !== -1) {
-		// Locate the callback's opening {
 		var braceStart = source.indexOf('{', onendStart);
 		if (braceStart !== -1) {
-			// Advance until the matching closing brace turns up
 			var depth = 1;
 			var pos = braceStart + 1;
 			while (pos < source.length && depth > 0) {
@@ -53,65 +47,125 @@ function testSoundLoopMechanism() {
 		}
 	}
 
-	TestHarness.assert(onendBody.length > 0, 'Extracted onend handler body');
-
-	// --- Phase 1 core check: play() must come BEFORE seek() ---
-	// Safe order: var id = newHowl.play(); ... newHowl.seek(loopStartSec, id);
-	// The old bug ran it backwards: newHowl.seek(loopStartSec); newHowl.play();
-	var playPos = onendBody.indexOf('.play()');
-	var seekPos = onendBody.indexOf('.seek(');
-	TestHarness.assert(playPos !== -1, 'onend handler calls play()');
-	TestHarness.assert(seekPos !== -1, 'onend handler calls seek()');
-	TestHarness.assert(
-		playPos < seekPos,
-		'onend handler calls play() BEFORE seek() (safe loop transition)'
-	);
-
-	// --- Phase 1: seek() has to get the playback ID as its second argument ---
-	// Expected shape: .seek(loopStartSec, newId) or .seek(loopStartSec, id)
-	// The seek call needs two comma-separated arguments
-	if (seekPos !== -1) {
-		var seekCall = onendBody.substring(seekPos);
-		var seekParen = seekCall.indexOf('(');
-		var seekClose = seekCall.indexOf(')');
-		if (seekParen !== -1 && seekClose !== -1) {
-			var seekArgs = seekCall.substring(seekParen + 1, seekClose);
-			var hasSecondArg = seekArgs.indexOf(',') !== -1;
-			TestHarness.assert(
-				hasSecondArg,
-				'onend seek() passes playback ID as second argument'
-			);
-		}
-	}
-
-	// --- Phase 1: the play() return value has to be stored ---
-	// Expected shape: var newId = newHowl.play(); or var id = ...play()
-	var capturesPlayId = /var\s+\w+\s*=\s*newHowl\.play\(\)/.test(onendBody);
-	TestHarness.assert(
-		capturesPlayId,
-		'onend handler captures play() return value in a variable'
-	);
-
-	// --- Phase 1: NO seek() ahead of play() (the old buggy pattern) ---
-	// Confirm no seek call comes before the first play() call
-	var firstSeekBeforePlay = onendBody.indexOf('.seek(') < onendBody.indexOf('.play()') &&
-		onendBody.indexOf('.seek(') !== -1;
-	TestHarness.assert(
-		!firstSeekBeforePlay,
-		'onend handler does NOT have seek() before play() (old buggy pattern absent)'
-	);
-
-	// --- Phase 1: Howler queue drain through setTimeout plus _loadQueue ---
-	// After play() + seek(), a setTimeout has to force-drain the Howler queue
-	// to work around _playLock blocking seek() from running.
-	TestHarness.assert(
-		onendBody.indexOf('_loadQueue') !== -1,
-		'onend handler drains Howler queue via _loadQueue() after seek'
-	);
+	TestHarness.assert(onendBody.length > 0, 'Extracted end handler body');
 	TestHarness.assert(
 		onendBody.indexOf('setTimeout') !== -1,
-		'onend handler uses setTimeout to defer queue drain after _playLock release'
+		'end handler defers the restart until Howler finishes its end cleanup'
 	);
+	TestHarness.assert(
+		onendBody.indexOf(".once('play'") !== -1,
+		'end handler waits for the play event before seeking'
+	);
+	TestHarness.assert(
+		onendBody.indexOf('newHowl.play()') !== -1,
+		'end handler restarts playback'
+	);
+	TestHarness.assert(
+		/newHowl\.seek\(loopStartSec,\s*playbackId\)/.test(onendBody),
+		'seek uses the playback ID from the play event'
+	);
+	TestHarness.assert(
+		onendBody.indexOf('_loadQueue') === -1,
+		'end handler no longer calls the private _loadQueue method'
+	);
+	TestHarness.assert(
+		source.indexOf("newHowl.on('stop'") !== -1,
+		'stop cancels a pending loop restart'
+	);
+}
+
+function makeSilentWavDataUrl(sampleRate, seconds) {
+	var samples = sampleRate * seconds;
+	var bytes = new Uint8Array(44 + samples);
+	var view = new DataView(bytes.buffer);
+	function writeTag(offset, tag) {
+		for (var i = 0; i < 4; i++) bytes[offset + i] = tag.charCodeAt(i);
+	}
+	writeTag(0, 'RIFF');
+	view.setUint32(4, 36 + samples, true);
+	writeTag(8, 'WAVE');
+	writeTag(12, 'fmt ');
+	view.setUint32(16, 16, true);
+	view.setUint16(20, 1, true);
+	view.setUint16(22, 1, true);
+	view.setUint32(24, sampleRate, true);
+	view.setUint32(28, sampleRate, true);
+	view.setUint16(32, 1, true);
+	view.setUint16(34, 8, true);
+	writeTag(36, 'data');
+	view.setUint32(40, samples, true);
+	bytes.fill(128, 44);
+	var binary = '';
+	for (var offset = 0; offset < bytes.length; offset += 0x8000) {
+		binary += String.fromCharCode.apply(null, bytes.subarray(offset, offset + 0x8000));
+	}
+	return 'data:audio/wav;base64,' + btoa(binary);
+}
+
+function activeAudioPosition(howl) {
+	var position = 0;
+	if (!howl || !howl._sounds) return position;
+	for (var i = 0; i < howl._sounds.length; i++) {
+		var node = howl._sounds[i]._node;
+		if (node && Number.isFinite(node.currentTime)) {
+			position = Math.max(position, node.currentTime);
+		}
+	}
+	return position;
+}
+
+/**
+ * Behavioral check: after the first end event, HTML5 playback must resume at loop_start,
+ * not at the start of the track. Muted playback avoids autoplay-policy blocks in browsers.
+ */
+function testSoundLoopControlledStart() {
+	TestHarness.suite('Sound Loop Controlled Start');
+	return new Promise(function(resolve) {
+		var id = 'music_loop_behavior_' + Date.now();
+		var loopStartMs = 1000;
+		var loopStartSec = loopStartMs / 1000;
+		var howl;
+		try {
+			howl = SoundHowler.registerSound(id, {
+				url: makeSilentWavDataUrl(8000, 2),
+				html5: true,
+				preload: false,
+				loop: { start: loopStartMs },
+				volume: 30
+			});
+			howl.mute(true);
+		} catch (e) {
+			TestHarness.assert(false, 'Could not create loop test sound: ' + e);
+			resolve();
+			return;
+		}
+
+		var finished = false;
+		var timeout = setTimeout(function() {
+			if (finished) return;
+			finished = true;
+			TestHarness.assert(false, 'Timed out waiting for the first end event');
+			try { howl.stop(); SoundHowler.unloadSound(id); } catch (e) {}
+			resolve();
+		}, 8000);
+
+		howl.once('end', function() {
+			setTimeout(function() {
+				if (finished) return;
+				finished = true;
+				clearTimeout(timeout);
+				var position = activeAudioPosition(howl);
+				TestHarness.assert(
+					position >= loopStartSec && position < howl.duration(),
+					'HTML5 loop restarts at loop_start (' + loopStartSec + 's), observed ' + position.toFixed(3) + 's'
+				);
+				try { howl.stop(); SoundHowler.unloadSound(id); } catch (e) {}
+				resolve();
+			}, 450);
+		});
+
+		SoundHowler.playSound(id);
+	});
 }
 
 /**
