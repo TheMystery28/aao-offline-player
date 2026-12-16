@@ -10,6 +10,18 @@ use tauri::State;
 use crate::app_state::AppPaths;
 use crate::error::AppError;
 
+fn read_saves_backup(data_dir: &std::path::Path) -> Result<Option<serde_json::Value>, AppError> {
+    let path = data_dir.join("saves_backup.json");
+    if !path.exists() {
+        return Ok(None);
+    }
+    let json = fs::read_to_string(&path)
+        .map_err(|e| format!("Failed to read saves backup: {}", e))?;
+    let value: serde_json::Value = serde_json::from_str(&json)
+        .map_err(|e| format!("Failed to parse saves backup: {}", e))?;
+    Ok(Some(value))
+}
+
 /// Back up game saves to a JSON file in the app's data directory.
 ///
 /// This is typically called from the frontend after it extracts saves from
@@ -37,16 +49,7 @@ pub fn backup_saves(
 pub fn load_saves_backup(
     paths: State<'_, AppPaths>,
 ) -> Result<Option<serde_json::Value>, AppError> {
-    let data_dir = &paths.data_dir;
-    let path = data_dir.join("saves_backup.json");
-    if !path.exists() {
-        return Ok(None);
-    }
-    let json = fs::read_to_string(&path)
-        .map_err(|e| format!("Failed to read saves backup: {}", e))?;
-    let value: serde_json::Value = serde_json::from_str(&json)
-        .map_err(|e| format!("Failed to parse saves backup: {}", e))?;
-    Ok(Some(value))
+    read_saves_backup(&paths.data_dir)
 }
 
 /// Read saves from the backup file, filtered by case IDs.
@@ -56,15 +59,9 @@ pub fn read_saves_for_export(
     paths: State<'_, AppPaths>,
     case_ids: Vec<u32>,
 ) -> Result<Option<serde_json::Value>, AppError> {
-    let data_dir = &paths.data_dir;
-    let path = data_dir.join("saves_backup.json");
-    if !path.exists() {
+    let Some(all) = read_saves_backup(&paths.data_dir)? else {
         return Ok(None);
-    }
-    let json = fs::read_to_string(&path)
-        .map_err(|e| format!("Failed to read saves backup: {}", e))?;
-    let all: serde_json::Value = serde_json::from_str(&json)
-        .map_err(|e| format!("Failed to parse saves backup: {}", e))?;
+    };
 
     let mut filtered = serde_json::Map::new();
     for id in &case_ids {
@@ -93,15 +90,9 @@ pub fn find_latest_save(
     paths: State<'_, AppPaths>,
     case_ids: Vec<u32>,
 ) -> Result<Option<serde_json::Value>, AppError> {
-    let data_dir = &paths.data_dir;
-    let path = data_dir.join("saves_backup.json");
-    if !path.exists() {
+    let Some(all) = read_saves_backup(&paths.data_dir)? else {
         return Ok(None);
-    }
-    let json = fs::read_to_string(&path)
-        .map_err(|e| format!("Failed to read saves backup: {}", e))?;
-    let all: serde_json::Value = serde_json::from_str(&json)
-        .map_err(|e| format!("Failed to parse saves backup: {}", e))?;
+    };
 
     let mut latest_ts: u64 = 0;
     let mut latest_part: Option<u32> = None;

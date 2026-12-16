@@ -184,7 +184,7 @@ mod tests {
             AppError::Io(std::io::Error::new(std::io::ErrorKind::NotFound, "x")),
             AppError::Json(serde_json::from_str::<serde_json::Value>("nope").unwrap_err()),
             AppError::Zip(zip::result::ZipError::FileNotFound),
-            AppError::Regex(regex::Regex::new("(").unwrap_err()),
+            AppError::Regex(regex::Regex::new(&String::from("(")).unwrap_err()),
             AppError::Url(url::Url::parse("http://[::1").unwrap_err()),
             AppError::HttpStatus { status: 500, url: "u".to_string() },
             AppError::Timeout("t".to_string()),

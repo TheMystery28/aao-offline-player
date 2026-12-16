@@ -149,31 +149,18 @@ pub fn import_aaocase_zip(zip_path: &Path, engine_dir: &Path, dedup_index: Optio
     Ok(ImportResult { manifest: output.manifest, saves, missing_defaults, batch_manifests: Vec::new(), batch_errors: Vec::new(), dedup_saved_bytes: output.dedup_saved_bytes })
 }
 
-/// Import all cases from a multi-case ZIP with sequence.json.
-/// Returns the first case's manifest.
-fn import_multi_case_zip(
+/// Import case directories and shared defaults from a sequence or collection ZIP.
+///
+/// Extracts every `{case_id}/` tree, writes shared `defaults/` entries, applies
+/// deduplication pointers, and rewrites the manifests and trial data for any
+/// assets that were deduplicated. Returns the first manifest and the bytes saved.
+fn import_case_directories(
     archive: &mut zip::ZipArchive<fs::File>,
-    seq_json: &str,
+    case_ids: &[u32],
     engine_dir: &Path,
     dedup_index: Option<&DedupIndex>,
     on_progress: Option<&dyn Fn(usize, usize)>,
-) -> Result<super::shared::ImportOutput, AppError> {
-    let seq_value: Value = serde_json::from_str(seq_json)
-        .map_err(|e| format!("Failed to parse sequence.json: {}", e))?;
-
-    let case_list = seq_value["list"]
-        .as_array()
-        .ok_or_else(|| AppError::Other("sequence.json missing 'list' array".to_string()))?;
-
-    let case_ids: Vec<u32> = case_list
-        .iter()
-        .filter_map(|p| p["id"].as_u64().map(|id| id as u32))
-        .collect();
-
-    if case_ids.is_empty() {
-        return Err("sequence.json has empty list".to_string().into());
-    }
-
+) -> Result<(Option<CaseManifest>, u64), AppError> {
     let mut first_manifest: Option<CaseManifest> = None;
     let total_entries = archive.len();
     let mut progress_count: usize = 0;
@@ -188,13 +175,12 @@ fn import_multi_case_zip(
         }
     };
     let mut dedup_saved_bytes: u64 = 0;
-    // Track deduped assets per case for manifest rewriting: (case_id, old_index_key, new_dedup_path)
+    // (case_id, old_index_key, new_dedup_path)
     let mut deduped_assets: Vec<(u32, String, String)> = Vec::new();
 
-    for &case_id in &case_ids {
+    for &case_id in case_ids {
         let case_dir = engine_dir.join("case").join(case_id.to_string());
 
-        // Skip if already exists
         if case_dir.join("manifest.json").exists() {
             if first_manifest.is_none() {
                 first_manifest = Some(read_manifest(&case_dir)?);
@@ -205,7 +191,6 @@ fn import_multi_case_zip(
         fs::create_dir_all(&case_dir)
             .map_err(|e| format!("Failed to create case directory: {}", e))?;
 
-        // Extract all files under {case_id}/ prefix
         let prefix = format!("{}/", case_id);
         for i in 0..archive.len() {
             let mut entry = archive
@@ -242,22 +227,20 @@ fn import_multi_case_zip(
             let index_key = crate::downloader::paths::normalize_path(
                 &crate::downloader::asset_paths::case_relative(case_id, relative)
             );
-            match extract_and_dedup(&dest_path, relative, &index_key, dedup_index, engine_dir) {
-                ExtractResult::Deduped { index_key, existing_path, size } => {
-                    dedup_saved_bytes += size;
-                    deduped_assets.push((case_id, index_key, existing_path));
-                    progress_count += 1;
-                    if let Some(cb) = &on_progress { cb(progress_count, total_entries); }
-                    continue;
-                }
-                _ => {}
+            if let ExtractResult::Deduped { index_key, existing_path, size } =
+                extract_and_dedup(&dest_path, relative, &index_key, dedup_index, engine_dir)
+            {
+                dedup_saved_bytes += size;
+                deduped_assets.push((case_id, index_key, existing_path));
+                progress_count += 1;
+                if let Some(cb) = &on_progress { cb(progress_count, total_entries); }
+                continue;
             }
 
             progress_count += 1;
             if let Some(cb) = &on_progress { cb(progress_count, total_entries); }
         }
 
-        // Read the extracted manifest
         if case_dir.join("manifest.json").exists() {
             let manifest = read_manifest(&case_dir)?;
             if first_manifest.is_none() {
@@ -266,7 +249,7 @@ fn import_multi_case_zip(
         }
     }
 
-    // Extract shared default assets (defaults/ entries) to engine_dir
+    // Extract defaults/ into the shared engine directory.
     for i in 0..archive.len() {
         let mut entry = archive
             .by_index(i)
@@ -294,7 +277,7 @@ fn import_multi_case_zip(
             .map_err(|e| format!("Failed to write {}: {}", entry_name, e))?;
         drop(outfile);
 
-        // Register defaults in index (no dedup — defaults are canonical)
+        // Defaults are canonical, so register them without deduplicating.
         let index_key = crate::downloader::paths::normalize_path(&entry_name);
         if let Some(ref idx) = dedup_index {
             if let Ok(hash) = crate::downloader::dedup::hash_file(&dest_path) {
@@ -307,8 +290,7 @@ fn import_multi_case_zip(
         if let Some(cb) = &on_progress { cb(progress_count, total_entries); }
     }
 
-    // Rewrite manifests and trial_data for deduped case assets
-    for &case_id in &case_ids {
+    for &case_id in case_ids {
         let case_deduped: Vec<&(u32, String, String)> = deduped_assets.iter()
             .filter(|(cid, _, _)| *cid == case_id)
             .collect();
@@ -351,7 +333,6 @@ fn import_multi_case_zip(
                 }
             }
 
-            // Update first_manifest if this was the first case
             if let Some(ref fm) = first_manifest {
                 if fm.case_id == case_id {
                     first_manifest = Some(read_manifest(&case_dir)?);
@@ -359,6 +340,42 @@ fn import_multi_case_zip(
             }
         }
     }
+
+    Ok((first_manifest, dedup_saved_bytes))
+}
+
+/// Import all cases from a multi-case ZIP with sequence.json.
+/// Returns the first case's manifest.
+fn import_multi_case_zip(
+    archive: &mut zip::ZipArchive<fs::File>,
+    seq_json: &str,
+    engine_dir: &Path,
+    dedup_index: Option<&DedupIndex>,
+    on_progress: Option<&dyn Fn(usize, usize)>,
+) -> Result<super::shared::ImportOutput, AppError> {
+    let seq_value: Value = serde_json::from_str(seq_json)
+        .map_err(|e| format!("Failed to parse sequence.json: {}", e))?;
+
+    let case_list = seq_value["list"]
+        .as_array()
+        .ok_or_else(|| AppError::Other("sequence.json missing 'list' array".to_string()))?;
+
+    let case_ids: Vec<u32> = case_list
+        .iter()
+        .filter_map(|p| p["id"].as_u64().map(|id| id as u32))
+        .collect();
+
+    if case_ids.is_empty() {
+        return Err("sequence.json has empty list".to_string().into());
+    }
+
+    let (first_manifest, dedup_saved_bytes) = import_case_directories(
+        archive,
+        &case_ids,
+        engine_dir,
+        dedup_index,
+        on_progress,
+    )?;
 
     let manifest = first_manifest.ok_or_else(|| AppError::Other("No cases were imported from the multi-case ZIP".to_string()))?;
     Ok(super::shared::ImportOutput { manifest, collection: None, dedup_saved_bytes })
@@ -406,192 +423,13 @@ fn import_collection_zip(
         return Err("Collection ZIP contains no case data".to_string().into());
     }
 
-    let mut first_manifest: Option<CaseManifest> = None;
-    let total_entries = archive.len();
-    let mut progress_count: usize = 0;
-
-    // Use the shared instance when provided; otherwise open one (test/legacy path).
-    let fallback_index: Option<DedupIndex>;
-    let dedup_index: Option<&DedupIndex> = match dedup_index {
-        Some(idx) => Some(idx),
-        None => {
-            fallback_index = crate::downloader::dedup::DedupIndex::open(engine_dir).ok();
-            fallback_index.as_ref()
-        }
-    };
-    let mut dedup_saved_bytes: u64 = 0;
-    let mut deduped_assets: Vec<(u32, String, String)> = Vec::new();
-
-    for &case_id in &case_ids {
-        let case_dir = engine_dir.join("case").join(case_id.to_string());
-
-        // Skip if already exists
-        if case_dir.join("manifest.json").exists() {
-            if first_manifest.is_none() {
-                first_manifest = Some(read_manifest(&case_dir)?);
-            }
-            continue;
-        }
-
-        fs::create_dir_all(&case_dir)
-            .map_err(|e| format!("Failed to create case directory: {}", e))?;
-
-        // Extract all files under {case_id}/ prefix
-        let prefix = format!("{}/", case_id);
-        for i in 0..archive.len() {
-            let mut entry = archive
-                .by_index(i)
-                .map_err(|e| format!("Failed to read ZIP entry {}: {}", i, e))?;
-
-            let entry_name = entry.name()?.to_string();
-            if !entry_name.starts_with(&prefix) {
-                continue;
-            }
-
-            let relative = &entry_name[prefix.len()..];
-            if relative.is_empty() {
-                continue;
-            }
-
-            if entry.is_dir() {
-                let _ = fs::create_dir_all(case_dir.join(relative));
-                continue;
-            }
-
-            let dest_path = case_dir.join(relative);
-            if let Some(parent) = dest_path.parent() {
-                fs::create_dir_all(parent)
-                    .map_err(|e| format!("Failed to create directory for {}: {}", entry_name, e))?;
-            }
-
-            let mut outfile = fs::File::create(&dest_path)
-                .map_err(|e| format!("Failed to create {}: {}", entry_name, e))?;
-            io::copy(&mut entry, &mut outfile)
-                .map_err(|e| format!("Failed to write {}: {}", entry_name, e))?;
-            drop(outfile);
-
-            let index_key = crate::downloader::paths::normalize_path(
-                &crate::downloader::asset_paths::case_relative(case_id, relative)
-            );
-            match extract_and_dedup(&dest_path, relative, &index_key, dedup_index, engine_dir) {
-                ExtractResult::Deduped { index_key, existing_path, size } => {
-                    dedup_saved_bytes += size;
-                    deduped_assets.push((case_id, index_key, existing_path));
-                    progress_count += 1;
-                    if let Some(cb) = &on_progress { cb(progress_count, total_entries); }
-                    continue;
-                }
-                _ => {}
-            }
-
-            progress_count += 1;
-            if let Some(cb) = &on_progress {
-                cb(progress_count, total_entries);
-            }
-        }
-
-        // Read the extracted manifest
-        if case_dir.join("manifest.json").exists() {
-            let manifest = read_manifest(&case_dir)?;
-            if first_manifest.is_none() {
-                first_manifest = Some(manifest);
-            }
-        }
-    }
-
-    // Extract shared default assets (defaults/ entries) to engine_dir
-    for i in 0..archive.len() {
-        let mut entry = archive
-            .by_index(i)
-            .map_err(|e| format!("Failed to read ZIP entry {}: {}", i, e))?;
-
-        let entry_name = entry.name()?.to_string();
-        if !entry_name.starts_with("defaults/") {
-            continue;
-        }
-
-        let dest_path = engine_dir.join(&entry_name);
-        if entry.is_dir() {
-            let _ = fs::create_dir_all(&dest_path);
-            continue;
-        }
-
-        if let Some(parent) = dest_path.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|e| format!("Failed to create directory for {}: {}", entry_name, e))?;
-        }
-
-        let mut outfile = fs::File::create(&dest_path)
-            .map_err(|e| format!("Failed to create {}: {}", entry_name, e))?;
-        io::copy(&mut entry, &mut outfile)
-            .map_err(|e| format!("Failed to write {}: {}", entry_name, e))?;
-        drop(outfile);
-
-        let index_key = crate::downloader::paths::normalize_path(&entry_name);
-        if let Some(ref idx) = dedup_index {
-            if let Ok(hash) = crate::downloader::dedup::hash_file(&dest_path) {
-                let size = dest_path.metadata().map(|m| m.len()).unwrap_or(0);
-                let _ = idx.register(&index_key, size, hash);
-            }
-        }
-
-        progress_count += 1;
-        if let Some(cb) = &on_progress {
-            cb(progress_count, total_entries);
-        }
-    }
-
-    // Rewrite manifests and trial_data for deduped case assets
-    for &case_id in &case_ids {
-        let case_deduped: Vec<&(u32, String, String)> = deduped_assets.iter()
-            .filter(|(cid, _, _)| *cid == case_id)
-            .collect();
-        if case_deduped.is_empty() {
-            continue;
-        }
-        let case_dir = engine_dir.join("case").join(case_id.to_string());
-        if let Ok(mut manifest) = read_manifest(&case_dir) {
-            for (_, old_key, new_path) in &case_deduped {
-                let old_local = old_key.strip_prefix(&crate::downloader::asset_paths::case_prefix(case_id))
-                    .unwrap_or(old_key);
-                let urls: Vec<String> = manifest.asset_map.iter()
-                    .filter(|(_, v)| v.as_str() == old_local)
-                    .map(|(k, _)| k.clone()).collect();
-                for url in urls {
-                    manifest.asset_map.insert(url, new_path.to_string());
-                }
-            }
-            manifest.assets.total_downloaded = manifest.asset_map.len();
-            if let Err(e) = write_manifest(&manifest, &case_dir) {
-                log::warn!("[IMPORT] Failed to write manifest: {}", e);
-            }
-
-            let td_path = case_dir.join("trial_data.json");
-            if td_path.exists() {
-                if let Ok(text) = fs::read_to_string(&td_path) {
-                    if let Ok(mut td) = serde_json::from_str::<Value>(&text) {
-                        for (cid, old_key, new_path) in &case_deduped {
-                            let old_local = old_key.strip_prefix(&crate::downloader::asset_paths::case_prefix(*cid))
-                                .unwrap_or(old_key);
-                            let old_server = crate::downloader::asset_paths::case_relative(*cid, old_local);
-                            crate::downloader::dedup::rewrite_value_recursive(&mut td, &old_server, new_path);
-                        }
-                        if let Ok(json) = serde_json::to_string_pretty(&td) {
-                            if let Err(e) = fs::write(&td_path, json) {
-                                log::warn!("[IMPORT] Failed to write {}: {}", td_path.display(), e);
-                            }
-                        }
-                    }
-                }
-            }
-
-            if let Some(ref fm) = first_manifest {
-                if fm.case_id == case_id {
-                    first_manifest = Some(read_manifest(&case_dir)?);
-                }
-            }
-        }
-    }
+    let (first_manifest, dedup_saved_bytes) = import_case_directories(
+        archive,
+        &case_ids,
+        engine_dir,
+        dedup_index,
+        on_progress,
+    )?;
 
     let manifest = first_manifest
         .ok_or_else(|| AppError::Other("No cases were imported from the collection ZIP".to_string()))?;
