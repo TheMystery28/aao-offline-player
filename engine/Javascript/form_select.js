@@ -1,20 +1,20 @@
 "use strict";
 /*
-Ace Attorney Online - Generate elements to select values from the trial data
+Ace Attorney Online - Elements for picking values from trial data
 
-Select elements provide the following methods :
+Select elements provide these methods:
 	- getValue(), returning the current value
-	- setValueNoCheck(new_val) setting the current value
-	- canBe(test_value) checking whether a value is part of the select
-	- getTitle() returning the title of the current entry
+	- setValueNoCheck(new_val), setting the current value
+	- canBe(test_value), checking whether a value belongs to the select
+	- getTitle(), returning the title of the current entry
 
-A setValue method is defined by the form elements API using canBe and setValueNoCheck.
+The form elements API defines setValue from canBe and setValueNoCheck.
 
-Values in a select can be of any type (including non-scalar) since they are serialized as JSON strings
+Select values can be any type, including non-scalar, because they're serialized as JSON strings
 
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'form_select',
 	dependencies : ['trial', 'trial_data', 'default_data', 'language', 'nodes', 'events', 'sound-howler', 'objects'],
@@ -24,23 +24,23 @@ Modules.load(new Object({
 	}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 
 
-//EXPORTED VARIABLES
+// Exported variables
 var SELECT_OPTION = 0;
 var SELECT_OPTGROUP = 1;
 var SELECT_INPUT = 2;
 
-//EXPORTED FUNCTIONS
+// Exported functions
 
-//Functions to manage a Select list
+// Functions that manage a select list
 function createSelect(data_array, selected_value)
 {
-	//Shallow copy data_array, so the original data_array is unaffected by the splices
+	// Shallow-copy data_array so splices leave the original untouched
 	data_array = data_array.slice();
 	
-	//Remove headers for empty categories and elements set as __HIDDEN__ in the language file.
+	// Drop headers for empty categories and elements marked __HIDDEN__ in the language file.
 	var last_header_index = data_array.length;
 	for(var i = data_array.length - 1; i >=0 ; i--)
 	{
@@ -57,7 +57,7 @@ function createSelect(data_array, selected_value)
 			data_array.splice(i, 1);
 		}
 	}
-	//If data array is empty, display one choice for null
+	// When the data array is empty, offer a single null choice
 	if(data_array.length == 0)
 	{
 		data_array.unshift(new Object({
@@ -67,7 +67,7 @@ function createSelect(data_array, selected_value)
 		}));
 	}
 	
-	// Determine what kind of select is needed depending on the data array, and build the select.
+	// Pick the select type from the data array and build it.
 	var containsPreview = false;
 	var containsInput = false;
 	for(var i = 0; (!containsPreview || !containsInput) && i < data_array.length; i++)
@@ -100,12 +100,12 @@ function createSelect(data_array, selected_value)
 	
 	if(!fields_area)
 	{
-		// If no embedded input fields, the select is enough.
+		// Without embedded input fields, the select itself is enough.
 		return select;
 	}
 	else
 	{
-		// Else, build a wrapper element for the select.
+		// Otherwise wrap the select in a container element.
 		var element = document.createElement('span');
 		addClass(element, 'select-wrapper');
 		element.appendChild(select);
@@ -214,7 +214,7 @@ function createSimpleSelect(data_array, selected_value, fields_area)
 		
 		if(last_input_index >= 0)
 		{
-			// If nothing matched, but there are inputs, set it on the last input.
+			// If nothing matched but inputs exist, set the value on the last input.
 			this.input_fields[this.options[last_input_index].value].setValue(new_value);
 			this.options[last_input_index].selected = true;
 		}
@@ -231,7 +231,7 @@ function createSimpleSelect(data_array, selected_value, fields_area)
 	
 	if(Object.keys(select.input_fields).length > 0)
 	{
-		// If there are input fields, display them as appropriate.
+		// Show the input fields when the select has any.
 		registerEventHandler(select, 'change', function(){
 			if(this.displayed_input_field)
 			{
@@ -279,13 +279,13 @@ function createComplexSelect(data_array, selected_value, fields_area)
 	addClass(select_list, 'select-list');
 	element.appendChild(select_list);
 	element.list = select_list;
-	select_list.setAttribute('tabindex', -1); //Focusable but not reachable via tab
+	select_list.setAttribute('tabindex', -1); // Focusable, but skipped by Tab navigation
 	
 	registerEventHandler(element, 'keydown', function(e){
 		switch(e.keyCode)
 		{
 			case 40:
-				//Down arrow: increase selected index
+				// Down arrow: move the selected index forward
 				if(element.selectedIndex < element.options.length - 1)
 				{
 					element.setSelectedIndex(element.selectedIndex + 1);
@@ -295,7 +295,7 @@ function createComplexSelect(data_array, selected_value, fields_area)
 				break;
 			
 			case 38:
-				//Up arrow: decrease selected index
+				// Up arrow: move the selected index back
 				if(element.selectedIndex > 0)
 				{
 					element.setSelectedIndex(element.selectedIndex - 1);
@@ -305,7 +305,7 @@ function createComplexSelect(data_array, selected_value, fields_area)
 				break;
 			
 			case 32:
-				//Space: focus select list
+				// Space: focus the select list
 				select_list.focus();
 				e.preventDefault();
 				e.stopPropagation();
@@ -314,24 +314,24 @@ function createComplexSelect(data_array, selected_value, fields_area)
 	}, false);
 	
 	registerEventHandler(select_list, 'focus', function(){
-		//Set the keyboard navigation index
+		// Set the keyboard navigation index
 		element.setKbdSelectedIndex(element.selectedIndex);
 		
-		//Set select list position on screen to a more convenient one than the default
+		// Move the select list on screen to a more convenient spot than its default
 		setPanelFixedPosition(select_list, element);
 	}, false);
 	
 	registerEventHandler(select_list, 'blur', function(){
-		//Reset display to the normal flow
+		// Return the list to the normal document flow
 		restorePanelPosition(select_list);
 	}, false);
 	
-	//Keyboard navigation on select list
+	// Keyboard navigation inside the select list
 	registerEventHandler(select_list, 'keydown', function(e){
 		switch(e.keyCode)
 		{
 			case 40:
-				//Down arrow: increase selected index
+				// Down arrow: move the selected index forward
 				if(element.kbdSelectedIndex < element.options.length - 1)
 				{
 					element.setKbdSelectedIndex(element.kbdSelectedIndex + 1);
@@ -341,7 +341,7 @@ function createComplexSelect(data_array, selected_value, fields_area)
 				break;
 			
 			case 38:
-				//Up arrow: decrease selected index
+				// Up arrow: move the selected index back
 				if(element.kbdSelectedIndex > 0)
 				{
 					element.setKbdSelectedIndex(element.kbdSelectedIndex - 1);
@@ -351,7 +351,7 @@ function createComplexSelect(data_array, selected_value, fields_area)
 				break;
 			
 			case 13:
-				//Enter: change value
+				// Enter: commit the value
 				element.setSelectedIndex(element.kbdSelectedIndex);
 				e.preventDefault();
 				e.stopPropagation();
@@ -363,7 +363,7 @@ function createComplexSelect(data_array, selected_value, fields_area)
 	{
 		if(element.selectedIndex != index)
 		{
-			//Change only if didn't choose the already selected entry.
+			// Only act when the chosen entry differs from the current one.
 			var previous_opt = element.options[element.selectedIndex];
 			removeClass(previous_opt, 'selected');
 			if(previous_opt.input)
@@ -381,7 +381,7 @@ function createComplexSelect(data_array, selected_value, fields_area)
 			
 			triggerEvent(element, 'change');
 		}
-		element.focus(); //Blur the select list; focus the select
+		element.focus(); // Move focus from the select list back to the select
 	};
 	
 	element.setKbdSelectedIndex = function(index)
@@ -391,12 +391,12 @@ function createComplexSelect(data_array, selected_value, fields_area)
 		
 		if(previous_opt)
 		{
-			//Close category
+			// Collapse the category
 			if(previous_opt.parentNode.previousSibling)
 			{
 				addClass(previous_opt.parentNode.previousSibling, 'closed');
 			}
-			//Change entry class
+			// Update the entry class
 			removeClass(previous_opt, 'kbd-selected');
 		}
 		
@@ -405,7 +405,7 @@ function createComplexSelect(data_array, selected_value, fields_area)
 			removeClass(new_opt.parentNode.previousSibling, 'closed');
 		}
 		addClass(new_opt, 'kbd-selected');
-		select_list.scrollTop = new_opt.offsetTop; //Make sure the element is visible
+		select_list.scrollTop = new_opt.offsetTop; // Keep the entry visible
 		element.kbdSelectedIndex = index;
 	};
 	
@@ -445,14 +445,14 @@ function createComplexSelect(data_array, selected_value, fields_area)
 		
 		if(last_input_index >= 0)
 		{
-			// If nothing matched, but there are inputs, set it on the last input.
+			// If nothing matched but inputs exist, set the value on the last input.
 			this.options[last_input_index].input.setValue(new_val);
 			this.options[last_input_index].setAttribute('value', JSON.stringify(new_val));
 			this.setSelectedIndex(last_input_index);
 		}
 	};
 	
-	//Return true if the given test value is acceptable for the form element
+	// Return true when the form element accepts the test value
 	element.canBe = function(test_value)
 	{
 		var real_value = element.getValue();
@@ -514,11 +514,11 @@ function fillComplexSelect(select, data_array, selected_value, fields_area)
 					select.selectedIndex = option_index;
 					if(header)
 					{
-						removeClass(header, 'closed'); //Selected element in there : open the section
+						removeClass(header, 'closed'); // The selected element is inside, so open this section
 					}
 				}
 				
-				new_option.list_opened = false; //Was the list opened during the last mousedown event ?
+				new_option.list_opened = false; // Was the list open during the last mousedown event?
 				registerEventHandler(new_option, 'mousedown', function(e) {
 					if(select_list != document.activeElement)
 					{
@@ -533,7 +533,7 @@ function fillComplexSelect(select, data_array, selected_value, fields_area)
 				registerEventHandler(new_option, 'click', function(e) {
 					if(select_list == document.activeElement && new_option.list_opened)
 					{
-						//If list is focused and really opened click selects an option
+						// A click selects an option when the list is focused and open
 						select.setSelectedIndex(this.index);
 					}
 				}, false);
@@ -543,7 +543,7 @@ function fillComplexSelect(select, data_array, selected_value, fields_area)
 				
 				option_index++;
 				
-				//New option is created - fill preview if needed
+				// Fill the preview for the new option when one is defined
 				if(data_array[i].previewGen)
 				{
 					data_array[i].previewGen(new_option_preview);
@@ -554,7 +554,7 @@ function fillComplexSelect(select, data_array, selected_value, fields_area)
 			case SELECT_OPTGROUP :
 				var new_header = document.createElement('h6');
 				setNodeTextContents(new_header, name);
-				addClass(new_header, 'closed'); //Mark this header's section as closed until the selected element is found in there
+				addClass(new_header, 'closed'); // Start this header's section closed until the selected element is found inside
 				registerEventHandler(new_header, 'click', function() {
 					toggleClass(this, 'closed', !hasClass(this, 'closed'), false);
 				}, false);
@@ -593,23 +593,23 @@ function fillComplexSelect(select, data_array, selected_value, fields_area)
 				new_option.index = option_index;
 				if(select.selectedIndex < 0 && input.canBe(selected_value))
 				{
-					//If selected value hasn't matched yet and can match this input, do it.
+					// If the selected value hasn't matched yet and fits this input, use it here.
 					select.selectedIndex = option_index;
 					input.setValue(selected_value);
 					new_option.setAttribute('value', JSON.stringify(selected_value));
 					if(header)
 					{
-						removeClass(header, 'closed'); //Selected element in there : open the section
+						removeClass(header, 'closed'); // The selected element is inside, so open this section
 					}
 				}
 				
 				if(!input.canBe(selected_value))
 				{
-					//If input can't take given value, use its default value
+					// When the input rejects the value, fall back to its default
 					new_option.setAttribute('value', JSON.stringify(input.getValue()));
 				}
 				
-				new_option.list_opened = false; //Was the list opened during the last mousedown event ?
+				new_option.list_opened = false; // Was the list open during the last mousedown event?
 				registerEventHandler(new_option, 'mousedown', function(e) {
 					if(select_list != document.activeElement)
 					{
@@ -624,7 +624,7 @@ function fillComplexSelect(select, data_array, selected_value, fields_area)
 				registerEventHandler(new_option, 'click', function(e) {
 					if(select_list == document.activeElement && new_option.list_opened)
 					{
-						//If list is focused and really opened click selects an option
+						// A click selects an option when the list is focused and open
 						select.setSelectedIndex(this.index);
 					}
 				}, false);
@@ -648,7 +648,7 @@ function fillComplexSelect(select, data_array, selected_value, fields_area)
 	return select;
 }
 
-//Functions to manage a radio button list
+// Functions that manage a radio button list
 function createRadio()
 {
 	var element = document.createElement('form');
@@ -688,7 +688,7 @@ function createRadio()
 		}
 	};
 	
-	//Return true if the given test value is acceptable for the form element
+	// Return true when the form element accepts the test value
 	element.canBe = function(test_value)
 	{
 		var real_value = element.getValue();
@@ -745,18 +745,18 @@ function fillRadio(radio_field, data_array, selected_value)
 	return radio_field;
 }
 
-// Sorting options list by translated name, and including language prefixes
+// Sort the option list by translated name and pull in language prefixes
 function languageSortAndClassifyOptionList(option_list)
 {
 	function setCategoryAndName(option)
 	{
-		if(option.category) // If option has category, the function was already run once
+		if(option.category) // A category already set means the function has run once
 		{
 			return;
 		}
 		else
 		{
-			// No category set, need to check the option title
+			// No category yet, so inspect the option title
 			
 			if(option.lang)
 			{
@@ -780,7 +780,7 @@ function languageSortAndClassifyOptionList(option_list)
 		}
 	}
 	
-	// Sort the array by category and name
+	// Sort by category and then by name
 	option_list.sort(function(a, b){
 		setCategoryAndName(a);
 		setCategoryAndName(b);
@@ -810,7 +810,7 @@ function languageSortAndClassifyOptionList(option_list)
 		}
 	});
 	
-	// Go through the options list and add a category title before each category
+	// Walk the option list and insert a category title before each category
 	var previous_category = null;
 	for(var i = option_list.length - 1; i >= 0; i--)
 	{
@@ -836,5 +836,5 @@ function languageSortAndClassifyOptionList(option_list)
 	}
 }
 
-//END OF MODULE
+// End of module
 Modules.complete('form_select');

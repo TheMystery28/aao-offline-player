@@ -1,15 +1,15 @@
-/// Encode URL-unsafe characters in a URL path.
-/// Uses url::Url::parse as the primary validation — if the URL is already valid, return as-is.
-/// Falls back to manual encoding for URLs that fail to parse (unencoded spaces, brackets, etc.).
+/// Percent-encode characters that aren't safe in a URL path.
+/// Validates with `url::Url::parse` first: a URL that already parses is returned as-is.
+/// URLs that fail to parse (unencoded spaces, brackets, and so on) fall back to manual encoding.
 pub(super) fn encode_url(raw_url: &str) -> String {
-    // Try to parse with url crate for normalization (encodes spaces, Unicode, etc.)
+    // Parse through the url crate to normalize it (encodes spaces, Unicode, etc.)
     let base = if let Ok(parsed) = url::Url::parse(raw_url) {
         parsed.to_string()
     } else {
         raw_url.to_string()
     };
-    // Url::parse doesn't encode all chars that HTTP clients need encoded (brackets, pipes, etc.)
-    // Apply additional encoding for chars that are valid in URLs but problematic in practice
+    // Url::parse leaves some characters that HTTP clients require to be encoded (brackets, pipes, etc.)
+    // Encode the remaining characters that are technically valid in URLs but cause trouble in practice
     if base.contains('[') || base.contains(']') || base.contains('|')
         || base.contains('{') || base.contains('}') || base.contains('^')
         || base.contains('`') || base.contains('\\')

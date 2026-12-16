@@ -1,7 +1,7 @@
 /**
  * Alt Nametags Plugin
- * Custom nametag font via CSS injection.
- * Supports configurable font and size via params.
+ * Injects CSS to change the nametag font.
+ * Lets you configure the font and size through params.
  */
 EnginePlugins.register({
 	name: 'alt_nametags',

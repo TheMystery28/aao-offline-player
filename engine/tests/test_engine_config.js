@@ -1,24 +1,24 @@
 "use strict";
 /**
- * EngineConfig regression tests.
- * IMPORTANT: Do NOT call EngineEvents.clear() — it destroys other modules'
- * internal listeners (InputManager, etc.). Use targeted on/off instead.
+ * Regression tests for EngineConfig.
+ * IMPORTANT: Do NOT call EngineEvents.clear(), because it destroys other modules'
+ * internal listeners (InputManager, etc.). Use targeted on/off calls instead.
  */
 function testEngineConfig() {
 	TestHarness.suite('EngineConfig');
 
-	// Clean up any stale localStorage from previous test runs
+	// Remove any stale localStorage left over from earlier test runs
 	window.localStorage.removeItem('aao_engine_config');
 	EngineConfig.reset();
-	EngineConfig._init(); // Re-initialize from clean state
+	EngineConfig._init(); // Start from a clean state
 
-	// Module is loaded
+	// The module is loaded
 	TestHarness.assertEqual(
 		Modules.request_list['engine_config'], 3,
 		'engine_config module is loaded (status 3)'
 	);
 
-	// EngineConfig global exists with expected API
+	// EngineConfig is exposed globally with the expected API
 	TestHarness.assertDefined(EngineConfig, 'EngineConfig global is defined');
 	TestHarness.assertType(EngineConfig.get, 'function', 'EngineConfig.get is a function');
 	TestHarness.assertType(EngineConfig.set, 'function', 'EngineConfig.set is a function');
@@ -27,7 +27,7 @@ function testEngineConfig() {
 	TestHarness.assertType(EngineConfig.getDefault, 'function', 'EngineConfig.getDefault is a function');
 	TestHarness.assertType(EngineConfig.loadCaseConfig, 'function', 'EngineConfig.loadCaseConfig is a function');
 
-	// --- Default values accessible via get() ---
+	// --- Default values readable through get() ---
 	(function() {
 		var proceed = EngineConfig.get('controls.keyboard.proceed');
 		TestHarness.assert(Array.isArray(proceed), 'get(controls.keyboard.proceed) returns an array');
@@ -42,14 +42,14 @@ function testEngineConfig() {
 		TestHarness.assertEqual(EngineConfig.get('theme.name'), 'default', 'Default theme.name is "default"');
 	})();
 
-	// --- Dot-path works for nested objects ---
+	// --- Dot paths reach nested objects ---
 	(function() {
 		var gamepadProceed = EngineConfig.get('controls.gamepad.proceed');
 		TestHarness.assert(Array.isArray(gamepadProceed), 'get(controls.gamepad.proceed) returns an array');
 		TestHarness.assertEqual(gamepadProceed[0], 0, 'Default gamepad proceed is button 0');
 	})();
 
-	// --- Invalid paths return undefined ---
+	// --- Unknown paths come back undefined ---
 	(function() {
 		TestHarness.assertEqual(
 			EngineConfig.get('nonexistent.path.here'), undefined,
@@ -61,7 +61,7 @@ function testEngineConfig() {
 		);
 	})();
 
-	// --- set() persists to localStorage ---
+	// --- set() writes through to localStorage ---
 	(function() {
 		window.localStorage.removeItem('aao_engine_config');
 		EngineConfig.reset();
@@ -77,7 +77,7 @@ function testEngineConfig() {
 		window.localStorage.removeItem('aao_engine_config');
 	})();
 
-	// --- set() emits config:changed ---
+	// --- set() fires config:changed ---
 	(function() {
 		var received = null;
 		var handler = function(data) { received = data; };
@@ -94,7 +94,7 @@ function testEngineConfig() {
 		window.localStorage.removeItem('aao_engine_config');
 	})();
 
-	// --- reset() restores defaults ---
+	// --- reset() puts defaults back ---
 	(function() {
 		EngineConfig.set('display.mute', true);
 		EngineConfig.set('display.textSpeed', 2.5);
@@ -110,7 +110,7 @@ function testEngineConfig() {
 		window.localStorage.removeItem('aao_engine_config');
 	})();
 
-	// --- getAll() returns full config (deep clone) ---
+	// --- getAll() returns the whole config as a deep clone ---
 	(function() {
 		var all = EngineConfig.getAll();
 		TestHarness.assertType(all, 'object', 'getAll() returns an object');
@@ -125,7 +125,7 @@ function testEngineConfig() {
 		TestHarness.assertEqual(EngineConfig.get('display.mute'), false, 'getAll() returns deep clone — mutation safe');
 	})();
 
-	// --- getDefault() returns default value ---
+	// --- getDefault() returns the default value ---
 	(function() {
 		EngineConfig.set('display.mute', true);
 		TestHarness.assertEqual(EngineConfig.getDefault('display.mute'), false, 'getDefault returns original default even after set()');
@@ -133,7 +133,7 @@ function testEngineConfig() {
 		window.localStorage.removeItem('aao_engine_config');
 	})();
 
-	// --- loadCaseConfig() merges without persisting ---
+	// --- loadCaseConfig() merges values without persisting them ---
 	(function() {
 		window.localStorage.removeItem('aao_engine_config');
 		EngineConfig.reset();
@@ -147,17 +147,17 @@ function testEngineConfig() {
 		TestHarness.assertEqual(EngineConfig.get('features.debugPanel'), true, 'loadCaseConfig merges features.debugPanel');
 		TestHarness.assertEqual(EngineConfig.get('display.mute'), false, 'loadCaseConfig preserves unaffected values');
 
-		// Note: loadCaseConfig merges into config in-memory without calling saveToStorage.
-		// However, the config:changed event cascade may trigger other listeners that call
-		// EngineConfig.set() (e.g. updateBodyWidthBounds), and saveToStorage computes a
-		// full diff which includes loadCaseConfig's values. This is a known side effect.
-		// We verify the merge was in-memory (values accessible via get):
+		// Note: loadCaseConfig merges into the in-memory config without calling saveToStorage.
+		// Even so, the config:changed cascade can trigger other listeners that call
+		// EngineConfig.set() (updateBodyWidthBounds, for example), and saveToStorage
+		// computes a full diff that includes loadCaseConfig's values. This side effect
+		// is known. Here we check that the merge happened in memory (get() can see the values):
 		TestHarness.assertEqual(EngineConfig.get('features.debugPanel'), true, 'loadCaseConfig values accessible in memory');
 
 		EngineConfig.reset();
 	})();
 
-	// --- loadCaseConfig emits config:changed ---
+	// --- loadCaseConfig fires config:changed ---
 	(function() {
 		var received = null;
 		var handler = function(data) { received = data; };
@@ -170,7 +170,7 @@ function testEngineConfig() {
 		EngineConfig.reset();
 	})();
 
-	// --- tabPosition default ---
+	// --- Default tabPosition ---
 	(function() {
 		EngineConfig.reset();
 		TestHarness.assertEqual(
@@ -183,7 +183,7 @@ function testEngineConfig() {
 		window.localStorage.removeItem('aao_engine_config');
 	})();
 
-	// Final cleanup
+	// Clean up at the end
 	EngineConfig.reset();
 	window.localStorage.removeItem('aao_engine_config');
 }

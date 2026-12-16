@@ -24,7 +24,7 @@ pub(super) fn extract_profiles(
         let base = profile["base"].as_str().unwrap_or("Inconnu");
         let icon = profile["icon"].as_str().unwrap_or("");
 
-        // Profile icon
+        // The profile icon
         if icon.is_empty() {
             add_internal(
                 assets, seen,
@@ -35,7 +35,7 @@ pub(super) fn extract_profiles(
             add_external(assets, seen, icon, "profile_icon");
         }
 
-        // Custom sprites
+        // Custom sprite URLs
         if let Some(custom_sprites) = profile["custom_sprites"].as_array() {
             for sprite in custom_sprites {
                 if !sprite.is_object() {
@@ -83,7 +83,7 @@ pub(super) fn extract_evidence(
             }
         }
 
-        // Check button data (images and sounds)
+        // Check button data: images and sounds
         if let Some(check_data) = ev["check_button_data"].as_array() {
             for item in check_data {
                 let item_type = item["type"].as_str().unwrap_or("text");
@@ -115,7 +115,7 @@ pub(super) fn extract_places(
             continue;
         }
 
-        // Background
+        // The place background
         if let Some(bg) = place.get("background") {
             let image = bg["image"].as_str().unwrap_or("");
             let external = is_external(&bg["external"]);
@@ -133,7 +133,7 @@ pub(super) fn extract_places(
             }
         }
 
-        // Background objects
+        // Objects drawn behind the background
         if let Some(objects) = place["background_objects"].as_array() {
             for obj in objects {
                 let image = obj["image"].as_str().unwrap_or("");
@@ -141,7 +141,7 @@ pub(super) fn extract_places(
                     if is_external(&obj["external"]) {
                         add_external(assets, seen, image, "background_object");
                     } else {
-                        // Internal background objects use the backgrounds directory
+                        // Internal background objects live in the backgrounds directory
                         add_internal(
                             assets, seen,
                             &paths.bg_path(), LocalPaths::bg(),
@@ -152,7 +152,7 @@ pub(super) fn extract_places(
             }
         }
 
-        // Foreground objects
+        // Objects drawn in front of the background
         if let Some(objects) = place["foreground_objects"].as_array() {
             for obj in objects {
                 let image = obj["image"].as_str().unwrap_or("");
@@ -284,7 +284,7 @@ pub(super) fn extract_sprites_from_frames(
     };
     let profiles = data["profiles"].as_array();
 
-    // Load sprite count and startup animation lookup to avoid downloading non-existent sprites
+    // Read the sprite counts and startup lookup so we don't download sprites that don't exist
     let profiles_nb = &default_data.profiles_nb;
     let profiles_startup = &default_data.profiles_startup;
 
@@ -307,7 +307,7 @@ pub(super) fn extract_sprites_from_frames(
 
     for (profile_id, sprite_id) in &used_sprites {
         if *sprite_id >= 0 {
-            continue; // Custom sprite, handled in extract_profiles
+            continue; // Positive IDs are custom sprites, handled in extract_profiles
         }
 
         let base = if let Some(profs) = &profiles {
@@ -321,37 +321,37 @@ pub(super) fn extract_sprites_from_frames(
             "Inconnu"
         };
 
-        // Skip placeholder character -- no real sprites on server
+        // Skip the placeholder character: it has no real sprites on the server
         if base == "Inconnu" || base.is_empty() {
             continue;
         }
 
         let sprite_num_val = (-sprite_id) as u32;
 
-        // Skip sprites beyond the known count for this character
-        // (matches AAO online preloader: j <= default_profiles_nb[profile.base])
+        // Skip sprite numbers past this character's known count
+        // (same bound as the AAO online preloader: j <= default_profiles_nb[profile.base])
         if !profiles_nb.is_empty() {
             match profiles_nb.get(base) {
-                Some(&max) if sprite_num_val <= max => {} // in range, proceed
-                _ => continue, // out of range or unknown base, skip
+                Some(&max) if sprite_num_val <= max => {} // In range, continue
+                _ => continue, // Out of range or unknown base, skip
             }
         }
 
         let sprite_num = sprite_num_val.to_string();
 
-        // Talking
+        // Talking sprite
         let server_path = format!("{}{}/{}.gif", paths.talking_path(), base, sprite_num);
         let local_path = format!("{}{}/{}.gif", LocalPaths::talking(), base, sprite_num);
         let url = build_url(&server_path);
         add_asset(assets, seen, url, "default_sprite_talking", true, local_path);
 
-        // Still
+        // Still sprite
         let server_path = format!("{}{}/{}.gif", paths.still_path(), base, sprite_num);
         let local_path = format!("{}{}/{}.gif", LocalPaths::still(), base, sprite_num);
         let url = build_url(&server_path);
         add_asset(assets, seen, url, "default_sprite_still", true, local_path);
 
-        // Startup -- only if this base/sprite combo actually has one
+        // Startup, only when this base and sprite pair actually has one
         let startup_key = format!("{}/{}", base, sprite_num);
         if profiles_startup.contains(&startup_key) {
             let server_path = format!("{}{}/{}.gif", paths.startup_path(), base, sprite_num);

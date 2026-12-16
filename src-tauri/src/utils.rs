@@ -1,8 +1,8 @@
-//! Utility functions for time formatting and date calculations.
+//! Helpers for time formatting and date conversion.
 
-/// Format a Unix timestamp (seconds since epoch) as an ISO 8601 UTC string.
+/// Render a Unix timestamp (seconds since epoch) as an ISO 8601 UTC string.
 ///
-/// Output format: `YYYY-MM-DDTHH:MM:SSZ`
+/// Result format: `YYYY-MM-DDTHH:MM:SSZ`
 pub fn format_timestamp(secs: u64) -> String {
     let days = secs / 86400;
     let time_of_day = secs % 86400;
@@ -16,10 +16,9 @@ pub fn format_timestamp(secs: u64) -> String {
     )
 }
 
-/// Convert total days since the Unix epoch (1970-01-01) to year, month, and day.
+/// Convert days since the Unix epoch (1970-01-01) into a year, month, and day.
 ///
-/// This implementation uses a fast, branchless algorithm to calculate the
-/// Gregorian date components.
+/// Uses a fast, branchless algorithm to derive the Gregorian date parts.
 pub fn days_to_date(days: u64) -> (u64, u64, u64) {
     let z = days + 719468;
     let era = z / 146097;

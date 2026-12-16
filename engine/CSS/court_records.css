@@ -1,10 +1,10 @@
 /*
-Styling court records elements
+Styles for court record elements
 */
 
 @charset "UTF-8";
 
-/*Evidence display*/
+/* Evidence display layout */
 .evidence_display
 {
 	position: relative;
@@ -35,7 +35,7 @@ Styling court records elements
 	object-fit: contain;
 }
 
-/* Text wrapper for flex layout of name + civil_status */
+/* Text wrapper for the flex layout of name and civil_status */
 .evidence_display > .summary > .summary-text
 {
 	display: flex;
@@ -139,18 +139,18 @@ Styling court records elements
 	color: #C4B382;
 }
 
-/* Always-visible descriptions when expand mode is on — details in normal flow */
+/* Always-visible descriptions in expand mode, with details kept in normal flow */
 .expand-descriptions .evidence-list .evidence_display {
-	height: auto;          /* Let card height be determined by content */
+	height: auto;          /* Let the content determine card height */
 }
 
 .expand-descriptions .evidence-list .evidence_display .details {
 	display: block;
-	position: static;      /* Normal document flow — no floating */
+	position: static;      /* Normal document flow, with no floating */
 	max-height: none;
-	z-index: auto;         /* No stacking context needed */
+	z-index: auto;         /* No stacking context required */
 	top: auto;
-	box-shadow: none;      /* No floating shadow when inline */
+	box-shadow: none;      /* No floating shadow while inline */
 }
 
 .expand-descriptions .evidence-list .evidence_display .details .description {
@@ -158,14 +158,14 @@ Styling court records elements
 	overflow-y: visible;
 }
 
-/* Focus ring for keyboard-navigated court record cards */
+/* Focus ring for court record cards navigated by keyboard */
 .evidence-list .evidence_display.cr-focused {
 	outline: var(--color-cr-focus-ring);
 	outline-offset: 2px;
 	box-shadow: var(--color-cr-focus-shadow);
 }
 
-/* Portrait mode: evidence cards fill available width responsively */
+/* In portrait mode, evidence cards adapt and fill the available width */
 @media (orientation: portrait) {
 	.evidence-list .evidence_display {
 		flex: none;

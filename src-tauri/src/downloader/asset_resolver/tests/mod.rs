@@ -27,7 +27,7 @@ pub(super) fn test_site_paths() -> SitePaths {
     }
 }
 
-/// Helper: create a temp engine dir with given default_profiles_nb and default_profiles_startup.
+/// Helper that creates a temp engine dir with the given default_profiles_nb and default_profiles_startup.
 pub(super) fn temp_engine_dir(profiles_nb_json: &str, profiles_startup_json: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let js_dir = dir.path().join("Javascript");

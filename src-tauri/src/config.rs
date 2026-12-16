@@ -1,40 +1,40 @@
-//! Application configuration and storage management.
+//! App configuration and storage accounting.
 //!
-//! This module defines the `AppConfig` struct for user settings and
-//! `StorageInfo` for displaying disk usage in the UI.
+//! Defines `AppConfig` for user settings and `StorageInfo` for the disk usage
+//! figures shown in the UI.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-/// User-configurable app settings, persisted as config.json in the data directory.
+/// User settings, persisted as config.json inside the data directory.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppConfig {
-    /// Player UI language code (en, fr, de, es).
+    /// Language code for the player UI (en, fr, de, es).
     #[serde(default = "default_language")]
     pub language: String,
-    /// Number of concurrent asset downloads (1-10).
+    /// Concurrent asset downloads, from 1 to 10.
     #[serde(default = "default_concurrent_downloads")]
     pub concurrent_downloads: usize,
-    /// Automatically save game progress when leaving the player.
+    /// Save game progress automatically when leaving the player.
     #[serde(default = "default_auto_save")]
     pub auto_save: bool,
-    /// Blur asset filenames in download progress to avoid spoilers.
+    /// Blur asset filenames during download progress to avoid spoilers.
     #[serde(default = "default_blur_spoilers")]
     pub blur_spoilers: bool,
-    /// Whether the one-time localStorage migration from http://localhost to aao:// has completed.
+    /// Whether the one-time localStorage migration from http://localhost to aao:// finished.
     #[serde(default)]
     pub migration_complete: bool,
-    /// Unix timestamp (seconds since epoch) of the last successful Optimize & Fix run.
+    /// Unix timestamp (seconds since epoch) for the last successful Optimize & Fix run.
     ///
-    /// `None` means it has never been run.
+    /// `None` means the run has never happened.
     #[serde(default)]
     pub last_optimized_at: Option<u64>,
-    /// Selected UI theme name ("default", "gba", "ds").
+    /// Name of the selected UI theme ("default", "gba", "ds").
     #[serde(default = "default_theme")]
     pub theme: String,
-    /// User-supplied CSS injected into the launcher UI after the theme preset.
+    /// User CSS injected into the launcher UI after the theme preset.
     #[serde(default)]
     pub custom_css: String,
 }
@@ -73,7 +73,7 @@ impl Default for AppConfig {
 const VALID_LANGUAGES: &[&str] = &["en", "fr", "de", "es"];
 const VALID_THEMES: &[&str] = &["default", "gba", "ds"];
 
-/// Validate and clamp config values to acceptable ranges.
+/// Validate config values and clamp them to accepted ranges.
 pub fn validate(config: &mut AppConfig) {
     config.concurrent_downloads = config.concurrent_downloads.clamp(1, 10);
     if !VALID_LANGUAGES.contains(&config.language.as_str()) {
@@ -88,7 +88,7 @@ fn config_path(data_dir: &Path) -> PathBuf {
     data_dir.join("config.json")
 }
 
-/// Load config from disk. Returns default if file missing or corrupt.
+/// Load config from disk, falling back to defaults when the file is missing or corrupt.
 pub fn load_config(data_dir: &Path) -> AppConfig {
     let path = config_path(data_dir);
     if path.exists() {
@@ -106,20 +106,15 @@ pub fn load_config(data_dir: &Path) -> AppConfig {
     }
 }
 
-/// Persist the application configuration to disk as `config.json`.
+/// Write the application configuration to disk as `config.json`.
+///
+/// Writes happen atomically: JSON goes to `config.json.tmp` first, then gets
+/// renamed over `config.json`, so a crash mid-write never leaves a truncated
+/// config that would silently reset every setting.
 ///
 /// # Errors
 ///
-/// Returns an `AppError` if JSON serialization or file writing fails.
-/// Persist the application configuration to disk as `config.json`.
-///
-/// Written atomically: the JSON goes to `config.json.tmp` first, then the
-/// file is renamed over `config.json`, so a crash mid-write can never leave
-/// a truncated config (which would silently reset all settings).
-///
-/// # Errors
-///
-/// Returns an `AppError` if JSON serialization or file writing fails.
+/// Returns an `AppError` on JSON serialization or file write failure.
 pub fn save_config(data_dir: &Path, config: &AppConfig) -> Result<(), crate::error::AppError> {
     let json = serde_json::to_string_pretty(config)
         .map_err(|e| format!("Failed to serialize config: {}", e))?;
@@ -131,7 +126,7 @@ pub fn save_config(data_dir: &Path, config: &AppConfig) -> Result<(), crate::err
     Ok(())
 }
 
-/// Summarizes the current storage usage for UI display.
+/// Storage usage summary for the UI.
 #[derive(Debug, Clone, Serialize)]
 pub struct StorageInfo {
     pub data_dir: String,
@@ -154,10 +149,10 @@ pub struct StorageInfo {
     pub total_size_bytes: u64,
 }
 
-/// Compute a detailed summary of storage usage.
+/// Compute a detailed storage usage summary.
 ///
-/// Scans the `case/` and `defaults/` directories to calculate sizes
-/// for different asset categories (sprites, audio, metadata, etc.).
+/// Scans `case/` and `defaults/` to total sizes per asset category
+/// (sprites, audio, metadata, and so on).
 pub fn compute_storage_info(engine_dir: &Path) -> StorageInfo {
     let cases_dir = engine_dir.join("case");
     let defaults_dir = engine_dir.join("defaults");
@@ -168,7 +163,7 @@ pub fn compute_storage_info(engine_dir: &Path) -> StorageInfo {
         (0, 0u64, 0u64, 0u64, 0u64)
     };
 
-    // Break down defaults by category
+    // Break defaults down by category.
     let mut sprites: u64 = 0;
     let mut music: u64 = 0;
     let mut sounds: u64 = 0;
@@ -231,8 +226,8 @@ pub fn compute_storage_info(engine_dir: &Path) -> StorageInfo {
     }
 }
 
-/// In-memory TTL cache for `StorageInfo` — storage scans are expensive
-/// (recursive directory walks) and the settings panel calls them often.
+/// In-memory TTL cache for `StorageInfo`. Storage scans are expensive
+/// (recursive directory walks) and the settings panel requests them often.
 #[derive(Clone)]
 pub struct StorageCache {
     inner: Arc<std::sync::Mutex<Option<(std::time::Instant, StorageInfo)>>>,
@@ -243,7 +238,7 @@ impl StorageCache {
         Self { inner: Arc::new(std::sync::Mutex::new(None)) }
     }
 
-    /// Return the cached value if younger than `ttl`, else compute + cache.
+    /// Return the cached value while it's younger than `ttl`; otherwise compute and cache it.
     pub fn get_or_compute(
         &self,
         ttl: std::time::Duration,
@@ -265,8 +260,8 @@ impl StorageCache {
     }
 }
 
-/// Recursively classify files under `dir` into images, audio, or other size buckets.
-/// Used by [`compute_storage_info`] to break down the shared defaults directory.
+/// Recursively sort files under `dir` into image, audio, or other size buckets.
+/// [`compute_storage_info`] uses this to break down the shared defaults directory.
 fn classify_shared(
     dir: &Path,
     count: &mut usize,
@@ -323,7 +318,7 @@ fn count_cases_and_size(cases_dir: &Path) -> (usize, u64, u64, u64, u64) {
     (count, size, assets_total, metadata_total, plugins_total)
 }
 
-/// Recursively compute total file size of a directory.
+/// Recursively total the file size of a directory.
 pub fn dir_size(dir: &Path) -> u64 {
     let mut total = 0u64;
     if let Ok(entries) = std::fs::read_dir(dir) {
@@ -444,14 +439,14 @@ mod tests {
         );
     }
 
-    /// migration_complete defaults to false for new installs and existing configs.
+    /// New installs and existing configs default migration_complete to false.
     #[test]
     fn test_migration_complete_defaults_false() {
         let config = AppConfig::default();
         assert!(!config.migration_complete);
     }
 
-    /// migration_complete: existing config.json without this field defaults to false.
+    /// An existing config.json without this field defaults migration_complete to false.
     #[test]
     fn test_migration_complete_missing_from_json() {
         let dir = tempfile::tempdir().unwrap();
@@ -460,7 +455,7 @@ mod tests {
         assert!(!config.migration_complete, "Old configs without migration_complete should default to false");
     }
 
-    /// migration_complete roundtrips through save/load.
+    /// migration_complete survives a save and load roundtrip.
     #[test]
     fn test_migration_complete_roundtrip() {
         let dir = tempfile::tempdir().unwrap();
@@ -474,11 +469,10 @@ mod tests {
     }
 
     // --- classify_shared regression tests ---
-    // classify_shared runs only when defaults/shared/ exists.
-    // None of the existing tests create that directory, so these tests
-    // are the first to exercise every branch of the function.
-    // They all go through compute_storage_info so they remain valid
-    // regardless of whether classify_shared is nested or module-level.
+    // classify_shared runs only when defaults/shared/ exists. None of the
+    // existing tests create that directory, so these are the first tests to
+    // hit every branch of the function. They all call compute_storage_info, so
+    // they stay valid whether classify_shared is nested or module-level.
 
     #[test]
     fn test_classify_shared_empty_dir() {
@@ -536,7 +530,7 @@ mod tests {
 
     #[test]
     fn test_classify_shared_recursive_subdirs() {
-        // classify_shared must recurse into subdirectories and count all files.
+        // classify_shared has to recurse into subdirectories and count every file.
         let dir = tempfile::tempdir().unwrap();
         let shared = dir.path().join("defaults/shared");
         let sub = shared.join("chars");
@@ -553,7 +547,7 @@ mod tests {
 
     #[test]
     fn test_classify_shared_mixed_types() {
-        // All three categories present at once; totals must match dir_size.
+        // All three categories at once; totals must match dir_size.
         let dir = tempfile::tempdir().unwrap();
         let shared = dir.path().join("defaults/shared");
         std::fs::create_dir_all(&shared).unwrap();
@@ -565,7 +559,7 @@ mod tests {
         assert_eq!(info.defaults_shared_images_bytes, 100);
         assert_eq!(info.defaults_shared_audio_bytes, 200);
         assert_eq!(info.defaults_shared_other_bytes, 50);
-        // The three buckets must sum to the total shared byte count.
+        // The three buckets must add up to the total shared byte count.
         assert_eq!(
             info.defaults_shared_bytes,
             info.defaults_shared_images_bytes
@@ -576,7 +570,7 @@ mod tests {
 
     #[test]
     fn test_classify_shared_all_image_extensions() {
-        // Every image extension in the match arm must be classified correctly.
+        // Every image extension in the match arm must land in the right bucket.
         let dir = tempfile::tempdir().unwrap();
         let shared = dir.path().join("defaults/shared");
         std::fs::create_dir_all(&shared).unwrap();
@@ -592,7 +586,7 @@ mod tests {
 
     #[test]
     fn test_classify_shared_all_audio_extensions() {
-        // Every audio extension in the match arm must be classified correctly.
+        // Every audio extension in the match arm must land in the right bucket.
         let dir = tempfile::tempdir().unwrap();
         let shared = dir.path().join("defaults/shared");
         std::fs::create_dir_all(&shared).unwrap();
@@ -607,9 +601,9 @@ mod tests {
     }
 
     // --- theme field regression tests ---
-    // These tests are written BEFORE the `theme` field is added to AppConfig.
-    // They will fail to compile until the field is added, confirming we are in
-    // the TDD red phase. Once the field and validation are implemented, they pass.
+    // These tests were written before the `theme` field existed on AppConfig.
+    // They fail to compile until the field is added, which confirms the TDD red
+    // phase. They pass once the field and its validation are implemented.
 
     #[test]
     fn test_theme_defaults_to_default() {
@@ -631,7 +625,7 @@ mod tests {
 
     #[test]
     fn test_theme_missing_from_json_defaults_to_default() {
-        // Old config.json without the theme field must deserialize to "default".
+        // An old config.json lacking the theme field must deserialize to "default".
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("config.json"), r#"{"language":"en"}"#).unwrap();
         let config = load_config(dir.path());
@@ -661,8 +655,8 @@ mod tests {
     }
 
     // --- custom_css regression test ---
-    // Written before the field is added: old config.json without custom_css must
-    // deserialize to an empty string (serde default).
+    // Written before the field existed: an old config.json without custom_css
+    // must deserialize to an empty string through the serde default.
 
     #[test]
     fn test_custom_css_missing_from_json_defaults_to_empty() {
@@ -758,7 +752,7 @@ mod tests {
     #[test]
     fn test_save_config_replaces_corrupt_config() {
         let dir = tempfile::tempdir().unwrap();
-        // Simulate a crash-corrupted config
+        // Simulate a config corrupted by a crash
         std::fs::write(dir.path().join("config.json"), "{corrupt").unwrap();
         let config = AppConfig { language: "fr".to_string(), ..Default::default() };
         save_config(dir.path(), &config).unwrap();

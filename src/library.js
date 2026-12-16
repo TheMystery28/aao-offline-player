@@ -2,7 +2,7 @@ import { formatBytes, escapeHtml, showUpdateModal, showConfirmModal, groupCasesB
 import { buildSequenceGroupCore } from './collections/rendering.js';
 import { debugLog } from './debug.js';
 
-// ── Asset gallery helpers ──────────────────────────────────────────────────
+// ── Asset gallery utilities ────────────────────────────────────────────────
 
 const IMAGE_EXTS = ['gif', 'png', 'jpg', 'jpeg', 'webp', 'bmp', 'svg'];
 const AUDIO_EXTS = ['mp3', 'ogg', 'wav', 'aac', 'm4a', 'flac'];
@@ -22,7 +22,7 @@ export function switchInspectTab(name) {
 }
 
 export async function showInspectModal(manifest, serverUrl, runtimeFailures) {
-  // The library listing returns slim manifests (no asset_map) — fetch the full one.
+  // The library listing returns slim manifests without asset_map, so fetch the full manifest.
   let full = manifest;
   try {
     full = await window.__TAURI__.core.invoke('get_case_manifest', { caseId: manifest.case_id });
@@ -35,7 +35,7 @@ export async function showInspectModal(manifest, serverUrl, runtimeFailures) {
 
   Object.keys(assetMap).forEach(function (localUrl) {
     const localPath = assetMap[localUrl];
-    // Mirror Rust case_relative(): assets/* need case/{id}/ prefix; defaults/* serve as-is
+    // Match Rust case_relative(): assets/* get the case/{id}/ prefix; defaults/* are served as-is.
     const serverPath = localPath.indexOf('assets/') === 0
       ? 'case/' + manifest.case_id + '/' + localPath
       : localPath;
@@ -48,7 +48,7 @@ export async function showInspectModal(manifest, serverUrl, runtimeFailures) {
     }
   });
 
-  // Combine download failures with assets missing from disk
+  // Gather download failures and assets missing from disk.
   const downloadFailed = full.failed_assets || [];
   let missingAssets = [];
   try {
@@ -56,7 +56,7 @@ export async function showInspectModal(manifest, serverUrl, runtimeFailures) {
   } catch (e) {
     console.warn('[Inspect] Failed to check missing assets:', e);
   }
-  // Merge: download failures + disk-missing + runtime load failures
+  // Merge download failures, disk-missing assets, and runtime load failures.
   const runtimeEntries = (runtimeFailures || []).map(function (r) {
     return { url: r, error: 'Failed to load at runtime' };
   });
@@ -65,7 +65,7 @@ export async function showInspectModal(manifest, serverUrl, runtimeFailures) {
       return { url: m.url, error: 'File missing from disk: ' + m.local_path };
     })
   ).concat(runtimeEntries);
-  // Deduplicate by url
+  // Drop duplicate entries by url.
   const seenUrls = {};
   const dedupedFailed = [];
   for (let i = 0; i < failed.length; i++) {
@@ -75,7 +75,7 @@ export async function showInspectModal(manifest, serverUrl, runtimeFailures) {
     }
   }
 
-  // Update title and counts
+  // Update the modal title and counters.
   const titleEl = document.getElementById('inspect-modal-title');
   if (titleEl) titleEl.textContent = manifest.title + ' \u2014 Assets';
   const imgCount = document.getElementById('inspect-image-count');
@@ -85,7 +85,7 @@ export async function showInspectModal(manifest, serverUrl, runtimeFailures) {
   const failCount = document.getElementById('inspect-failed-count');
   if (failCount) failCount.textContent = dedupedFailed.length;
 
-  // Render images
+  // Fill the images grid.
   const imgGrid = document.getElementById('inspect-image-grid');
   if (imgGrid) {
     imgGrid.innerHTML = '';
@@ -101,7 +101,7 @@ export async function showInspectModal(manifest, serverUrl, runtimeFailures) {
     });
   }
 
-  // Render audio
+  // Fill the audio list.
   const audioList = document.getElementById('inspect-audio-list');
   if (audioList) {
     audioList.innerHTML = '';
@@ -121,7 +121,7 @@ export async function showInspectModal(manifest, serverUrl, runtimeFailures) {
     });
   }
 
-  // Render failed
+  // Fill the failed-assets list.
   const failedList = document.getElementById('inspect-failed-list');
   if (failedList) {
     failedList.innerHTML = '';
@@ -144,7 +144,7 @@ export async function showInspectModal(manifest, serverUrl, runtimeFailures) {
     }
   }
 
-  // Activate images tab by default and show modal
+  // Open on the images tab and show the modal.
   switchInspectTab('images');
   const modal = document.getElementById('inspect-modal');
   if (modal) modal.classList.remove('hidden');
@@ -153,11 +153,11 @@ export async function showInspectModal(manifest, serverUrl, runtimeFailures) {
 // ──────────────────────────────────────────────────────────────────────────
 
 /**
- * Initialise the Library section: case list rendering, search/sort, and case actions.
+ * Set up the Library section: case list rendering, search and sort, and case actions.
  *
- * @param {AppContext} ctx - Shared context bag. Functions from other modules
- *   (collections, plugins, download, saves, player, settings) are accessed
- *   through ctx at call-time, so they may be attached after this init runs.
+ * @param {AppContext} ctx - Shared context object. Other modules (collections,
+ *   plugins, download, saves, player, settings) hang their functions off ctx, so
+ *   those functions can be attached after this init runs.
  *
  * Required at init:
  *   invoke, Channel, statusMsg, caseList, emptyLibrary, libraryLoading
@@ -178,20 +178,20 @@ export function initLibrary(ctx) {
   const emptyLibrary = ctx.emptyLibrary;
   const libraryLoading = ctx.libraryLoading;
 
-  // DOM refs
+  // Cached DOM elements
   const librarySearch = document.getElementById("library-search");
 
-  // State
+  // Cached data
   let cachedCases = [];
   let cachedCollections = [];
 
-  // Coalesce rapid loadLibrary() calls via microtask.
-  // Multiple calls in the same JS execution block result in a single refresh.
-  // Uses queueMicrotask instead of requestAnimationFrame because rAF is paused
-  // on Android WebView during heavy async operations (downloads), which blocks
-  // the UI from updating until a user interaction forces a paint.
-  // queueMicrotask runs immediately after the current synchronous code finishes,
-  // before yielding to the event loop for rendering — no stale-frame risk.
+  // Coalesce rapid loadLibrary() calls into one microtask refresh.
+  // Several calls in the same JS execution block produce a single refresh.
+  // Use queueMicrotask instead of requestAnimationFrame because Android WebView
+  // pauses rAF during heavy async work (downloads), which blocks UI updates until
+  // a user interaction forces a paint. queueMicrotask runs right after the current
+  // synchronous code finishes and before the event loop renders, so there's no
+  // stale-frame risk.
   let isLibraryRefreshScheduled = false;
 
   function loadLibrary() {
@@ -242,7 +242,7 @@ export function initLibrary(ctx) {
       });
     }
 
-    // Default sort: name A-Z
+    // Sort by name, A to Z, by default.
     const sorted = filtered.slice();
     sorted.sort(function (a, b) { return a.title.localeCompare(b.title); });
 
@@ -257,7 +257,7 @@ export function initLibrary(ctx) {
 
   function renderCaseList(cases, collections, searchQuery) {
     libraryLoading.classList.add("hidden");
-    // Remove old cards, groups, and collection groups
+    // Clear the existing case cards, sequence groups, and collection groups.
     caseList.querySelectorAll(".case-card, .sequence-group, .collection-group").forEach(function (c) { c.remove(); });
 
     collections = collections || [];
@@ -269,18 +269,18 @@ export function initLibrary(ctx) {
 
     emptyLibrary.classList.add("hidden");
 
-    // Build lookup maps
+    // Index cases by ID.
     const casesById = {};
     for (let ci = 0; ci < cases.length; ci++) {
       casesById[cases[ci].case_id] = cases[ci];
     }
 
-    // Group cases by sequence title
+    // Group the cases into sequences.
     const grouped = groupCasesBySequence(cases);
     const sequenceGroups = grouped.sequenceGroups;
     const standalone = grouped.standalone;
 
-    // Sort sequence groups
+    // Order each sequence's cases to match its part list.
     const groupKeys = Object.keys(sequenceGroups);
     for (let g = 0; g < groupKeys.length; g++) {
       const groupTitle = groupKeys[g];
@@ -291,7 +291,7 @@ export function initLibrary(ctx) {
       });
     }
 
-    // Determine which items are claimed by a collection
+    // Find out which items already belong to a collection.
     const claimedCaseIds = {};
     const claimedSequenceTitles = {};
     for (let col = 0; col < collections.length; col++) {
@@ -305,19 +305,19 @@ export function initLibrary(ctx) {
       }
     }
 
-    // Render collections first
+    // Render collections before ungrouped items.
     for (let co = 0; co < collections.length; co++) {
       ctx.appendCollectionGroup(collections[co], casesById, sequenceGroups, searchQuery);
     }
 
-    // Render remaining uncollected sequences
+    // Render sequences that aren't in a collection.
     for (let gs = 0; gs < groupKeys.length; gs++) {
       if (!claimedSequenceTitles[groupKeys[gs]]) {
         appendSequenceGroup(groupKeys[gs], sequenceGroups[groupKeys[gs]].list, sequenceGroups[groupKeys[gs]].cases, searchQuery);
       }
     }
 
-    // Render remaining uncollected standalone cases
+    // Render standalone cases that aren't in a collection.
     for (let s = 0; s < standalone.length; s++) {
       if (!claimedCaseIds[standalone[s].case_id]) {
         appendCaseCard(standalone[s]);
@@ -333,9 +333,9 @@ export function initLibrary(ctx) {
     const footer = core.footer;
     const downloadedIds = core.downloadedIds;
 
-    // Library-specific footer buttons (not shown in collection view)
+    // Footer buttons shown only in the library view, not in collections.
 
-    // Update All button
+    // Update All button for the whole sequence
     if (downloadedCases.length > 0) {
       const updateAllBtn = document.createElement("button");
       updateAllBtn.className = "update-btn";
@@ -353,7 +353,7 @@ export function initLibrary(ctx) {
             function (choice) {
               const redownload = (choice === 2);
 
-              // Update each part sequentially
+              // Update the parts one after another.
               let idx = 0;
               function updateNext() {
                 if (idx >= cases.length) {
@@ -376,7 +376,7 @@ export function initLibrary(ctx) {
       footer.appendChild(updateAllBtn);
     }
 
-    // Export sequence button
+    // Export the sequence as a file
     if (downloadedCases.length > 1) {
       const exportSeqBtn = document.createElement("button");
       exportSeqBtn.className = "export-btn";
@@ -392,7 +392,7 @@ export function initLibrary(ctx) {
                 statusMsg.textContent = "";
                 return;
               }
-              // Smart prompts (centralized in saves.js)
+              // Shared prompts, defined in saves.js
               ctx.promptExportOptions(ids, function (saves, includePlugins) {
                 withExportProgress("Exporting sequence...", function (onEvent) {
                   return invoke("export_sequence", {
@@ -420,7 +420,7 @@ export function initLibrary(ctx) {
       footer.appendChild(exportSeqBtn);
     }
 
-    // Saves & Plugins button for entire sequence
+    // Saves and plugins button for the whole sequence
     if (downloadedCases.length > 0) {
       const seqSavesBtn = document.createElement("button");
       seqSavesBtn.className = "save-btn";
@@ -432,7 +432,7 @@ export function initLibrary(ctx) {
       footer.appendChild(seqSavesBtn);
     }
 
-    // Delete all button
+    // Delete the whole sequence
     const delAllBtn = document.createElement("button");
     delAllBtn.className = "delete-btn";
     delAllBtn.textContent = "Delete All";
@@ -575,7 +575,7 @@ export function initLibrary(ctx) {
       })(manifest));
       actions.appendChild(deleteBtn);
 
-      // ARIA labels for screen readers
+      // Add ARIA labels so screen readers can identify each button.
       const partBtns = actions.querySelectorAll("button");
       for (let pb = 0; pb < partBtns.length; pb++) {
         const label = partBtns[pb].textContent.replace(/[^a-zA-Z ]/g, "").trim();
@@ -599,7 +599,7 @@ export function initLibrary(ctx) {
     ctx.appendCaseCardInto(caseList, c);
   }
 
-  // --- Case Action Functions ---
+  // --- Case action functions ---
 
   function playCase(caseId, title) {
     debugLog("[MAIN] playCase caseId=" + caseId + " title=" + title);
@@ -670,7 +670,7 @@ export function initLibrary(ctx) {
       .then(function (destPath) {
         if (!destPath) { statusMsg.textContent = ""; return; }
 
-        // Smart prompts (centralized in saves.js)
+        // Shared prompts, defined in saves.js
         ctx.promptExportOptions([caseId], function (saves, includePlugins) {
           withExportProgress("Exporting...", function (onEvent) {
             return invoke("export_case", {
@@ -698,30 +698,30 @@ export function initLibrary(ctx) {
       });
   }
 
-  // Wire up inspect modal event listeners (once, at init time)
+  // Attach the inspect modal listeners once, at init time.
   (function initInspectModal() {
     const modal = document.getElementById('inspect-modal');
     const closeBtn = document.getElementById('inspect-close-btn');
     if (!modal || !closeBtn) return;
 
-    // Tab switching
+    // Switch inspect tabs.
     modal.querySelectorAll('.inspect-tab').forEach(function (btn) {
       btn.addEventListener('click', function () {
         switchInspectTab(btn.getAttribute('data-tab'));
       });
     });
 
-    // Close button
+    // Close the modal from its button.
     closeBtn.addEventListener('click', function () {
       modal.classList.add('hidden');
     });
 
-    // Click outside modal content to close
+    // Close the modal when the backdrop is clicked.
     modal.addEventListener('click', function (e) {
       if (e.target === modal) modal.classList.add('hidden');
     });
 
-    // Escape key to close
+    // Close the modal with Escape.
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && !modal.classList.contains('hidden')) {
         modal.classList.add('hidden');

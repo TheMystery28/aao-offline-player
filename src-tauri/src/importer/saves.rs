@@ -1,7 +1,7 @@
-//! Logic for exporting and importing game saves as `.aaosave` files.
+//! Exporting and importing game saves as `.aaosave` files.
 //!
-//! These files allow users to share their progress or back up their saves
-//! independently of the full case data.
+//! These files let users share progress or back up saves without carrying
+//! the full case data.
 
 use std::fs;
 use std::io;
@@ -13,7 +13,7 @@ use crate::utils::format_timestamp;
 
 use super::shared::*;
 
-/// Get active plugin script names for a case from the global manifest.
+/// Look up the active plugin script names for a case in the global manifest.
 pub(super) fn get_active_plugin_scripts_for_case(case_id: u32, engine_dir: &Path) -> Vec<String> {
     let manifest_path = engine_dir.join("plugins").join("manifest.json");
     if !manifest_path.exists() { return Vec::new(); }
@@ -32,15 +32,15 @@ pub(super) fn get_active_plugin_scripts_for_case(case_id: u32, engine_dir: &Path
     active
 }
 
-/// Export game saves for multiple cases as a `.aaosave` ZIP file.
+/// Export game saves for one or more cases as a `.aaosave` ZIP file.
 ///
 /// # Arguments
 ///
-/// * `case_ids` - List of case IDs whose saves should be included.
-/// * `saves` - The full saves JSON object from `localStorage`.
-/// * `include_plugins` - Whether to also export active plugins for these cases.
-/// * `dest_path` - Output path for the `.aaosave` file.
-/// * `engine_dir` - App's data directory.
+/// * `case_ids` - IDs of the cases whose saves to include.
+/// * `saves` - The complete saves JSON object from `localStorage`.
+/// * `include_plugins` - Whether to export active plugins for these cases too.
+/// * `dest_path` - Where to write the `.aaosave` file.
+/// * `engine_dir` - Where the app keeps its data.
 pub fn export_aaosave(
     case_ids: &[u32],
     saves: &serde_json::Value,
@@ -54,7 +54,7 @@ pub fn export_aaosave(
     let options = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated);
 
-    // Write saves.json
+    // Add saves.json
     let saves_bytes = serde_json::to_string_pretty(saves)
         .map_err(|e| format!("Failed to serialize saves: {}", e))?;
     zip.start_file("saves.json", options)
@@ -62,7 +62,7 @@ pub fn export_aaosave(
     io::Write::write_all(&mut zip, saves_bytes.as_bytes())
         .map_err(|e| format!("Failed to write saves.json to ZIP: {}", e))?;
 
-    // Build metadata.json
+    // Build the metadata.json payload
     let mut cases_meta = Vec::new();
     let mut has_plugins = false;
     for &case_id in case_ids {
@@ -107,17 +107,17 @@ pub fn export_aaosave(
     io::Write::write_all(&mut zip, metadata_bytes.as_bytes())
         .map_err(|e| format!("Failed to write metadata.json to ZIP: {}", e))?;
 
-    // Add plugins and case_config if requested
+    // Include plugins and case_config when requested
     if include_plugins {
         let global_plugins_dir = engine_dir.join("plugins");
         for &case_id in case_ids {
             let case_dir = engine_dir.join("case").join(case_id.to_string());
 
-            // Check if this case has active plugins from global manifest
+            // See whether the global manifest activates any plugins for this case
             let active_plugins = get_active_plugin_scripts_for_case(case_id, engine_dir);
             if !active_plugins.is_empty() && global_plugins_dir.is_dir() {
                 let prefix = format!("plugins/{}", case_id);
-                // Create a minimal manifest for the export
+                // Write a minimal plugin manifest for the export
                 let manifest = serde_json::json!({ "scripts": active_plugins });
                 let manifest_zip_name = format!("{}/manifest.json", prefix);
                 zip.start_file(&manifest_zip_name, options)
@@ -126,7 +126,7 @@ pub fn export_aaosave(
                     .map_err(|e| format!("Failed to serialize plugin manifest: {}", e))?;
                 io::Write::write_all(&mut zip, manifest_json.as_bytes())
                     .map_err(|e| format!("Failed to write plugin manifest: {}", e))?;
-                // Copy each active plugin JS
+                // Copy every active plugin script
                 for script in &active_plugins {
                     let src = global_plugins_dir.join(script);
                     if src.is_file() {
@@ -161,12 +161,12 @@ pub fn export_aaosave(
     Ok(meta.len())
 }
 
-/// Import game saves from a `.aaosave` ZIP file.
+/// Bring in game saves from a `.aaosave` ZIP file.
 ///
 /// # Returns
 ///
-/// An `ImportSaveResult` containing the extracted saves and metadata about
-/// any plugins that were also installed.
+/// An `ImportSaveResult` holding the extracted saves and metadata about any
+/// plugins that were installed along the way.
 pub fn import_aaosave(
     zip_path: &Path,
     engine_dir: &Path,
@@ -176,19 +176,19 @@ pub fn import_aaosave(
     let mut archive = zip::ZipArchive::new(file)
         .map_err(|e| format!("Invalid .aaosave file: {}", e))?;
 
-    // Read saves.json (required)
+    // saves.json is required
     let saves_text = read_zip_text(&mut archive, "saves.json")
         .map_err(|_| AppError::Other("Invalid .aaosave: missing saves.json".to_string()))?;
     let saves: serde_json::Value = serde_json::from_str(&saves_text)
         .map_err(|e| format!("Failed to parse saves.json: {}", e))?;
 
-    // Read metadata.json (required)
+    // metadata.json is required
     let metadata_text = read_zip_text(&mut archive, "metadata.json")
         .map_err(|_| AppError::Other("Invalid .aaosave: missing metadata.json".to_string()))?;
     let metadata: serde_json::Value = serde_json::from_str(&metadata_text)
         .map_err(|e| format!("Failed to parse metadata.json: {}", e))?;
 
-    // Collect plugins/ and case_config/ entries
+    // Gather plugins/ and case_config/ entries
     let mut plugin_entries: Vec<(String, Vec<u8>)> = Vec::new();
     let mut config_entries: Vec<(String, Vec<u8>)> = Vec::new();
 
@@ -211,10 +211,10 @@ pub fn import_aaosave(
         }
     }
 
-    // Extract plugins if present
+    // Unpack any plugin files
     let mut plugins_installed = Vec::new();
     for (zip_name, data) in &plugin_entries {
-        // zip_name = "plugins/{case_id}/manifest.json" etc.
+        // Example zip_name: "plugins/{case_id}/manifest.json"
         let parts: Vec<&str> = zip_name.splitn(3, '/').collect();
         if parts.len() < 3 { continue; }
         let case_id_str = parts[1];
@@ -239,7 +239,7 @@ pub fn import_aaosave(
         }
     }
 
-    // Update case manifests for plugins
+    // Mark the affected case manifests as having plugins
     for &case_id in &plugins_installed {
         let case_dir = engine_dir.join("case").join(case_id.to_string());
         if let Ok(mut manifest) = read_manifest(&case_dir) {
@@ -250,9 +250,9 @@ pub fn import_aaosave(
         }
     }
 
-    // Extract case_config entries
+    // Unpack case_config entries
     for (zip_name, data) in &config_entries {
-        // zip_name = "case_config/{case_id}.json"
+        // Example zip_name: "case_config/{case_id}.json"
         let filename = zip_name.trim_start_matches("case_config/");
         let case_id_str = filename.trim_end_matches(".json");
         let case_dir = engine_dir.join("case").join(case_id_str);

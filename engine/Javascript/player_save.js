@@ -1,10 +1,10 @@
 "use strict";
 /*
-Ace Attorney Online - Player game saving module
+Ace Attorney Online - Player save module
 
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'player_save',
 	dependencies : ['engine_events', 'objects_diff', 'trial', 'base64', 'var_environments', 'player_sound', 'player_debug', 'nodes', 'events'],
@@ -12,16 +12,16 @@ Modules.load(new Object({
 }));
 
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 
 
-//EXPORTED VARIABLES
+// Exported variables
 var trial_data_diffs = {};
 var trial_data_base_dates = {};
 
 
-//EXPORTED FUNCTIONS
-// IndexedDB wrapper replacing localStorage for game saves (no 5 MB quota limit).
+// Exported functions
+// IndexedDB wrapper that replaces localStorage for game saves and avoids the 5 MB quota.
 var GameSavesDB = (function() {
 	var DB_NAME   = 'aao_saves';
 	var DB_VERSION = 1;
@@ -40,7 +40,7 @@ var GameSavesDB = (function() {
 		req.onerror   = function(e) { callback(e.target.error, null); };
 	}
 
-	// Read game_saves JSON string. Falls back to localStorage once for one-time migration.
+	// Read the game_saves JSON string, falling back to localStorage once for migration.
 	function get(callback) {
 		openDB(function(err, db) {
 			if (err) { callback(null); return; }
@@ -49,7 +49,7 @@ var GameSavesDB = (function() {
 			req.onsuccess = function(e) {
 				var data = e.target.result || null;
 				if (data !== null) { callback(data); return; }
-				// One-time migration from localStorage (old versions stored saves there)
+				// Migrate once from localStorage, where older versions stored saves
 				var legacy = null;
 				try { legacy = window.localStorage ? window.localStorage.getItem('game_saves') : null; } catch (ex) {}
 				if (legacy) { set(legacy, function() {}); }
@@ -59,7 +59,7 @@ var GameSavesDB = (function() {
 		});
 	}
 
-	// Write game_saves JSON string. Always calls callback(true/false).
+	// Write the game_saves JSON string and always call callback(true/false).
 	function set(value, callback) {
 		openDB(function(err, db) {
 			if (err) { if (callback) callback(false); return; }
@@ -80,7 +80,7 @@ function getSaveData()
 	
 	var save = {
 		trial_id: trial_information.id,
-		save_date: Math.round(new Date().getTime() / 1000), // Store save date as a UNIX timestamp.
+		save_date: Math.round(new Date().getTime() / 1000), // Save date as a UNIX timestamp.
 		player_status: player_status,
 		top_screen_state: top_screen.state,
 		current_music_id: current_music_id,
@@ -100,13 +100,13 @@ function loadSaveData(save)
 {
 	if(save.trial_id != trial_information.id)
 	{
-		// Check if the save is from another part of the same sequence
+		// Check whether the save belongs to another part of the same sequence
 		if(trial_information.sequence && trial_information.sequence.list)
 		{
 			var seq_ids = trial_information.sequence.list.map(function(p) { return p.id; });
 			if(seq_ids.indexOf(save.trial_id) !== -1)
 			{
-				// Redirect to that part with the save data
+				// Redirect to that part while carrying the save data
 				var url = new URL(window.location.href);
 				url.searchParams.set('trial_id', save.trial_id);
 				url.searchParams.set('save_data', Base64.encode(JSON.stringify(save)));
@@ -123,11 +123,11 @@ function loadSaveData(save)
 	
 	if(save.trial_data_base_dates[trial_information.id] < trial_information.last_edit_date)
 	{
-		// If trial edited since the game was saved, display a warning.
+		// Show a warning when the trial changed after the save was made.
 		alert(l('trial_edited_since_save'));
 	}
 	
-	// Patch trial data using the provided diff.
+	// Apply the provided diff to the trial data.
 	trial_data = patch(initial_trial_data, save.trial_data_diffs[save.trial_id]);
 	
 	refreshCrElements();
@@ -138,17 +138,17 @@ function loadSaveData(save)
 	player_status = save.player_status;
 	top_screen.setVariableEnvironment(player_status.game_env);
 	stopNonMusicSounds();
-	// Cancel any in-flight typing chain so stale blips stop immediately.
-	// Not all loadSaveData paths call readFrame → initLoadFrame, so we must cancel here.
+	// Cancel any typing chain in progress so stale blips stop at once.
+	// Not every loadSaveData path calls readFrame and initLoadFrame, so cancel here.
 	if(top_screen && top_screen.text_display)
 	{
 		top_screen.text_display._typingGen++;
 		top_screen.text_display.stopTalking();
 	}
-	try { playMusic(save.current_music_id); } catch(e) { /* sounds may not be loaded yet during auto-start */ }
+	try { playMusic(save.current_music_id); } catch(e) { /* sounds may still be loading during auto-start */ }
 	refreshHealthBar();
 	
-	// Refresh all debuggers.
+	// Refresh every debugger panel.
 	debugRefreshStatus();
 	debugRefreshVars();
 	debugRefreshCourtRecords();
@@ -157,31 +157,31 @@ function loadSaveData(save)
 	
 	if(!player_status.current_frame_index && !player_status.next_frame_index)
 	{
-		// If no data on current frame is found, save comes from jump link.
+		// With no current frame data, the save came from a jump link.
 		if(player_status.next_frame_id)
 		{
-			// If target frame provided, read it immediately.
+			// Read the target frame immediately when provided.
 			readFrame(getRowIndexById('frames', player_status.next_frame_id));
 		}
 		else
 		{
-			// Else start at the beginning.
+			// Otherwise start at the beginning.
 			readFrame(1);
 		}
 		delete player_status.next_frame_id;
 	}
 	else
 	{
-		// Loading an actual state save with current state.
+		// Loading a normal state save.
 		if(player_status.last_frame_merged)
 		{
-			// If merged frame, proceed immediately to next frame.
+			// A merged frame moves straight to the next frame.
 			readFrame(player_status.next_frame_index);
 		}
 		else
 		{
-			// Else check current frame data to detemine proper UI to display.
-			// TODO : improve mechanism with actual UI state save ?
+			// Otherwise inspect the current frame data to pick the right UI.
+			// TODO : replace this with actual saved UI state?
 			var frame_data = trial_data.frames[player_status.current_frame_index];
 			
 			switch(frame_data.action_name)
@@ -196,19 +196,19 @@ function loadSaveData(save)
 				case 'DialoguePresent':
 				case 'ExaminationExamine':
 				case 'SceneMove':
-					// For player input actions, re-run actions to reload action UI.
+					// Re-run input actions so their UI reloads.
 					runFrameActionAfter(frame_data, computeParameters(frame_data.action_parameters, player_status.game_env));
 					break;
 				
 				default:
-					// Else, display proceed button.
+					// Otherwise show the proceed button.
 					setClass(bottom_screen, 'proceed');
 					break;
 			}
 		}
 	}
 	
-	// Save loaded : remove start overlay if present.
+	// Remove the start overlay once the save loads.
 	removeClass(document.getElementById('screens'), 'start');
 
 	EngineEvents.emit('save:loaded', { saveData: save });
@@ -219,7 +219,7 @@ function loadSaveString(save_string)
 	loadSaveData(JSON.parse(save_string, function(key, value) {
 		if(key == 'game_env')
 		{
-			// Restore dynamic variable environment from its JSON dump.
+			// Rebuild the dynamic variable environment from its JSON dump.
 			var env = new VariableEnvironment();
 			for(var var_name in value)
 			{
@@ -244,7 +244,7 @@ function refreshSavesList()
 	GameSavesDB.get(function(raw) {
 		var game_saves = raw ? JSON.parse(raw) : null;
 
-		// --- Save + Load buttons outside the scroll area (always visible) ---
+		// Save and Load buttons sit outside the scroll area and stay visible
 		if (btnContainer) { emptyNode(btnContainer); }
 		var btnRow = document.createElement('div');
 		btnRow.style.cssText = 'display:flex;gap:4px;margin-bottom:4px;';
@@ -284,7 +284,7 @@ function refreshSavesList()
 					var finalSaveData = JSON.stringify(gs);
 					GameSavesDB.set(finalSaveData, function() {
 						EngineEvents.emit('save:created', { saveData: JSON.parse(saveStr) });
-						// Immediately back up to launcher (bypasses localStorage flush race on Android)
+						// Back up to the launcher immediately, bypassing the localStorage flush race on Android
 						if (window.parent && window.parent !== window) {
 							window.parent.postMessage({ type: 'save_data_changed', data: finalSaveData }, '*');
 						}
@@ -302,7 +302,7 @@ function refreshSavesList()
 			GameSavesDB.get(function(raw3) {
 				var gs = raw3 ? JSON.parse(raw3) : null;
 				if(!gs) return;
-				// Find the latest save across ALL sequence parts
+				// Find the latest save across every sequence part
 				var latestDate = 0;
 				var latestPartId = null;
 				var latestStr = null;
@@ -325,11 +325,11 @@ function refreshSavesList()
 					}
 				}
 				if (!latestStr) return;
-				// Instant load: no restriction on timer/typing state
+				// Instant load ignores timer and typing state
 				if (latestPartId == trial_information.id) {
 					loadSaveString(latestStr);
 				} else {
-					// Redirect to the other part with save data
+					// Redirect to the other part while carrying the save data
 					var url = new URL(window.location.href);
 					url.searchParams.set('trial_id', latestPartId);
 					url.searchParams.set('save_data', Base64.encode(latestStr));
@@ -341,12 +341,12 @@ function refreshSavesList()
 
 		(btnContainer || container).appendChild(btnRow);
 
-		// --- Unified save list: merge all parts, sort by date, show headers on part change ---
+		// Unified save list: merge all parts, sort by date, and show a header when the part changes
 		var allSaves = [];
 		var partTitles = {};
 		partTitles[trial_information.id] = null;
 
-		// Collect current part saves
+		// Gather saves from the current part
 		if (game_saves && game_saves[trial_information.id]) {
 			var curDates = Object.keys(game_saves[trial_information.id]);
 			for (var ci = 0; ci < curDates.length; ci++) {
@@ -354,7 +354,7 @@ function refreshSavesList()
 			}
 		}
 
-		// Collect sequence part saves
+		// Gather saves from other sequence parts
 		if (trial_information.sequence && trial_information.sequence.list && game_saves) {
 			var seq_list = trial_information.sequence.list;
 			for (var si = 0; si < seq_list.length; si++) {
@@ -368,14 +368,14 @@ function refreshSavesList()
 			}
 		}
 
-		// Sort all saves latest-first
+		// Sort every save from newest to oldest
 		allSaves.sort(function(a, b) { return b.date - a.date; });
 
-		// Render with part headers on every part change
+		// Render a part header each time the part changes
 		var lastPartId = null;
 		for (var ai = 0; ai < allSaves.length; ai++) {
 			(function(entry) {
-				// Show part header when part changes
+				// Add a header when the part changes
 				if (entry.partId !== lastPartId && !(lastPartId === null && entry.isCurrent)) {
 					var title = entry.isCurrent ? (trial_information.title || 'Current part') : (partTitles[entry.partId] || ('Part ' + entry.partId));
 					var divider = document.createElement('div');
@@ -385,7 +385,7 @@ function refreshSavesList()
 				}
 				lastPartId = entry.partId;
 
-				// Delete button (only for current part saves)
+				// Delete button, shown only for saves in the current part
 				if (entry.isCurrent) {
 					var del = document.createElement('button');
 					registerEventHandler(del, 'click', function() {
@@ -396,7 +396,7 @@ function refreshSavesList()
 							if (Object.keys(currentSaves[entry.partId]).length === 0) delete currentSaves[entry.partId];
 							var finalSaveData = JSON.stringify(currentSaves);
 							GameSavesDB.set(finalSaveData, function() {
-								// Immediately back up to launcher (bypasses localStorage flush race on Android)
+								// Back up to the launcher at once, bypassing the localStorage flush race on Android
 								if (window.parent && window.parent !== window) {
 									window.parent.postMessage({ type: 'save_data_changed', data: finalSaveData }, '*');
 								}
@@ -415,7 +415,7 @@ function refreshSavesList()
 				save_link.href = url.toString();
 
 				registerEventHandler(save_link, 'click', function(event) {
-					// Instant load: no restriction on timer/typing state
+					// Instant load ignores timer and typing state
 					if (entry.isCurrent) {
 						loadSaveString(entry.saveString);
 					} else {
@@ -432,10 +432,10 @@ function refreshSavesList()
 	});
 }
 
-// Auto-save via postMessage from the launcher (triggered when quitting)
+// Auto-save on a postMessage from the launcher, sent when the app quits
 window.addEventListener('message', function(event) {
 	if (event.data && event.data.type === 'auto_save') {
-		// Only save if the game has started and is in a saveable state
+		// Save only after the game starts and while it can be saved
 		if (typeof player_status !== 'undefined' && player_status.current_frame_index > 0
 			&& !(player_status.proceed_timer && !player_status.proceed_timer_met)
 			&& !(player_status.proceed_typing && !player_status.proceed_typing_met))
@@ -454,7 +454,7 @@ window.addEventListener('message', function(event) {
 							EngineEvents.emit('save:created', { saveData: JSON.parse(saveStr) });
 							console.log('[SAVE] Auto-saved on quit');
 						}
-						// Hand save data directly to the launcher (bypasses localStorage flush race on Android)
+						// Pass save data straight to the launcher, bypassing the localStorage flush race on Android
 						window.parent.postMessage({ type: 'auto_save_complete', data: success ? finalSaveData : null }, '*');
 					});
 				} catch (e) {
@@ -463,11 +463,11 @@ window.addEventListener('message', function(event) {
 				}
 			});
 		} else {
-			// Not in a saveable state — unblock the launcher
+			// Not in a saveable state: unblock the launcher
 			window.parent.postMessage({ type: 'auto_save_complete', data: null }, '*');
 		}
 	}
 });
 
-//END OF MODULE
+// End of module
 Modules.complete('player_save');

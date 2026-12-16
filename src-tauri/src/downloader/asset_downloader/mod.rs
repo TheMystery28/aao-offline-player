@@ -1,14 +1,14 @@
-//! Parallel asset downloading logic.
+//! Parallel downloading of case assets.
 //!
-//! This module handles the actual HTTP downloads of assets, including
-//! retry logic, progress reporting via channels, and filename generation.
+//! This module runs the HTTP downloads themselves: retry handling, progress
+//! updates sent over channels, and filename generation.
 
 mod download;
 mod log;
 mod url_encoding;
 mod utils;
 pub use download::download_assets;
-// Used by test submodules via `use super::*`
+// Re-exported for test submodules via `use super::*`
 #[cfg(test)]
 use download::{body_too_large, download_single_asset, download_with_retry, PER_ASSET_TIMEOUT};
 #[cfg(test)]
@@ -24,7 +24,7 @@ use serde::Serialize;
 
 use super::manifest::FailedAsset;
 
-/// Represents a download progress update sent to the frontend.
+/// A download progress update sent to the frontend.
 #[derive(Clone, Serialize)]
 #[serde(tag = "event", content = "data")]
 pub enum DownloadEvent {
@@ -47,7 +47,7 @@ pub enum DownloadEvent {
         dedup_saved_bytes: u64,
     },
     #[serde(rename = "error")]
-    #[allow(dead_code)] // Part of JS API contract — download.js handles "error" events
+    #[allow(dead_code)] // Part of the JS API contract: download.js handles "error" events
     Error { message: String },
     #[serde(rename = "sequence_progress")]
     SequenceProgress {
@@ -57,17 +57,17 @@ pub enum DownloadEvent {
     },
 }
 
-/// Metadata for an asset that has been successfully downloaded.
+/// Metadata for an asset that downloaded successfully.
 #[derive(Debug, Clone)]
 pub struct DownloadedAsset {
     pub original_url: String,
     pub local_path: String,
     pub size: u64,
-    /// xxh3_64 hash of the file content, computed at download time from bytes in memory.
+    /// xxh3_64 hash of the file content, computed at download time from the bytes in memory.
     pub content_hash: u64,
 }
 
-/// Result of a batch download operation.
+/// Outcome of a batch download.
 pub struct DownloadResult {
     pub downloaded: Vec<DownloadedAsset>,
     pub failed: Vec<FailedAsset>,

@@ -1,7 +1,7 @@
 import { formatBytes, formatDate, escapeHtml, showFailedAssetsModal, showConfirmModal } from '../helpers.js';
 
 /**
- * Render a collection group with header, items, and footer actions.
+ * Build a collection group with its header, items, and footer actions.
  */
 export function appendCollectionGroup(ctx, collection, allCases, sequenceGroups, searchQuery) {
   const invoke = ctx.invoke;
@@ -11,7 +11,7 @@ export function appendCollectionGroup(ctx, collection, allCases, sequenceGroups,
   const items = collection.items || [];
   const itemCount = items.length;
 
-  // Count total size across all items in the collection
+  // Sum the size of every item in the collection.
   let totalSize = 0;
   let totalCases = 0;
   for (let i = 0; i < items.length; i++) {
@@ -30,7 +30,7 @@ export function appendCollectionGroup(ctx, collection, allCases, sequenceGroups,
   const group = document.createElement("div");
   group.className = "collection-group";
 
-  // Header
+  // Collection header
   const header = document.createElement("div");
   header.className = "collection-header";
   header.setAttribute("tabindex", "0");
@@ -87,7 +87,7 @@ export function appendCollectionGroup(ctx, collection, allCases, sequenceGroups,
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); header.click(); }
   });
 
-  // Render each item in order
+  // Render the items in their stored order.
   let renderedItems = 0;
   for (let j = 0; j < items.length; j++) {
     const item = items[j];
@@ -97,7 +97,7 @@ export function appendCollectionGroup(ctx, collection, allCases, sequenceGroups,
       appendSequenceGroupInto(ctx, itemsContainer, item.title, sg.list, sg.cases, searchQuery);
       if (itemsContainer.children.length > beforeCount) renderedItems++;
     } else if (item.type === "case" && allCases[item.case_id]) {
-      // When searching, skip cases that don't match
+      // Skip cases that don't match the active search.
       if (searchQuery) {
         const caseData = allCases[item.case_id];
         const cTitle = (caseData.title || "").toLowerCase();
@@ -112,16 +112,16 @@ export function appendCollectionGroup(ctx, collection, allCases, sequenceGroups,
     }
   }
 
-  // Don't render the collection at all if search filtered out all items
+  // Drop the whole collection when a search leaves nothing to show.
   if (searchQuery && renderedItems === 0) {
     return;
   }
 
-  // Footer actions
+  // Footer buttons
   const footer = document.createElement("div");
   footer.className = "collection-actions";
 
-  // Play from Part 1 -- play the first playable case across all items in order
+  // Play from Part 1 starts the first playable case in item order.
   const firstPlayable = findFirstPlayableInCollection(ctx, items, allCases, sequenceGroups);
   if (firstPlayable) {
     const playFirstBtn = document.createElement("button");
@@ -133,7 +133,7 @@ export function appendCollectionGroup(ctx, collection, allCases, sequenceGroups,
     footer.appendChild(playFirstBtn);
   }
 
-  // Continue button -- find latest save across all cases in the collection
+  // Continue looks for the latest save across every case in the collection.
   const allCollectionCaseIds = getCollectionCaseIds(ctx, items, allCases, sequenceGroups);
   if (allCollectionCaseIds.length > 0) {
     const continueBtn = document.createElement("button");
@@ -143,7 +143,7 @@ export function appendCollectionGroup(ctx, collection, allCases, sequenceGroups,
     continueBtn.addEventListener("click", (function (caseIds, casesMap) {
       return function () {
         statusMsg.textContent = "Checking saves...";
-        // Build a fake sequenceList from caseIds so we can reuse findLastSequenceSave
+        // Wrap caseIds in a sequence list so findLastSequenceSave can read them.
         const fakeList = caseIds.map(function (id) { return { id: id }; });
         ctx.findLastSequenceSave(fakeList).then(function (lastSave) {
           if (!lastSave) {
@@ -165,7 +165,7 @@ export function appendCollectionGroup(ctx, collection, allCases, sequenceGroups,
     footer.appendChild(continueBtn);
   }
 
-  // Edit button
+  // Edit collection button
   const editBtn = document.createElement("button");
   editBtn.className = "edit-collection-btn";
   editBtn.textContent = "Edit";
@@ -174,7 +174,7 @@ export function appendCollectionGroup(ctx, collection, allCases, sequenceGroups,
   })(collection));
   footer.appendChild(editBtn);
 
-  // Export Collection button
+  // Export collection button
   const exportColBtn = document.createElement("button");
   exportColBtn.className = "export-btn";
   exportColBtn.textContent = "Export Collection";
@@ -183,7 +183,7 @@ export function appendCollectionGroup(ctx, collection, allCases, sequenceGroups,
   })(collection, allCollectionCaseIds));
   footer.appendChild(exportColBtn);
 
-  // Delete button
+  // Delete collection button
   const delBtn = document.createElement("button");
   delBtn.className = "delete-btn";
   delBtn.textContent = "Delete Collection";
@@ -210,8 +210,8 @@ export function appendCollectionGroup(ctx, collection, allCases, sequenceGroups,
 }
 
 /**
- * Build the shared core of a sequence group: header, parts, and common footer buttons.
- * Returns handles so callers can add extra buttons before appending to the DOM.
+ * Build the shared part of a sequence group: header, parts, and the common footer buttons.
+ * It returns handles so callers can add extra buttons before appending the group to the DOM.
  */
 export function buildSequenceGroupCore(ctx, sequenceTitle, sequenceList, downloadedCases, searchQuery) {
   const invoke = ctx.invoke;
@@ -294,7 +294,7 @@ export function buildSequenceGroupCore(ctx, sequenceTitle, sequenceList, downloa
   for (let k = 0; k < sequenceList.length; k++) {
     const partInfo = sequenceList[k];
 
-    // When searching, skip parts that don't match
+    // Skip any part that doesn't match the active search.
     if (searchQuery) {
       const partTitle = (partInfo.title || "").toLowerCase();
       const partId = String(partInfo.id);
@@ -314,12 +314,12 @@ export function buildSequenceGroupCore(ctx, sequenceTitle, sequenceList, downloa
     renderedParts++;
   }
 
-  // Don't render the group if search filtered out all parts
+  // Omit the group when a search leaves no parts to show.
   if (searchQuery && renderedParts === 0) {
     return;
   }
 
-  // Sequence-specific footer
+  // Footer buttons for a sequence
   const seqFooter = document.createElement("div");
   seqFooter.className = "sequence-actions";
 
@@ -345,7 +345,7 @@ export function buildSequenceGroupCore(ctx, sequenceTitle, sequenceList, downloa
     }
   }
 
-  // Continue (play from last save) button
+  // Continue button that resumes from the last save
   if (downloadedCases.length > 0) {
     const continueBtn = document.createElement("button");
     continueBtn.className = "play-btn continue-btn";
@@ -359,7 +359,7 @@ export function buildSequenceGroupCore(ctx, sequenceTitle, sequenceList, downloa
             statusMsg.textContent = "No saves found for this sequence. Use 'Play from Part 1' to start.";
             return;
           }
-          // Find the matching downloaded case for the title
+          // Find the downloaded case title, falling back to the part number.
           let matchTitle = "Part " + lastSave.partId;
           for (let mc = 0; mc < dlCases.length; mc++) {
             if (dlCases[mc].case_id === lastSave.partId) {
@@ -370,7 +370,7 @@ export function buildSequenceGroupCore(ctx, sequenceTitle, sequenceList, downloa
           statusMsg.textContent = "Resuming from save in \"" + matchTitle + "\"...";
           invoke("open_game", { caseId: lastSave.partId })
             .then(function (url) {
-              // Append save_data to the URL
+              // Add the save_data query parameter to the URL.
               const sep = url.indexOf("?") === -1 ? "?" : "&";
               const fullUrl = url + sep + "save_data=" + encodeURIComponent(lastSave.saveDataBase64);
               ctx.showPlayer(matchTitle, fullUrl);
@@ -413,7 +413,7 @@ export function buildSequenceGroupCore(ctx, sequenceTitle, sequenceList, downloa
 }
 
 /**
- * Append a sequence group into a container (used inside collections).
+ * Append a sequence group to a container, for use inside collections.
  */
 export function appendSequenceGroupInto(ctx, container, sequenceTitle, sequenceList, downloadedCases, searchQuery) {
   const core = buildSequenceGroupCore(ctx, sequenceTitle, sequenceList, downloadedCases, searchQuery);
@@ -423,7 +423,7 @@ export function appendSequenceGroupInto(ctx, container, sequenceTitle, sequenceL
 }
 
 /**
- * Render a case card inside a container (used within collection items).
+ * Render a case card inside a container, as used within collection items.
  */
 export function appendCaseCardInto(ctx, container, c) {
   const invoke = ctx.invoke;
@@ -462,14 +462,14 @@ export function appendCaseCardInto(ctx, container, c) {
       '<button class="delete-btn">Delete</button>' +
     "</div>";
 
-  // ARIA labels so screen readers distinguish buttons across case cards
+  // Give each button an ARIA label so screen readers can tell cards apart.
   const ariaButtons = card.querySelectorAll(".case-actions button");
   for (let ab = 0; ab < ariaButtons.length; ab++) {
     const btnText = ariaButtons[ab].textContent.replace(/[^a-zA-Z ]/g, "").trim();
     ariaButtons[ab].setAttribute("aria-label", btnText + " " + c.title);
   }
 
-  // Inspect button — added after ARIA loop so it does not interfere with existing buttons
+  // Add the Inspect button after the ARIA loop so it doesn't disturb the existing buttons
   const actionsDiv = card.querySelector(".case-actions");
   const deleteBtnEl = card.querySelector(".delete-btn");
   const inspectBtn = document.createElement("button");
@@ -588,7 +588,7 @@ export function exportCollection(ctx, collection, caseIds) {
         statusMsg.textContent = "";
         return;
       }
-      // Smart prompts (centralized in saves.js)
+      // Shared prompts, defined in saves.js
       ctx.promptExportOptions(caseIds, function (saves, includePlugins) {
         ctx.withExportProgress("Exporting collection...", function (onEvent) {
           return invoke("export_collection", {

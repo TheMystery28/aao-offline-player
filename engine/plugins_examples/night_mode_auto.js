@@ -1,6 +1,6 @@
 /**
  * Auto Night Mode Plugin
- * Automatically enables night mode based on system prefers-color-scheme.
+ * Turns on night mode automatically based on the system prefers-color-scheme.
  */
 EnginePlugins.register({
 	name: 'night_mode_auto',

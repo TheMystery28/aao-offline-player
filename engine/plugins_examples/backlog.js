@@ -1,7 +1,7 @@
 /**
  * Backlog Plugin
- * Text history panel that captures dialogue via frame:willLeave event.
- * No monkey-patching of proceed() needed — uses the event bus.
+ * Text history panel that captures dialogue from the frame:willLeave event.
+ * Uses the event bus, so proceed() doesn't need monkey-patching.
  */
 EnginePlugins.register({
 	name: 'backlog',
@@ -72,7 +72,7 @@ EnginePlugins.register({
 			}
 		};
 
-		// Manual destroy for raw DOM elements (CSS + events are auto-cleaned)
+		// Clean up raw DOM elements manually (CSS and events are cleaned up automatically)
 		return {
 			destroy: function() {
 				if (btn.parentNode) btn.parentNode.removeChild(btn);

@@ -1,14 +1,14 @@
-//! Path normalization and sanitization utilities.
+//! Path normalization and sanitization helpers.
 //!
-//! This module ensures that all relative paths used for assets are consistent
-//! across platforms, Unicode-normalized, and safe for use on Windows.
+//! This module keeps every relative asset path consistent across platforms,
+//! Unicode-normalized, and safe on Windows.
 
 use relative_path::RelativePath;
 use unicode_normalization::UnicodeNormalization;
 
-/// True when `normalize_path` would return `s` unchanged — used to skip the
-/// NFC scan, backslash pass, RelativePath parse and illegal-char map for the
-/// overwhelmingly common ASCII, well-formed path.
+/// True when `normalize_path` would return `s` unchanged. Used to skip the
+/// NFC scan, backslash pass, RelativePath parse, and illegal-char map for the
+/// overwhelmingly common well-formed ASCII path.
 fn is_fast_path(s: &str) -> bool {
     if s.is_empty() || !s.is_ascii() {
         return false;
@@ -21,7 +21,7 @@ fn is_fast_path(s: &str) -> bool {
             return false;
         }
     }
-    // Any "." or ".." path segment would be resolved by RelativePath
+    // RelativePath would resolve any "." or ".." path segment
     for part in s.split('/') {
         if part == "." || part == ".." {
             return false;
@@ -30,28 +30,28 @@ fn is_fast_path(s: &str) -> bool {
     true
 }
 
-/// Normalizes a raw path string into a canonical, cross-platform format.
+/// Normalize a raw path string into a canonical, cross-platform form.
 ///
-/// Steps taken:
-/// 1. Unicode NFC normalization (composed characters).
-/// 2. Convert backslashes to forward slashes.
-/// 3. Resolve `.` and `..` segments lexically.
-/// 4. Replace Windows-illegal characters (`:`, `*`, `?`, etc.) with `_`.
+/// The steps:
+/// 1. Normalize Unicode to NFC (composed characters).
+/// 2. Turn backslashes into forward slashes.
+/// 3. Resolve `.` and `..` segments with lexical rules.
+/// 4. Replace Windows-illegal characters (`:`, `*`, `?`, etc.) with underscores (`_`).
 pub fn normalize_path(raw: &str) -> String {
     if is_fast_path(raw) {
         return raw.to_string();
     }
 
-    // 1. Unicode NFC normalization
+    // Step 1: Unicode NFC normalization
     let nfc: String = raw.nfc().collect();
 
-    // 2. Convert backslashes to forward slashes (RelativePath v2 treats \ as literal)
+    // Step 2: convert backslashes to forward slashes (RelativePath v2 treats \ as a literal)
     let forward_slashed = nfc.replace('\\', "/");
 
-    // 3. Parse as RelativePath → resolves . and .., guarantees forward slashes
+    // Step 3: parse as RelativePath, which resolves . and .. and guarantees forward slashes
     let normalized = RelativePath::new(&forward_slashed).normalize();
 
-    // 4. Replace Windows-illegal characters (safe because all our paths are relative)
+    // Step 4: replace Windows-illegal characters (safe since all our paths are relative)
     normalized
         .as_str()
         .chars()
@@ -68,7 +68,7 @@ mod tests {
 
     #[test]
     fn test_normalize_path_nfc() {
-        // NFD input (decomposed é = e + combining accent) → NFC output (composed é)
+        // NFD input (decomposed é = e + combining accent) becomes NFC output (composed é)
         let nfd = "caf\u{0065}\u{0301}/menu.mp3";
         let result = normalize_path(nfd);
         assert!(result.contains("café"), "Should normalize NFD to NFC, got: {}", result);
@@ -111,7 +111,7 @@ mod tests {
 
     #[test]
     fn test_normalize_path_mixed() {
-        // Backslash + colon + .. all at once
+        // Backslash, colon, and .. in one path
         assert_eq!(
             normalize_path("assets\\..\\defaults\\music\\Game : Title\\song.mp3"),
             "defaults/music/Game _ Title/song.mp3"
@@ -142,7 +142,7 @@ mod tests {
         assert!(is_fast_path("defaults/images/chars/Apollo/1.gif"));
         assert!(is_fast_path("case/42/assets/file-hash.mp3"));
         assert!(is_fast_path("hidden/.gitkeep"), "dotfile names are not dot segments");
-        // Anything the slow path would transform must NOT take the fast path
+        // Anything the slow path would change must NOT take the fast path
         assert!(!is_fast_path("a/../b.gif"));
         assert!(!is_fast_path("a/./b.gif"));
         assert!(!is_fast_path("a:b"));
@@ -156,7 +156,7 @@ mod tests {
 
     #[test]
     fn test_normalize_fast_path_equivalence() {
-        // Fast-path outputs must equal their inputs
+        // Fast-path outputs have to equal their inputs
         let cases = [
             "simple/path.gif",
             "defaults/images/chars/Apollo/1.gif",
@@ -168,7 +168,7 @@ mod tests {
         for input in cases {
             assert_eq!(normalize_path(input), input, "fast path must be identity for: {}", input);
         }
-        // Slow-path cases must still be transformed as before
+        // Slow-path cases still get transformed the same way
         assert_eq!(normalize_path("a: b"), "a_ b");
         assert_eq!(normalize_path("x\\y"), "x/y");
         assert_eq!(normalize_path("caf\u{00e9}"), "caf\u{00e9}");

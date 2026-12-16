@@ -5,18 +5,18 @@ fn test_dedup_case_assets_removes_duplicate() {
     let dir = tempfile::tempdir().unwrap();
     let data_dir = dir.path();
 
-    // Create defaults/ with a known file
+    // Put a known file under defaults/
     let defaults_chars = data_dir.join("defaults").join("images").join("chars").join("Olga");
     fs::create_dir_all(&defaults_chars).unwrap();
     fs::write(defaults_chars.join("1.gif"), b"sprite bytes").unwrap();
 
-    // Create case with assets/ containing identical file
+    // Create a case whose assets/ holds the identical file
     let case_dir = data_dir.join("case").join("99");
     let assets_dir = case_dir.join("assets");
     fs::create_dir_all(&assets_dir).unwrap();
     fs::write(assets_dir.join("sprite-abc123.gif"), b"sprite bytes").unwrap();
 
-    // Create manifest
+    // Build the manifest
     let mut asset_map = HashMap::new();
     asset_map.insert(
         "http://example.com/sprite.gif".to_string(),
@@ -43,7 +43,7 @@ fn test_dedup_case_assets_removes_duplicate() {
     };
     write_manifest(&manifest, &case_dir).unwrap();
 
-    // Create trial_data.json with reference to the asset
+    // Create trial_data.json referencing the asset
     let trial_data = serde_json::json!({
         "profiles": [null, {
             "custom_sprites": [{
@@ -58,22 +58,22 @@ fn test_dedup_case_assets_removes_duplicate() {
         serde_json::to_string_pretty(&trial_data).unwrap(),
     ).unwrap();
 
-    // Run dedup
+    // Run the dedup
     let (count, bytes) = dedup_case_assets(99, data_dir, None).unwrap();
     assert_eq!(count, 1, "Should dedup 1 file");
     assert_eq!(bytes, 12, "Should save 12 bytes");
 
-    // Verify file deleted from assets/
+    // Check that the file is gone from assets/
     assert!(!assets_dir.join("sprite-abc123.gif").exists());
 
-    // Verify manifest updated
+    // Check that the manifest was updated
     let updated = read_manifest(&case_dir).unwrap();
     assert_eq!(
         updated.asset_map["http://example.com/sprite.gif"],
         "defaults/images/chars/Olga/1.gif"
     );
 
-    // Verify trial_data rewritten
+    // Check that trial_data was rewritten
     let td_str = fs::read_to_string(case_dir.join("trial_data.json")).unwrap();
     let td: Value = serde_json::from_str(&td_str).unwrap();
     assert_eq!(
@@ -87,12 +87,12 @@ fn test_dedup_case_assets_preserves_unique() {
     let dir = tempfile::tempdir().unwrap();
     let data_dir = dir.path();
 
-    // Create defaults/ with a known file
+    // Put a known file under defaults/
     let defaults_dir = data_dir.join("defaults");
     fs::create_dir_all(&defaults_dir).unwrap();
     fs::write(defaults_dir.join("other.gif"), b"other content").unwrap();
 
-    // Create case with a UNIQUE asset (different content)
+    // Create a case holding a UNIQUE asset (different content)
     let case_dir = data_dir.join("case").join("50");
     let assets_dir = case_dir.join("assets");
     fs::create_dir_all(&assets_dir).unwrap();
@@ -133,7 +133,7 @@ fn test_dedup_case_assets_preserves_unique() {
 #[test]
 fn test_dedup_case_assets_no_defaults_dir() {
     let dir = tempfile::tempdir().unwrap();
-    // No defaults/ dir exists
+    // There's no defaults/ directory
     let case_dir = dir.path().join("case").join("1");
     let assets_dir = case_dir.join("assets");
     fs::create_dir_all(&assets_dir).unwrap();
@@ -148,7 +148,7 @@ fn test_dedup_case_assets_no_assets_dir() {
     let dir = tempfile::tempdir().unwrap();
     let case_dir = dir.path().join("case").join("2");
     fs::create_dir_all(&case_dir).unwrap();
-    // No assets/ dir
+    // There's no assets/ directory
 
     let (count, _) = dedup_case_assets(2, dir.path(), None).unwrap();
     assert_eq!(count, 0, "No assets dir → no dedup");
@@ -159,7 +159,7 @@ fn test_clear_unused_defaults_removes_only_unreferenced() {
     let dir = tempfile::tempdir().unwrap();
     let data_dir = dir.path();
 
-    // Create defaults/ with 3 files: 2 used by a case, 1 unused
+    // Put 3 files under defaults/: 2 used by a case, 1 unused
     let chars_dir = data_dir.join("defaults").join("images").join("chars").join("Olga");
     fs::create_dir_all(&chars_dir).unwrap();
     fs::write(chars_dir.join("1.gif"), b"used sprite").unwrap();
@@ -168,7 +168,7 @@ fn test_clear_unused_defaults_removes_only_unreferenced() {
     fs::create_dir_all(&unused_dir).unwrap();
     fs::write(unused_dir.join("old_track.mp3"), b"unused music file").unwrap();
 
-    // Create a case whose manifest references only the 2 used sprites
+    // Create a case whose manifest references just the 2 used sprites
     let case_dir = data_dir.join("case").join("10");
     fs::create_dir_all(&case_dir).unwrap();
     let mut asset_map = HashMap::new();
@@ -187,15 +187,15 @@ fn test_clear_unused_defaults_removes_only_unreferenced() {
     };
     write_manifest(&manifest, &case_dir).unwrap();
 
-    // Run clear
+    // Run the cleanup
     let (deleted, bytes) = clear_unused_defaults(data_dir, None).unwrap();
     assert_eq!(deleted, 1, "Should delete only the unused music file");
     assert_eq!(bytes, b"unused music file".len() as u64);
 
-    // Verify used files still exist
+    // Check that the used files still exist
     assert!(chars_dir.join("1.gif").exists(), "Used sprite should remain");
     assert!(chars_dir.join("2.gif").exists(), "Used sprite should remain");
-    // Verify unused file is gone
+    // Check that the unused file is gone
     assert!(!unused_dir.join("old_track.mp3").exists(), "Unused file should be deleted");
 }
 
@@ -204,7 +204,7 @@ fn test_clear_unused_defaults_no_cases_clears_everything() {
     let dir = tempfile::tempdir().unwrap();
     let data_dir = dir.path();
 
-    // Create defaults/ with files but NO cases
+    // Put files under defaults/ with NO cases
     let defaults_dir = data_dir.join("defaults").join("sounds");
     fs::create_dir_all(&defaults_dir).unwrap();
     fs::write(defaults_dir.join("sound.mp3"), b"orphaned").unwrap();
@@ -227,7 +227,7 @@ fn test_clear_unused_defaults_updates_index() {
     let dir = tempfile::tempdir().unwrap();
     let data_dir = dir.path();
 
-    // Create defaults/ with 2 files, index them
+    // Put 2 files under defaults/ and index them
     let defaults_dir = data_dir.join("defaults");
     fs::create_dir_all(&defaults_dir).unwrap();
     fs::write(defaults_dir.join("used.gif"), b"used content").unwrap();
@@ -236,9 +236,9 @@ fn test_clear_unused_defaults_updates_index() {
     {
         let index = DedupIndex::open(data_dir).unwrap();
         index.scan_and_register(data_dir, "defaults").unwrap();
-    } // Drop index before clear_unused_defaults opens its own
+    } // Drop the index before clear_unused_defaults opens its own
 
-    // Create a case that references only "used.gif"
+    // Create a case referencing only "used.gif"
     let case_dir = data_dir.join("case").join("8");
     fs::create_dir_all(&case_dir).unwrap();
     let mut asset_map = HashMap::new();
@@ -254,14 +254,14 @@ fn test_clear_unused_defaults_updates_index() {
     };
     write_manifest(&manifest, &case_dir).unwrap();
 
-    // Clear unused
+    // Clear the unused files
     let (deleted, _) = clear_unused_defaults(data_dir, None).unwrap();
     assert_eq!(deleted, 1, "Should delete 1 unused file");
 
-    // Verify the used file still exists on disk
+    // Check that the used file is still on disk
     assert!(defaults_dir.join("used.gif").exists(), "Used file should still exist on disk");
 
-    // Verify the index was updated: unused entry should be gone
+    // Check that the index was updated: the unused entry should be gone
     let fresh_index = DedupIndex::open(data_dir).unwrap();
     let unused_hash = xxh3_64(b"unused content");
     assert!(
@@ -269,7 +269,7 @@ fn test_clear_unused_defaults_updates_index() {
         "Unused entry should be removed from index after clear"
     );
 
-    // Used entry should still be in the index
+    // The used entry should still be in the index
     let used_hash = xxh3_64(b"used content");
     assert!(
         fresh_index.find_by_hash(used_hash, None).is_some(),
@@ -282,18 +282,18 @@ fn test_export_after_dedup_includes_defaults() {
     let dir = tempfile::tempdir().unwrap();
     let data_dir = dir.path();
 
-    // Create defaults/ with a known file
+    // Put a known file under defaults/
     let defaults_chars = data_dir.join("defaults").join("images").join("chars").join("Olga");
     fs::create_dir_all(&defaults_chars).unwrap();
     fs::write(defaults_chars.join("1.gif"), b"olga sprite content").unwrap();
 
-    // Create case with identical asset in assets/
+    // Create a case with the identical asset in assets/
     let case_dir = data_dir.join("case").join("77");
     let assets_dir = case_dir.join("assets");
     fs::create_dir_all(&assets_dir).unwrap();
     fs::write(assets_dir.join("sprite-olga.gif"), b"olga sprite content").unwrap();
 
-    // Create manifest and trial_data
+    // Build the manifest and trial_data
     let mut asset_map = HashMap::new();
     asset_map.insert(
         "http://example.com/olga.gif".to_string(),
@@ -331,22 +331,22 @@ fn test_export_after_dedup_includes_defaults() {
         serde_json::to_string_pretty(&trial_data).unwrap(),
     ).unwrap();
 
-    // Run dedup — asset should be deduped to default path
+    // Run dedup; the asset should dedup to the default path
     let (count, _) = dedup_case_assets(77, data_dir, None).unwrap();
     assert_eq!(count, 1, "Should dedup 1 file");
     assert!(!assets_dir.join("sprite-olga.gif").exists(), "Original should be deleted");
 
-    // Verify manifest points to defaults/
+    // Check that the manifest points at defaults/
     let updated_manifest = read_manifest(&case_dir).unwrap();
     let path = &updated_manifest.asset_map["http://example.com/olga.gif"];
     assert!(path.starts_with("defaults/"), "Manifest should point to defaults/, got: {}", path);
 
-    // Export the case
+    // Now export the case
     let export_path = dir.path().join("test.aaocase");
     crate::importer::export_aaocase(77, data_dir, &export_path, None, None, true).unwrap();
     assert!(export_path.exists(), "ZIP should exist");
 
-    // Verify the ZIP contains the defaults/ file
+    // Check that the ZIP includes the defaults/ file
     let file = fs::File::open(&export_path).unwrap();
     let mut archive = zip::ZipArchive::new(file).unwrap();
     let mut found_default = false;
@@ -364,7 +364,7 @@ fn test_export_after_dedup_includes_defaults() {
     assert!(found_default, "ZIP should contain the defaults/ sprite file");
     assert!(found_manifest, "ZIP should contain manifest.json");
 
-    // Verify the exported manifest has the correct path
+    // Check that the exported manifest has the right path
     let manifest_text = {
         let mut entry = archive.by_name("manifest.json").unwrap();
         let mut s = String::new();
@@ -386,16 +386,16 @@ fn test_dedup_promotes_cross_case_to_shared() {
     let dir = tempfile::tempdir().unwrap();
     let data_dir = dir.path();
 
-    // Create two cases with identical custom assets (no defaults/ involved)
+    // Create two cases with the same custom asset (no defaults/ involved)
     let content = b"identical custom image data";
     make_case_with_asset(data_dir, 100, "photo.png", content);
     make_case_with_asset(data_dir, 200, "photo.png", content);
 
-    // Run dedup on case 200 — it should find case 100 has the same file
+    // Run dedup on case 200; it should find the same file in case 100
     let (count, _) = dedup_case_assets(200, data_dir, None).unwrap();
     assert_eq!(count, 1, "Should dedup 1 file");
 
-    // The file should be promoted to defaults/shared/
+    // The file should now be promoted to defaults/shared/
     let manifest_200 = read_manifest(&data_dir.join("case/200")).unwrap();
     let path_200 = &manifest_200.asset_map["http://example.com/photo.png"];
     assert!(
@@ -403,7 +403,7 @@ fn test_dedup_promotes_cross_case_to_shared() {
         "Case 200 should point to shared, got: {}", path_200
     );
 
-    // Case 100 should also be rewritten to point to the shared copy
+    // Case 100 should also be rewritten to point at the shared copy
     let manifest_100 = read_manifest(&data_dir.join("case/100")).unwrap();
     let path_100 = &manifest_100.asset_map["http://example.com/photo.png"];
     assert!(
@@ -411,14 +411,14 @@ fn test_dedup_promotes_cross_case_to_shared() {
         "Case 100 should also point to shared, got: {}", path_100
     );
 
-    // Both should point to the same shared path
+    // Both should point at the same shared path
     assert_eq!(path_200, path_100, "Both cases should point to same shared path");
 
-    // Original case files should be deleted
+    // The original case files should be deleted
     assert!(!data_dir.join("case/200/assets/photo.png").exists());
     assert!(!data_dir.join("case/100/assets/photo.png").exists());
 
-    // Shared file should exist
+    // The shared file should exist
     assert!(data_dir.join(path_200).exists(), "Shared file should exist on disk");
 }
 
@@ -427,16 +427,16 @@ fn test_dedup_prefers_existing_defaults_over_case() {
     let dir = tempfile::tempdir().unwrap();
     let data_dir = dir.path();
 
-    // Create a defaults/ file
+    // Put a file under defaults/
     let content = b"shared sprite content";
     let defaults_dir = data_dir.join("defaults/images/chars/Test");
     fs::create_dir_all(&defaults_dir).unwrap();
     fs::write(defaults_dir.join("1.gif"), content).unwrap();
 
-    // Create a case with the same content
+    // Create a case holding the same content
     make_case_with_asset(data_dir, 300, "sprite.gif", content);
 
-    // Run dedup — should prefer defaults/ over promoting to shared
+    // Run dedup; it should prefer defaults/ over promoting to shared
     let (count, _) = dedup_case_assets(300, data_dir, None).unwrap();
     assert_eq!(count, 1, "Should dedup 1 file");
 
@@ -471,11 +471,11 @@ fn test_find_by_hash_excludes_self() {
     let size: u64 = 50;
     index.register("case/1/assets/only.png", size, hash).unwrap();
 
-    // With exclude = self, should return None
+    // With exclude set to self, it should return None
     let result = index.find_by_hash(hash, Some("case/1/assets/only.png"));
     assert_eq!(result, None, "Should exclude self-match");
 
-    // Without exclude, should find it
+    // Without exclude, it should find the entry
     let result = index.find_by_hash(hash, None);
     assert_eq!(result, Some("case/1/assets/only.png".to_string()));
 }
@@ -485,7 +485,7 @@ fn test_promote_to_shared_idempotent() {
     let dir = tempfile::tempdir().unwrap();
     let data_dir = dir.path();
 
-    // Create a source file
+    // Set up a source file
     let content = b"file to promote";
     let source = data_dir.join("source.png");
     fs::write(&source, content).unwrap();
@@ -493,12 +493,12 @@ fn test_promote_to_shared_idempotent() {
 
     let index = DedupIndex::open(data_dir).unwrap();
 
-    // First promotion
+    // Promote it once
     let path1 = promote_to_shared(data_dir, &source, hash, &index).unwrap();
     assert!(path1.starts_with("defaults/shared/"));
     assert!(data_dir.join(&path1).exists());
 
-    // Second promotion — should return same path, no error
+    // Promote it again; the same path should come back with no error
     let path2 = promote_to_shared(data_dir, &source, hash, &index).unwrap();
     assert_eq!(path1, path2, "Idempotent: same path returned");
 }
@@ -508,19 +508,19 @@ fn test_dedup_manifest_trial_data_consistency() {
     let dir = tempfile::tempdir().unwrap();
     let data_dir = dir.path();
 
-    // Create defaults/ with a known file
+    // Put a known file under defaults/
     let defaults_dir = data_dir.join("defaults/images/chars/Test");
     fs::create_dir_all(&defaults_dir).unwrap();
     fs::write(defaults_dir.join("1.gif"), b"sprite bytes here").unwrap();
 
-    // Create case with matching asset
+    // Create a case with a matching asset
     make_case_with_asset(data_dir, 50, "sprite.gif", b"sprite bytes here");
 
-    // Run dedup — should replace case asset with defaults path
+    // Run dedup; it should replace the case asset with the defaults path
     let (count, _) = dedup_case_assets(50, data_dir, None).unwrap();
     assert!(count > 0, "Should dedup at least 1 file");
 
-    // Verify manifest and trial_data agree
+    // Check that the manifest and trial_data agree
     let case_dir = data_dir.join("case/50");
     assert_manifest_trial_data_agree(&case_dir, 50);
 }
@@ -530,24 +530,24 @@ fn test_cross_case_dedup_manifest_trial_data_consistency() {
     let dir = tempfile::tempdir().unwrap();
     let data_dir = dir.path();
 
-    // Create two cases with identical custom assets
+    // Create two cases with the same custom asset
     let content = b"shared custom image data";
     make_case_with_asset(data_dir, 600, "photo.png", content);
     make_case_with_asset(data_dir, 700, "photo.png", content);
 
-    // Dedup case 700 — promotes to shared, rewrites case 600 too
+    // Dedup case 700; it promotes to shared and rewrites case 600 too
     let (count, _) = dedup_case_assets(700, data_dir, None).unwrap();
     assert!(count > 0, "Should dedup at least 1 file");
 
-    // Both cases must have consistent manifest + trial_data
+    // Both cases must have consistent manifest and trial_data
     assert_manifest_trial_data_agree(&data_dir.join("case/700"), 700);
     assert_manifest_trial_data_agree(&data_dir.join("case/600"), 600);
 }
 
 #[test]
 fn test_finalize_case_import_message_contract() {
-    // The "[DEDUP] Case {}: ..." message texts are load-bearing for log
-    // tooling — pin them so a logging sweep cannot silently reword them.
+    // The "[DEDUP] Case {}: ..." message texts matter to log tooling, so pin
+    // them and keep a wording sweep from silently changing them.
     let msg_ok = format!("[DEDUP] Case {}: {} files deduplicated, {} bytes saved", 5, 3, 42);
     let msg_err = format!("[DEDUP] Case {}: dedup failed (non-fatal): {}", 5, "boom");
     assert_eq!(msg_ok, "[DEDUP] Case 5: 3 files deduplicated, 42 bytes saved");

@@ -1,12 +1,12 @@
-//! Crash-leftover cleanup: downloads stream to `{path}.part` and rename on
-//! success; a hard crash can leave `.part` strays behind. This pass removes
-//! them at startup so they are never indexed as assets or counted by storage.
+//! Cleaning up after crashes: downloads stream to `{path}.part` and rename on
+//! success, so a hard crash can strand `.part` files. This pass removes them
+//! at startup so they're never indexed as assets or counted in storage.
 
 use std::fs;
 use std::path::Path;
 
-/// Delete every `*.part` file under `case/` and `defaults/`.
-/// Returns the number of files removed.
+/// Remove every `*.part` file under `case/` and `defaults/`.
+/// Returns how many files were removed.
 pub fn remove_part_files(data_dir: &Path) -> usize {
     let mut removed = 0;
     for base in ["case", "defaults"] {

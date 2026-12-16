@@ -1,21 +1,21 @@
 "use strict";
 /*
-Ace Attorney Online - Popups display engine
+Ace Attorney Online - Popup display engine
 
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'display_engine_popups',
 	dependencies : ['display_engine_globals', 'frame_data', 'events', 'objects', 'nodes'],
 	init : function() {}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 
-//EXPORTED VARIABLES
+// Exported variables
 
-//EXPORTED FUNCTIONS
+// Exported functions
 function PopupsDisplay(render_buffer)
 {
 	var self = this;
@@ -23,22 +23,22 @@ function PopupsDisplay(render_buffer)
 	
 	self.last_frame_was_merged = false;
 	
-	// DOM structure
-	self.render = document.createElement('div'); // Parent element to be included in the page
+	// DOM layout
+	self.render = document.createElement('div'); // Root element that gets added to the page
 	addClass(self.render, 'display_engine_popups');
 	
-	self.popups = new Array(); // Currently displayed popup objects
+	self.popups = new Array(); // Popup records currently on screen
 	
-	// Set a popup on the scene
+	// Show a popup on the scene
 	self.setPopup = function(popup_info)
 	{
-		//Clone popup info to avoid side effects from other functions
+		// Clone the popup info so other functions can't mutate it
 		var popup_info = new objClone(popup_info);
 		self.displayed_popups.push(popup_info);
 		
 		if(popup_info.popup_id !== 0)
 		{
-			// Only act if a popup is actually selected
+			// Act only when a popup is actually selected
 			var popup_index = self.popups.length;
 			
 			var descriptor = getPopupDescriptor(popup_info);
@@ -54,26 +54,26 @@ function PopupsDisplay(render_buffer)
 		}
 	};
 	
-	// Set the effect to apply to the popup
+	// Apply the popup's effect
 	self.setPopupEffect = function(popup_info, popup_index, img)
 	{
-		//Set mirror status
+		// Toggle the mirror state
 		toggleClass(img, 'mirrored', popup_info.mirror_effect);
 	};
 	
-	// Remove all displayed popups
+	// Remove every popup on screen
 	self.removePopups = function()
 	{
 		while(self.popups.length > 0)
 		{
-			//Remove element
+			// Remove the element
 			var element = self.popups.pop();
 			self.render_buffer.call(self.render.removeChild.bind(self.render, element));
 		}
 		self.displayed_popups = [];
 	};
 	
-	// Load popups from frame data
+	// Load the frame's popups
 	self.loadFramePopups = function(frame_data, callback)
 	{
 		if(
@@ -81,12 +81,12 @@ function PopupsDisplay(render_buffer)
 			frame_data.popups.length > 0
 		)
 		{
-			// If new frame, or redefining frame popups, remove currently shown popups
+			// On a new frame, or when the frame redefines popups, remove the ones shown
 			self.removePopups();
 		}
 		self.last_frame_was_merged = frame_data.merged_to_next;
 		
-		//Load all popups
+		// Show every popup in the frame
 		for(var i = 0; i < frame_data.popups.length; i++)
 		{
 			self.setPopup(frame_data.popups[i]);
@@ -98,7 +98,7 @@ function PopupsDisplay(render_buffer)
 		}
 	};
 	
-	// Export and restore state of popups display engine.
+	// Export and restore the popup display state.
 	self.displayed_popups = [];
 	Object.defineProperty(self, 'state', {
 		get: function()
@@ -121,5 +121,5 @@ function PopupsDisplay(render_buffer)
 	});
 }
 
-//END OF MODULE
+// End of module
 Modules.complete('display_engine_popups');

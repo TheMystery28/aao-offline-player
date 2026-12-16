@@ -1,21 +1,21 @@
 "use strict";
 /*
-Ace Attorney Online - Court Record Navigator
+Ace Attorney Online - Court record navigator
 
-X key (keyboard) / X button (gamepad) toggles navigation focus onto the
-court record evidence/profiles list. Arrows navigate, Enter/Space/A
-selects (click summary), long-press Enter/Space/A triggers the Check
-button when available.
+The X key (keyboard) or X button (gamepad) moves navigation focus onto the court
+record evidence/profiles list. Arrow keys navigate, Enter/Space/A selects
+(clicks the summary), and a long press of Enter/Space/A triggers the Check
+button when one is available.
 
 Emits:
-  courtrecord:nav:enter    {}                        — navigation mode activated
-  courtrecord:nav:leave    {}                        — navigation mode deactivated
-  courtrecord:nav:highlight {index, element, tab}    — highlight moved
-  courtrecord:nav:select   {index, element, tab}     — item selected (summary clicked)
-  courtrecord:nav:check    {index, element, tab}     — item check button clicked
+  courtrecord:nav:enter    {}                        navigation mode activated
+  courtrecord:nav:leave    {}                        navigation mode deactivated
+  courtrecord:nav:highlight {index, element, tab}    highlight moved
+  courtrecord:nav:select   {index, element, tab}     item selected (summary clicked)
+  courtrecord:nav:check    {index, element, tab}     item check button clicked
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'courtrecord_navigator',
 	dependencies : ['engine_events', 'input_registry', 'events', 'page_loaded'],
@@ -28,11 +28,11 @@ Modules.load(new Object({
 		var highlightIndex = -1;
 		var LONG_PRESS_MS = 500;
 
-		// Long-press state
+		// State for long-press handling
 		var longPressTimer = null;
 		var longPressTriggered = false;
 
-		// --- Helpers ---
+		// --- Helper functions ---
 
 		function isVisible(el) {
 			if (!el) return false;
@@ -44,7 +44,7 @@ Modules.load(new Object({
 			var cr = document.getElementById('courtrecord');
 			if (!cr) return null;
 			if (cr.classList.contains('profiles')) return 'profiles';
-			return 'evidence'; // default
+			return 'evidence'; // Default tab
 		}
 
 		function getVisibleItems() {
@@ -81,7 +81,7 @@ Modules.load(new Object({
 		}
 
 		function getCheckButton(item) {
-			// Check button: .details .buttonbar-bottom > a.bottomright
+			// Selector for the Check button: .details .buttonbar-bottom > a.bottomright
 			var details = item.querySelector('.details');
 			if (!details) return null;
 			return details.querySelector('.buttonbar-bottom > a.bottomright');
@@ -105,7 +105,7 @@ Modules.load(new Object({
 			if (idx < 0 || idx >= items.length) return;
 			var checkBtn = getCheckButton(items[idx]);
 			if (checkBtn && isVisible(checkBtn)) {
-				deactivate(); // exit nav mode before opening check screen
+				deactivate(); // Leave navigation mode before opening the check screen
 				EngineEvents.emit('courtrecord:nav:check', {
 					index: idx,
 					element: items[idx],
@@ -135,8 +135,8 @@ Modules.load(new Object({
 			EngineEvents.emit('courtrecord:nav:leave', {});
 		}
 
-		// --- Spatial grid navigation ---
-		// Reads element bounding rects to navigate a flex-wrap grid spatially.
+		// --- Grid navigation based on element positions ---
+		// Uses element bounding rects to move through a flex-wrap grid by position.
 
 		function getCenter(el) {
 			var r = el.getBoundingClientRect();
@@ -157,7 +157,7 @@ Modules.load(new Object({
 				var dx = c.x - cur.x;
 				var dy = c.y - cur.y;
 
-				// Check if candidate is in the right direction
+				// Skip candidates that aren't in the requested direction
 				var valid = false;
 				switch (direction) {
 					case 'up':    valid = dy < -5; break;
@@ -167,7 +167,7 @@ Modules.load(new Object({
 				}
 				if (!valid) continue;
 
-				// Prefer items aligned on the cross-axis (closer = better)
+				// Favor items aligned on the cross-axis; smaller distances win
 				var dist;
 				if (direction === 'up' || direction === 'down') {
 					dist = Math.abs(dy) + Math.abs(dx) * 0.5;
@@ -180,7 +180,7 @@ Modules.load(new Object({
 				}
 			}
 
-			// If no item found in direction, wrap around
+			// Wrap around when nothing lies in that direction
 			if (bestIdx === -1) {
 				switch (direction) {
 					case 'down':
@@ -206,15 +206,15 @@ Modules.load(new Object({
 				clearTimeout(longPressTimer);
 				longPressTimer = null;
 			}
-			// Note: longPressTriggered is NOT reset here — it must survive
-			// deactivate() so key repeats are still swallowed. Reset on keyup.
+			// Note: longPressTriggered is NOT reset here. It must survive
+			// deactivate() so key repeats stay swallowed; keyup resets it.
 		}
 
-		// --- Keyboard handler (capture phase to intercept before InputManager) ---
+		// --- Keyboard handler (captures events before InputManager) ---
 
 		document.addEventListener('keydown', function(e) {
 			if (InputManager.isModuleDisabled('courtrecord_navigator', 'keyboard')) return;
-			// X key toggles CR navigation
+			// The X key toggles court record navigation
 			if (e.code === 'KeyX' && !e.ctrlKey && !e.altKey && !e.metaKey) {
 				if (crNavActive) {
 					deactivate();
@@ -226,9 +226,9 @@ Modules.load(new Object({
 				return;
 			}
 
-			// After long-press fires checkItem → deactivate(), key repeats
-			// still arrive while the key is held. Swallow them to prevent
-			// proceed from firing.
+			// After a long press triggers checkItem and deactivates navigation, key repeats
+			// still arrive while the key is held. Swallow them so
+			// proceed doesn't fire.
 			if (!crNavActive && longPressTriggered) {
 				if (e.code === 'Enter' || e.code === 'Space' || e.code === 'NumpadEnter') {
 					e.preventDefault();
@@ -242,7 +242,7 @@ Modules.load(new Object({
 			var items = getVisibleItems();
 			if (items.length === 0) return;
 
-			// Arrow navigation (spatial grid)
+			// Arrow keys move through the spatial grid
 			var dir = null;
 			if (e.code === 'ArrowUp') dir = 'up';
 			else if (e.code === 'ArrowDown') dir = 'down';
@@ -255,11 +255,11 @@ Modules.load(new Object({
 				return;
 			}
 
-			// Enter/Space — long-press detection
+			// Enter/Space trigger long-press detection
 			if (e.code === 'Enter' || e.code === 'Space' || e.code === 'NumpadEnter') {
 				e.preventDefault();
 				e.stopImmediatePropagation();
-				if (e.repeat) return; // ignore key repeat
+				if (e.repeat) return; // Ignore key repeat
 				if (highlightIndex < 0 || highlightIndex >= items.length) return;
 
 				longPressTriggered = false;
@@ -270,7 +270,7 @@ Modules.load(new Object({
 				return;
 			}
 
-			// Escape — deactivate CR nav, then also click any visible back button
+			// Escape leaves court record navigation, then clicks any visible back button
 			if (e.code === 'Escape') {
 				e.preventDefault();
 				e.stopImmediatePropagation();
@@ -285,19 +285,19 @@ Modules.load(new Object({
 				}
 				return;
 			}
-		}, true); // capture phase — fires before InputManager
+		}, true); // capture phase: runs before InputManager
 
 		document.addEventListener('keyup', function(e) {
 			if (InputManager.isModuleDisabled('courtrecord_navigator', 'keyboard')) return;
 			if (e.code === 'Enter' || e.code === 'Space' || e.code === 'NumpadEnter') {
-				// Always intercept keyup if long-press was triggered (even after deactivate)
+				// Always intercept keyup after a long-press trigger, even once deactivated
 				if (longPressTriggered || crNavActive) {
 					e.preventDefault();
 					e.stopImmediatePropagation();
 				}
 
 				if (longPressTimer) {
-					// Released before long-press threshold → quick select
+					// Released before the long-press threshold: quick select
 					clearTimeout(longPressTimer);
 					longPressTimer = null;
 					if (!longPressTriggered && crNavActive) {
@@ -307,23 +307,23 @@ Modules.load(new Object({
 				}
 				longPressTriggered = false;
 			}
-		}, true); // capture phase
+		}, true); // Use the capture phase
 
-		// --- Gamepad: intercept proceed action when CR nav is active ---
-		// Priority -1 fires before keyboard/gamepad_controls (priority 0).
-		// Sets data._consumed so gamepad_controls skips the click.
+		// --- Gamepad: intercept the proceed action while court record navigation is active ---
+		// Priority -1 runs before keyboard/gamepad_controls (priority 0).
+		// It sets data._consumed so gamepad_controls skips the click.
 
 		EngineEvents.on('input:action', function(data) {
 			if (!crNavActive) return;
 
 			if (data.action === 'proceed' && data.source === 'gamepad') {
 				data._consumed = true;
-				// Long-press is handled in the gamepad poll below
+				// The gamepad poll below handles long presses
 			}
 		}, -1, 'engine');
 
-		// --- Gamepad polling ---
-		// Button 2 (X) = toggle, d-pad = navigate, button 0 (A) = select/check
+		// --- Polling gamepad buttons ---
+		// Button 2 (X) toggles, the d-pad navigates, and button 0 (A) selects or checks
 
 		var gpWasPressed = {};
 		var gpALongPressTimer = null;
@@ -340,7 +340,7 @@ Modules.load(new Object({
 				var gp = gamepads[g];
 				if (!gp) continue;
 
-				// Button 2 (X) — toggle CR navigation
+				// Button 2 (X) toggles court record navigation
 				var xKey = g + '_crx';
 				if (gpCheck(gp.buttons, 2)) {
 					if (!gpWasPressed[xKey]) {
@@ -357,7 +357,7 @@ Modules.load(new Object({
 				var items = getVisibleItems();
 				if (items.length === 0) continue;
 
-				// D-pad navigation (spatial grid)
+				// D-pad movement through the spatial grid
 				var dpadActions = [
 					{ btn: 12, dir: 'up' },
 					{ btn: 13, dir: 'down' },
@@ -377,7 +377,7 @@ Modules.load(new Object({
 					}
 				}
 
-				// Button 0 (A) — select (short) / check (long press)
+				// Button 0 (A) selects on a short press and checks on a long press
 				var aKey = g + '_cra';
 				if (gpCheck(gp.buttons, 0)) {
 					if (!gpWasPressed[aKey]) {
@@ -392,7 +392,7 @@ Modules.load(new Object({
 				} else {
 					if (gpWasPressed[aKey]) {
 						gpWasPressed[aKey] = false;
-						// Released — if short press, select
+						// On release, select if the press was short
 						if (gpALongPressTimer) {
 							clearTimeout(gpALongPressTimer);
 							gpALongPressTimer = null;
@@ -408,22 +408,22 @@ Modules.load(new Object({
 			requestAnimationFrame(pollGamepad);
 		}
 
-		// Always start gamepad polling — gamepadconnected may have
-		// already fired before this module loaded.
+		// Always start gamepad polling, since gamepadconnected may have
+		// may already have fired before this module loaded.
 		requestAnimationFrame(pollGamepad);
 
-		// --- Deactivate on frame transitions ---
+		// --- Leave navigation mode on frame transitions ---
 
 		EngineEvents.on('frame:before', function() {
 			if (crNavActive) deactivate();
 		}, 0, 'engine');
 
-		// --- Reset highlight when switching tabs ---
+		// --- Reset the highlight when tabs change ---
 
 		EngineEvents.on('config:changed', function(data) {
 			if (!crNavActive) return;
-			// Tab switch triggers a courtrecord class change
-			// Reset highlight to first item of the new tab
+			// Switching tabs changes the courtrecord class
+			// Start the highlight on the first item of the new tab
 			highlightIndex = -1;
 			var items = getVisibleItems();
 			if (items.length > 0) {
@@ -433,5 +433,5 @@ Modules.load(new Object({
 	}
 }));
 
-//END OF MODULE
+// End of module
 Modules.complete('courtrecord_navigator');

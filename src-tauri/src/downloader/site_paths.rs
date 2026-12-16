@@ -1,6 +1,6 @@
-//! TTL-cached AAO site paths (bridge.js.php cfg).
-//! Site config changes rarely — caching it avoids one HTTP roundtrip per
-//! download/update command. On fetch failure, a stale entry is reused.
+//! AAO site paths (bridge.js.php cfg) cached with a TTL.
+//! Site config rarely changes, so caching avoids one HTTP roundtrip per
+//! download or update command. When a fetch fails, a stale entry is reused.
 
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -17,8 +17,8 @@ pub fn is_fresh(age: Duration, ttl: Duration) -> bool {
     age < ttl
 }
 
-/// Fetch site paths, using the cached copy if it is fresher than `ttl`.
-/// Falls back to a stale cached copy when the network fetch fails.
+/// Fetch site paths, using the cached copy when it's fresher than `ttl`.
+/// Falls back to a stale cached copy if the network fetch fails.
 pub(crate) async fn fetch_site_paths_cached_impl(
     client: &reqwest::Client,
     base: &str,
@@ -57,7 +57,7 @@ pub async fn fetch_site_paths_cached(client: &reqwest::Client) -> Result<SitePat
     fetch_site_paths_cached_impl(client, AAONLINE_BASE, SITE_PATHS_TTL).await
 }
 
-/// Clear the process-wide cache (tests).
+/// Clear the process-wide cache, for tests.
 #[cfg(test)]
 pub fn site_paths_cache_reset() {
     if let Some(cache) = CACHE.get() {
@@ -84,8 +84,8 @@ mod tests {
         );
     }
 
-    // Both async tests mutate the process-wide cache — serialize them so one
-    // test's reset() cannot land between the other's fetch and cache-read.
+    // Both async tests mutate the process-wide cache, so serialize them: one
+    // test's reset() must not land between the other's fetch and cache read.
     static TEST_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
     #[tokio::test]
@@ -96,7 +96,7 @@ mod tests {
         Mock::given(method("GET"))
             .and(wiremock::matchers::path("/bridge.js.php"))
             .respond_with(ResponseTemplate::new(200).set_body_string(CFG))
-            .expect(1) // exactly one fetch while cached
+            .expect(1) // Exactly one fetch while cached
             .mount(&server).await;
 
         let client = reqwest::Client::new();
@@ -121,7 +121,7 @@ mod tests {
         let base = server.uri();
         let short_ttl = Duration::from_millis(5);
         let _ = fetch_site_paths_cached_impl(&client, &base, short_ttl).await.unwrap();
-        std::thread::sleep(Duration::from_millis(10)); // > short_ttl
+        std::thread::sleep(Duration::from_millis(10)); // Past short_ttl
         let _ = fetch_site_paths_cached_impl(&client, &base, short_ttl).await.unwrap();
     }
 }

@@ -1,38 +1,38 @@
 "use strict";
 /*
-Ace Attorney Online - Text display engine
+Ace Attorney Online - Dialogue text display engine
 
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'display_engine_text',
 	dependencies : ['style_loader', 'sound-howler', 'nodes', 'events', 'objects'],
 	init : function() {}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 
-// Precompiled regex patterns for typeText hot path (avoid per-character allocation)
+// Regex patterns compiled once for the typeText hot path, avoiding per-character allocation
 var TAG_PATTERN = /(\[#(\/?)(.*?)\])|(\[\/#\])/g;
 var BLIP_CHAR_PATTERN = /[^\s,;-]/i;
 var WHITESPACE_PATTERN = /\s/;
 
-//EXPORTED VARIABLES
+// Exported variables
 
-//EXPORTED FUNCTIONS
-// Text display engine. Can be linked to a characterDisplay object to enable lip syncronisation and to a ScreenDisplay object to enable effects
+// Exported functions
+// Text display engine. Links to a characterDisplay for lip sync and to a ScreenDisplay for effects
 function TextDisplay(character_display, screen_display)
 {
 	var self = this;
 	
-	// DOM structure
-	self.render = document.createElement('div'); // Parent element to be included in the page
+	// DOM layout
+	self.render = document.createElement('div'); // Root element that gets added to the page
 	addClass(self.render, 'display_engine_text');
 	
 	self.text_box = document.createElement('div');
 	addClass(self.text_box, 'textbox');
-	addClass(self.text_box, 'bottom'); // Displayed at the bottom by default
+	addClass(self.text_box, 'bottom'); // Anchored to the bottom by default
 	self.dialogue_box = document.createElement('div');
 	addClass(self.dialogue_box, 'dialogue');
 	self.text_box.appendChild(self.dialogue_box);
@@ -41,8 +41,8 @@ function TextDisplay(character_display, screen_display)
 	self.text_box.appendChild(self.name_box);
 	self.render.appendChild(self.text_box);
 	
-	// Attach variable environment
-	self.var_env = new VariableEnvironment(); // Empty var env by default
+	// Attach the variable environment
+	self.var_env = new VariableEnvironment(); // Empty variable environment by default
 	self.setVariableEnvironment = function(var_env)
 	{
 		self.var_env = var_env;
@@ -60,7 +60,7 @@ function TextDisplay(character_display, screen_display)
 	
 	self.is_talking = false;
 	self.timeSinceBlip = 0;
-	self._typingGen = 0; // generation counter — incremented on each new frame to cancel stale typing chains
+	self._typingGen = 0; // Generation counter: incremented on each new frame to cancel stale typing chains
 	
 	self.startTalking = function()
 	{
@@ -85,21 +85,21 @@ function TextDisplay(character_display, screen_display)
 		self.is_talking = false;
 	};
 	
-	// Check if text is empty
+	// Test whether the text is empty
 	self.isEmptyText = function(text_content)
 	{
-		// Delete all tags from the text and trim it
+		// Strip all tags from the text and trim it
 		var fake_container = document.createElement('div');
 		self.instantTypeText(fake_container, text_content);
 		var clean_text_contents = fake_container.textContent.trim();
 		
-		return clean_text_contents.length == 0; // If no character left, string is empty
+		return clean_text_contents.length == 0; // An empty result means the string had no visible characters
 	};
 	
-	self.skip_remaining_text = false; // Temporary instant mode, only for current frame
-	self.instant_mode_enabled = false; // Permanent instant mode, active until disabled manually
+	self.skip_remaining_text = false; // Temporary instant mode, active only for the current frame
+	self.instant_mode_enabled = false; // Permanent instant mode, active until disabled explicitly
 	
-	// Set instant typing mode
+	// Toggle instant typing mode
 	self.setInstantMode = function(enabled)
 	{
 		self.instant_mode_enabled = enabled;
@@ -107,29 +107,29 @@ function TextDisplay(character_display, screen_display)
 	
 	self.decodeFirstTag = function(text, only_at_start)
 	{
-		/* Tag Pattern construction :
-		 *	(							| Capture opening or self-contained tag
-		 * 		\[#
-		 * 			(\/?)				| Capture content tag mark
-		 * 			(.*?)				| Capture opening tag definition
-		 *		\]						| Ends with closing bracket
-		 * 	)
-		 * 	|							| Or
-		 * 	(							| Capture closing tag
-		 * 		\[\/#\]
-		 * 	)
+		/* Tag pattern breakdown:
+		 *  (                             | Capture an opening or self-contained tag
+		 *    \[#
+		 *      (\/?)                   | Capture the content tag mark
+		 *      (.*?)                   | Capture the opening tag definition
+		 *    \]                        | Ends with a closing bracket
+		 *  )
+		 *  |                             | Or
+		 *  (                             | Capture a closing tag
+		 *    \[\/#\]
+		 *  )
 		 */
-		// Reset precompiled pattern (stateful with /g flag)
+		// Reset the precompiled pattern because /g keeps state
 		TAG_PATTERN.lastIndex = 0;
 
-		// First, match it once to find first tag
+		// Match once to locate the first tag
 		var match = TAG_PATTERN.exec(text);
 		if(match !== null && (!only_at_start || match.index == 0))
 		{
-			// A tag was found
+			// Found a tag
 			if(match[4])
 			{
-				// First tag is a closing tag ? Forbidden, throw exception
+				// A leading closing tag is invalid, so throw
 				throw 'Unexpected closing tag';
 			}
 			else
@@ -139,7 +139,7 @@ function TextDisplay(character_display, screen_display)
 				
 				if(!match[2])
 				{
-					// First tag is a self-contained tag : return immediately with empty contents.
+					// A self-contained tag returns immediately with no contents.
 					return new Object({
 						text_before: text_before,
 						last_index: TAG_PATTERN.lastIndex,
@@ -149,7 +149,7 @@ function TextDisplay(character_display, screen_display)
 				}
 				else
 				{
-					// First tag is a content tag : fetch contents
+					// A content tag needs its contents collected
 					var tag_contents_start_index = match.index + match[0].length;
 					
 					var nest_level = 1;
@@ -157,30 +157,30 @@ function TextDisplay(character_display, screen_display)
 					{
 						if(match[4])
 						{
-							// A closing tag : decrease nesting level.
+							// Closing tag: step down one nesting level.
 							nest_level--;
 						}
 						else if(match[2])
 						{
-							// An opening tag : increase nesting level.
+							// Opening tag: step up one nesting level.
 							nest_level++;
 						}
 					}
 					
 					if(nest_level > 0)
 					{
-						// No more tag but still in nested environment ? Throw !
+						// Tags ended while nesting is still open; throw.
 						alert(l('text_engine_missing_closing_tag'))
 						throw 'Missing expected closing tag';
 					}
 					else if(nest_level < 0)
 					{
-						// Unmatched closing tag ? Throw !
+						// An unmatched closing tag means an error; throw.
 						throw 'Unexpected closing tag';
 					}
 					else
 					{
-						// Matched with correct end tag : return
+						// Matched the right closing tag, so return the result
 						return new Object({
 							text_before: text_before,
 							last_index: TAG_PATTERN.lastIndex,
@@ -192,26 +192,26 @@ function TextDisplay(character_display, screen_display)
 			}
 		}
 		
-		// No tag matched : return null
+		// No tag found: return null
 		return null;
 	};
 	
-	// Type text instantly in given container and run callback
+	// Render text immediately into a container and run the callback
 	self.instantTypeText = function(container, remaining_text, callback)
 	{
 		self.stopTalking();
 		
-		// Loop through all tags
+		// Process every tag
 		var decoded_tag;
 		while(decoded_tag = self.decodeFirstTag(remaining_text))
 		{
 			appendNodeTextContents(container, decoded_tag.text_before);
 			
-			// Check tag type
+			// Check the tag type
 			var colon_position = decoded_tag.tag_definition.indexOf(':');
 			if(colon_position >= 0)
 			{
-				// Colon found : long tag
+				// A colon marks a long tag
 				var tag_name = decoded_tag.tag_definition.substr(0, colon_position);
 				var tag_value = decoded_tag.tag_definition.substr(colon_position + 1);
 				
@@ -234,12 +234,12 @@ function TextDisplay(character_display, screen_display)
 				}
 			}
 			
-			// Short tags have no effect
+			// Short tags do nothing in instant mode
 			
 			remaining_text = remaining_text.substr(decoded_tag.last_index);
 		}
 		
-		// After last tag, append everything
+		// Append whatever remains after the last tag
 		appendNodeTextContents(container, remaining_text);
 		
 		if(callback)
@@ -248,13 +248,13 @@ function TextDisplay(character_display, screen_display)
 		}
 	};
 	
-	// Type text in given container and run callback when done
+	// Type text into a container and run the callback when finished
 	self.typeText = function(container, remaining_text, speed, callback, _gen)
 	{
-		// On first call _gen is undefined; capture current generation.
-		// On recursive setTimeout calls _gen carries the original value.
+		// The first call has no _gen, so capture the current generation.
+		// Recursive setTimeout calls pass the original value through _gen.
 		if(_gen === undefined) _gen = self._typingGen;
-		// If a new frame started since this chain was launched, abandon silently.
+		// Abandon silently if a new frame started after this chain launched.
 		if(_gen !== self._typingGen) return;
 
 		if(self.skip_remaining_text || self.instant_mode_enabled)
@@ -265,29 +265,29 @@ function TextDisplay(character_display, screen_display)
 		{
 			if(remaining_text.length > 0)
 			{
-				// If there is text left to display
+				// More text remains to display
 
-				// Early exit: skip tag decoding if no tag marker present
+				// Skip tag decoding unless the text begins with a tag marker
 				var first_tag = remaining_text.indexOf('[#') === 0 ? self.decodeFirstTag(remaining_text, true) : null;
 				
 				if(first_tag)
 				{
-					// Variables that can be altered by tags
-					var next_remaining_text = remaining_text.substr(first_tag.last_index); // Text to write next : by default what is after the tag
-					var next_delay = 133 / speed; // Time until next character displayed : by default 133ms relative to speed
+					// Values that tags can override
+					var next_remaining_text = remaining_text.substr(first_tag.last_index); // Text to write next, defaulting to whatever follows the tag
+					var next_delay = 133 / speed; // Delay before the next character, defaulting to 133ms relative to speed
 					
-					// Check tag type
+					// Check the tag type
 					var colon_position = first_tag.tag_definition.indexOf(':');
 					if(colon_position >= 0)
 					{
-						// Colon found : long tag
+						// A colon marks a long tag
 						var tag_name = first_tag.tag_definition.substr(0, colon_position);
 						var tag_value = first_tag.tag_definition.substr(colon_position + 1);
 						
 						switch(tag_name)
 						{
 							case 'instant':
-								// Instantaneous text display with colour setting
+								// Render instant text, optionally with a colour
 								
 								var inner_container = document.createElement('span');
 								self.instantTypeText(inner_container, first_tag.tag_contents);
@@ -297,15 +297,15 @@ function TextDisplay(character_display, screen_display)
 								}
 								container.appendChild(inner_container);
 								
-								// Instantaneous text : no pause
+								// Instant text needs no pause
 								next_delay = 0;
 								
 								break;
 							
 							case 'colour':
-								// Handle non-instantaneous colour tags
+								// Handle colour tags that still type normally
 								
-								// Colour container
+								// Span that carries the colour
 								var inner_container = document.createElement('span');
 								if(tag_value)
 								{
@@ -313,22 +313,22 @@ function TextDisplay(character_display, screen_display)
 								}
 								container.appendChild(inner_container);
 								
-								// Type in new container before resuming typing the rest
+								// Type inside the new span, then resume with the remaining text
 								self.typeText(inner_container, first_tag.tag_contents, speed, function(){
 									self.typeText(container, next_remaining_text, speed, callback, _gen);
 								}, _gen);
 								
-								return; // Interrupt typing, since it'll be resumed by the callback
+								return; // Stop here; the callback resumes typing
 								
 								break;
 							
 							case 'var':
-								// Variable replacements
+								// Substitute variables
 								
-								// Prepend variable value to remaining text
+								// Put the variable value in front of the remaining text
 								next_remaining_text = self.getVariableEnvironment().get(tag_value) + next_remaining_text;
 								
-								// No delay
+								// Send without waiting
 								next_delay = 0;
 								
 								break;
@@ -336,7 +336,7 @@ function TextDisplay(character_display, screen_display)
 					}
 					else
 					{
-						// No colon found : short tag
+						// No colon means a short tag
 						
 						var tag_time_value;
 						var tag_time_value_factor = 1;
@@ -345,7 +345,7 @@ function TextDisplay(character_display, screen_display)
 						var tag_flash = false;
 						var tag_bgtask = false;
 						
-						// Parse tag definition to set flags
+						// Parse the tag definition into flags
 						var tag_flags = first_tag.tag_definition.split('');
 						while(tag_flags.length > 0)
 						{
@@ -355,64 +355,64 @@ function TextDisplay(character_display, screen_display)
 							{
 								case '0': case '1': case '2': case '3': case '4': 
 								case '5': case '6': case '7': case '8': case '9': 
-									// Digit : update tag time value
+									// Digit: extend the tag time value
 									tag_time_value = (tag_time_value || 0) * 10 + parseInt(flag);
 									break;
 								
 								case 'r':
-									// r : make time value relative to speed
+									// r: treat the time value as relative to speed
 									tag_time_value_relative = true;
 									break;
 								
 								case 'p':
-									// p : multiply time value by 10 (retrocompatibility)
+									// p: multiply the time value by 10 for backward compatibility
 									tag_time_value_factor = 10;
 									break;
 								
 								case 's':
-									// s : trigger shake effect
+									// s: trigger the shake effect
 									tag_shake = true;
 									break;
 								
 								case 'f':
-									// f : trigger flash effect
+									// f: trigger the flash effect
 									tag_flash = true;
 									break;
 								
 								case 'b':
-									// b : send tag processing to background and resume typing immediately
+									// b: continue typing immediately while the tag runs in the background
 									tag_bgtask = true;
 									break;
 							}
 						}
 						
-						// Fix time value
+						// Finalize the time value
 						if(tag_time_value)
 						{
-							// Apply factor to set value
+							// Apply the multiplier
 							tag_time_value = tag_time_value * tag_time_value_factor;
 						}
 						else
 						{
 							if(tag_flash || tag_shake)
 							{
-								// Default time for a flash or shake effect
+								// Default duration for a flash or shake effect
 								tag_time_value = 500;
 							}
 							else
 							{
-								// Default time for a pause
+								// Default duration for a pause
 								tag_time_value = 1000;
 							}
 						}
-						// If time value is relative, divide by speed
+						// Divide relative time values by speed
 						if(tag_time_value_relative)
 						{
 							tag_time_value = tag_time_value / speed;
 						}
 						
 						
-						// Handle effects
+						// Apply the effects
 						if(screen_display)
 						{
 							if(tag_flash)
@@ -431,7 +431,7 @@ function TextDisplay(character_display, screen_display)
 							}
 						}
 						
-						// Set delay depending on b tag
+						// Set the delay from the b tag
 						if(tag_bgtask)
 						{
 							next_delay = 0;
@@ -442,32 +442,32 @@ function TextDisplay(character_display, screen_display)
 						}
 					}
 					
-					// Handle talking interruption if delay is high enough
+					// Stop talking when the delay is long enough
 					if(next_delay >= 300)
 					{
 						self.stopTalking();
 					}
 					
-					// If not interrupted before, resume typing after tag
+					// Resume typing after the tag, unless interrupted
 					window.setTimeout(function() {
 						self.typeText(container, next_remaining_text, speed, callback, _gen);
 					}, next_delay);
 				}
 				else
 				{
-					// If no tag, typing regular text
+					// No tag: type regular text
 					
-					// And display the last character
+					// Display the next character
 					var next_char = remaining_text.charAt(0);
 					if(next_char == '\n')
 					{
-						// If a new line, convert to <br>
+						// Convert a newline to <br>
 						container.appendChild(document.createElement('br'));
 					}
 					else
 					{
 						appendNodeTextContents(container, next_char);
-						// Play a text blip if it's been long enough since our last typing sound AND we're dealing with an alphanumeric character
+						// Play a text blip once enough time has passed AND the character is alphanumeric
 						var blip_delay_ms = getVoiceDelay(self.current_voice_id);
 
 						if(self.timeSinceBlip >= blip_delay_ms && BLIP_CHAR_PATTERN.test(next_char))
@@ -479,16 +479,16 @@ function TextDisplay(character_display, screen_display)
 					
 					if(!WHITESPACE_PATTERN.test(next_char))
 					{
-						// If inserted character is not a space, make sure character is talking.
+						// Keep the character talking unless the new character is whitespace.
 						self.startTalking();
 					}
-					// TODO : stopTalking when typing a space ? or several successive spaces ?
+					// TODO : should stopTalking trigger for a space, or several spaces in a row?
 
-					// Add our text speed delay to our blip counter
+					// Advance the blip counter by the text speed delay
 
 					self.timeSinceBlip += 33 / speed;
 					
-					// Then move forward in the string
+					// Move on to the next character
 					window.setTimeout(function() {
 						self.typeText(container, remaining_text.substring(1), speed, callback, _gen);
 					}, 33 / speed);
@@ -509,26 +509,26 @@ function TextDisplay(character_display, screen_display)
 	
 	self.init_complete_for = 0;
 	
-	// Perform initialisation tasks.
-	// Moved to a separate method so it can be run in advance; it will be run just before typing if not triggered before
-	// Separation allows the old textbox to be cleared before startup animations finish
+	// Run the initialization steps.
+	// This sits in its own method so it can run early; it runs just before typing if nothing triggered it sooner
+	// Keeping it separate lets the old textbox clear before startup animations finish
 	self.initLoadFrame = function(frame_data)
 	{
-		self._typingGen++; // invalidate any in-flight typing chain from a previous frame
-		self.skip_remaining_text = false; // reinit skipping state
+		self._typingGen++; // Invalidate any typing chain still running from a previous frame
+		self.skip_remaining_text = false; // Reset the skip state
 		
 		if(!self.previous_frame_merged)
 		{
-			// If not merged to the previous frame, reinit the textbox and change speaker
+			// When the frame isn't merged with the previous one, reset the textbox and switch speakers
 			emptyNode(self.dialogue_box);
 			self.displayed_texts = [];
 			self.text_colors = [];
 			
-			// Update current talking character
+			// Record the current speaker
 			self.current_speaker = frame_data.speaker_id;
 		}
 		
-		// In merged frames, only update the voice if it's explicitly set, OR if the character has changed
+		// In merged frames, update the voice only when set explicitly OR when the speaker changed
 		if(!self.previous_frame_merged || getSpeakerName(frame_data) || frame_data.speaker_voice !== VOICE_AUTO)
 		{
 			self.current_voice_id = getVoiceId(frame_data);
@@ -546,24 +546,24 @@ function TextDisplay(character_display, screen_display)
 		self.init_complete_for = frame_data.id;
 	};
 	
-	// Load the text from a frame, and run callback when done typing
+	// Load a frame's text and run the callback once typing finishes
 	self.loadFrameText = function(frame_data, callback)
 	{
 		if(self.init_complete_for != frame_data.id)
 		{
-			// If init not complete yet, for current frame, do it
+			// Initialize now if it hasn't happened yet for this frame
 			self.initLoadFrame(frame_data);
 		}
 
-		self.init_complete_for = 0; // Force next frame to reinit
-		var previous_frame_merged = self.previous_frame_merged; // store previous merged state
-		self.previous_frame_merged = frame_data.merged_to_next; // update merged state for next frame
+		self.init_complete_for = 0; // Make the next frame reinitialize
+		var previous_frame_merged = self.previous_frame_merged; // Save the previous merged state
+		self.previous_frame_merged = frame_data.merged_to_next; // Store the merged state for the next frame
 
 		if(frame_data.text_content)
 		{
-			// If the frame contains text, display it
+			// Display the frame when it has text
 			
-			// Always update the speaker name if it's set, but only clear the textbox in non-merged frames if it isn't
+			// Always set the speaker name when present; clear it only in non-merged frames when absent
 			var speaker_name = getSpeakerName(frame_data);
 			if(speaker_name)
 			{
@@ -573,19 +573,19 @@ function TextDisplay(character_display, screen_display)
 			{
 				emptyNode(self.name_box);
 			}
-			// Create new span for the text and set its colour
+			// Create a span for the text and apply its colour
 			var frameText = document.createElement('span');
 			frameText.style.color = frame_data.text_colour;
 			
 			if(!self.isEmptyText(frame_data.text_content))
 			{
-				// If text is not empty, display it
+				// Add non-empty text to the textbox
 				self.dialogue_box.appendChild(frameText);
 				self.displayed_texts.push(frame_data.text_content);
 				self.text_colors.push(frameText.style.color);
 			}
-			// If text is empty, type it anyway to get the effects, but do not include the span in the page
-			// Start typing text — apply user speed multiplier from config
+			// Empty text still gets typed for its effects, but the span stays out of the page
+			// Start typing, applying the user's speed multiplier from config
 			var configSpeed = (typeof EngineConfig !== 'undefined') ? EngineConfig.get('display.textSpeed') : 1;
 			var effectiveSpeed = frame_data.text_speed * (configSpeed || 1);
 			self.typeText(frameText, frame_data.text_content, effectiveSpeed, callback);
@@ -599,13 +599,13 @@ function TextDisplay(character_display, screen_display)
 		}
 	};
 	
-	// Skip : type rest of the text immediately
+	// Skip ahead and type the rest of the text immediately
 	self.skip = function()
 	{
 		self.skip_remaining_text = true;
 	};
 	
-	// Clear the textbox and stop typing
+	// Empty the textbox and halt typing
 	self.clearText = function()
 	{
 		self.skip();
@@ -614,9 +614,9 @@ function TextDisplay(character_display, screen_display)
 		self.text_colors = [];
 	};
 	
-	// Export and restore state of text display engine.
-	// displayed_texts and text_colors should be combined in v7.
-	// Combining them now would break old saves.
+	// Export and restore the text display state.
+	// displayed_texts and text_colors should merge in v7.
+	// Merging them now would break old saves.
 	self.displayed_texts = [];
 	self.text_colors = [];
 	Object.defineProperty(self, 'state', {
@@ -651,5 +651,5 @@ function TextDisplay(character_display, screen_display)
 	});
 }
 
-//END OF MODULE
+// End of module
 Modules.complete('display_engine_text');

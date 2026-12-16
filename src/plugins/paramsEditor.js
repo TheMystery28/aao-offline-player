@@ -1,9 +1,9 @@
 import { escapeHtml, createModal } from '../helpers.js';
 
 /**
- * Plugin Params Modal — editable key-value params for a plugin at any cascade level.
+ * Plugin Params Modal: editable key-value params for a plugin at any cascade level.
  * level: "default" | "by_collection" | "by_sequence" | "by_case"
- * key: collection_id, sequence_title, or case_id (string). Empty for default.
+ * key: collection_id, sequence_title, or case_id (string), empty for default.
  */
 export function showPluginParamsModal(ctx, pluginFilename, levelLabel, level, key) {
   const invoke = ctx.invoke;
@@ -22,11 +22,11 @@ export function showPluginParamsModal(ctx, pluginFilename, levelLabel, level, ke
   content.appendChild(loadingMsg);
 
   let paramsData = {};
-  let descriptorsCache = null; // filled after loading
+  let descriptorsCache = null; // populated after loading
 
   function renderParams(params) {
     content.innerHTML = "";
-    // Merge descriptor keys into display (show all known params, not just overridden ones)
+    // Add descriptor keys to the display so known params appear even when they aren't overridden.
     const allKeys = Object.keys(params);
     if (descriptorsCache && typeof descriptorsCache === "object") {
       const descKeys = Object.keys(descriptorsCache);
@@ -50,7 +50,7 @@ export function showPluginParamsModal(ctx, pluginFilename, levelLabel, level, ke
 
         const desc = descriptorsCache && descriptorsCache[paramKey] ? descriptorsCache[paramKey] : null;
         let val = params[paramKey];
-        // If no value set but descriptor has a default, show the default
+        // Fall back to the descriptor default when no value is set.
         if (val === undefined && desc && desc["default"] !== undefined) {
           val = desc["default"];
         }
@@ -64,7 +64,7 @@ export function showPluginParamsModal(ctx, pluginFilename, levelLabel, level, ke
         const paramType = desc ? desc.type : null;
 
         if (paramType === "number" || (paramType === null && typeof val === "number")) {
-          // Number with optional range
+          // Number field with an optional slider range.
           if (desc && (desc.min !== undefined || desc.max !== undefined)) {
             input = document.createElement("input");
             input.type = "range";
@@ -120,7 +120,7 @@ export function showPluginParamsModal(ctx, pluginFilename, levelLabel, level, ke
           row.appendChild(keyLabel);
           row.appendChild(input);
         } else {
-          // Text (default fallback)
+          // Plain text field as the fallback.
           input = document.createElement("input");
           input.type = "text";
           input.value = String(val !== undefined ? val : "");
@@ -131,7 +131,7 @@ export function showPluginParamsModal(ctx, pluginFilename, levelLabel, level, ke
           row.appendChild(input);
         }
 
-        // Only show delete button for params actually overridden at this level
+        // Show the delete button only for params overridden at this level.
         if (params[paramKey] !== undefined) {
           const delBtn = document.createElement("button");
           delBtn.textContent = "x";
@@ -148,7 +148,7 @@ export function showPluginParamsModal(ctx, pluginFilename, levelLabel, level, ke
     }
   }
 
-  // Add new param row
+  // Controls for adding a new param.
   const addRow = document.createElement("div");
   addRow.className = "flex-row";
   addRow.style.cssText = "gap:6px; margin-top:8px;";
@@ -169,7 +169,7 @@ export function showPluginParamsModal(ctx, pluginFilename, levelLabel, level, ke
     const k = addKeyInput.value.trim();
     if (!k) return;
     const v = addValInput.value.trim();
-    // Auto-detect type
+    // Infer the value's type.
     if (v === "true") paramsData[k] = true;
     else if (v === "false") paramsData[k] = false;
     else if (v !== "" && !isNaN(Number(v))) paramsData[k] = Number(v);
@@ -214,12 +214,12 @@ export function showPluginParamsModal(ctx, pluginFilename, levelLabel, level, ke
   m.content.appendChild(addRow);
   m.modal.appendChild(btns);
 
-  // Load descriptors + current params at this level
+  // Load descriptors and the current params for this level.
   Promise.all([
     invoke("get_plugin_descriptors", { filename: pluginFilename }).catch(function() { return null; }),
     invoke("get_plugin_params", { filename: pluginFilename })
   ]).then(function(results) {
-    descriptorsCache = results[0]; // null if no descriptors
+    descriptorsCache = results[0]; // null when no descriptors exist
     const allParams = results[1];
     if (level === "default") {
       paramsData = (allParams && allParams["default"]) ? JSON.parse(JSON.stringify(allParams["default"])) : {};

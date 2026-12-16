@@ -59,7 +59,7 @@ function applyCustomLauncherCSS(css) {
     el = document.createElement('style');
     el.id = 'launcher-custom-style';
   }
-  // Always move to end of <head> so it comes after launcher-theme-style and wins the cascade.
+  // Always append to the end of <head> so this rule comes after launcher-theme-style and wins the cascade.
   document.head.appendChild(el);
   el.textContent = css || '';
 }
@@ -188,7 +188,7 @@ export function initSettings(invoke, Channel, statusMsg) {
     html += '<div class="storage-collapse">';
     for (let i = 0; i < parts.length; i++) {
       if (parts[i].length > 2 && parts[i][2]) {
-        // Nested collapsible section: [label, size, subParts]
+        // Nested collapsible section with the shape [label, size, subParts]
         html += buildStorageSection(parts[i][0], parts[i][1], parts[i][2], true);
       } else {
         const subCls = indent ? "storage-row storage-sub-deep" : "storage-row storage-sub";
@@ -207,7 +207,7 @@ export function initSettings(invoke, Channel, statusMsg) {
       let html = '<div class="storage-details">';
       html += '<div class="storage-row storage-total"><span>Total</span><span>' + formatBytes(info.total_size_bytes) + '</span></div>';
 
-      // Cases — collapsible
+      // Cases, collapsible
       const caseParts = [];
       if (info.cases_assets_bytes > 0) caseParts.push(["Assets", info.cases_assets_bytes]);
       if (info.cases_metadata_bytes > 0) caseParts.push(["Metadata", info.cases_metadata_bytes]);
@@ -215,7 +215,7 @@ export function initSettings(invoke, Channel, statusMsg) {
       const casesLabel = info.cases_count + " case" + (info.cases_count !== 1 ? "s" : "");
       html += buildStorageSection(casesLabel, info.cases_size_bytes, caseParts, false);
 
-      // Default assets — collapsible
+      // Default assets, collapsible
       if (info.defaults_size_bytes > 0) {
         const defaultParts = [];
         if (info.defaults_sprites_bytes > 0) defaultParts.push(["Sprites", info.defaults_sprites_bytes]);

@@ -22,7 +22,7 @@ fn test_hash_file_consistent() {
     let file_c = dir.path().join("c.bin");
 
     fs::write(&file_a, b"hello world").unwrap();
-    fs::write(&file_b, b"hello world").unwrap(); // same content
+    fs::write(&file_b, b"hello world").unwrap(); // Same content
     fs::write(&file_c, b"different content").unwrap();
 
     let hash_a = hash_file(&file_a).unwrap();
@@ -73,14 +73,14 @@ fn test_rewrite_value_recursive() {
 
 #[test]
 fn test_content_hash_deterministic() {
-    // xxh3_64 is deterministic — same input always produces same hash
+    // xxh3_64 is deterministic: the same input always hashes the same
     let content = b"known test content for hash verification";
     let hash1 = xxh3_64(content);
     let hash2 = xxh3_64(content);
     assert_eq!(hash1, hash2, "Same content must produce same hash");
     assert_ne!(hash1, 0, "Hash should not be zero for non-empty content");
 
-    // Different content → different hash
+    // Different content gives a different hash
     let other = b"different content";
     let hash3 = xxh3_64(other);
     assert_ne!(hash1, hash3, "Different content should produce different hash");
@@ -104,7 +104,7 @@ fn test_dedup_empty_file() {
     let dir = tempfile::tempdir().unwrap();
     let data_dir = dir.path();
 
-    // Create a 0-byte default and a 0-byte case asset
+    // Make a 0-byte default and a 0-byte case asset
     let defaults_dir = data_dir.join("defaults").join("images");
     fs::create_dir_all(&defaults_dir).unwrap();
     fs::write(defaults_dir.join("empty.gif"), b"").unwrap();
@@ -137,11 +137,11 @@ fn test_dedup_same_content_different_extension_matches() {
     let dir = tempfile::tempdir().unwrap();
     let index = DedupIndex::open(dir.path()).unwrap();
 
-    // Register a .gif file
+    // Register a GIF file
     let hash = xxh3_64(b"five!");
     index.register("defaults/images/sprite.gif", 5, hash).unwrap();
 
-    // With hash-keyed lookup, same content matches regardless of extension
+    // Hash-keyed lookup matches the same content whatever the extension
     let result = index.find_by_hash(hash, None);
     assert!(result.is_some(), "Same content should match via hash lookup");
 }
@@ -151,11 +151,11 @@ fn test_dedup_different_content_no_match() {
     let dir = tempfile::tempdir().unwrap();
     let index = DedupIndex::open(dir.path()).unwrap();
 
-    // Register a file
+    // Register one file
     let hash_a = xxh3_64(b"AAAAA");
     index.register("defaults/images/a.gif", 5, hash_a).unwrap();
 
-    // Different content → different hash → no match
+    // Different content means a different hash and no match
     let hash_b = xxh3_64(b"BBBBB");
     let result = index.find_by_hash(hash_b, None);
     assert!(result.is_none(), "Different content should not match");

@@ -1,8 +1,8 @@
-//! Logic for fetching case data and site configuration from the AAO website.
+//! Fetching case data and site configuration from the AAO website.
 //!
-//! This module handles communicating with the AAO PHP endpoints to retrieve
-//! the `cfg` object (asset paths) and the `trial_information` and
-//! `initial_trial_data` for a specific case.
+//! This module talks to the AAO PHP endpoints to retrieve the `cfg` object
+//! (asset paths) along with `trial_information` and `initial_trial_data` for
+//! a specific case.
 
 use std::sync::LazyLock;
 
@@ -13,8 +13,8 @@ use serde_json::Value;
 use crate::error::AppError;
 use super::{CaseInfo, SitePaths, AAONLINE_BASE};
 
-/// Quick check if aaonline.fr is reachable (HEAD with short timeout).
-/// Uses the shared client — no per-call client construction.
+/// Quick reachability check for aaonline.fr (HEAD with a short timeout).
+/// Takes the shared client instead of building one per call.
 pub async fn is_aaonline_reachable(client: &Client) -> bool {
     is_aaonline_reachable_from(client, AAONLINE_BASE).await
 }
@@ -31,7 +31,7 @@ pub(crate) async fn is_aaonline_reachable_from(client: &Client, base: &str) -> b
     }
 }
 
-/// Unescape a JavaScript string literal (content between quotes).
+/// Unescape a JavaScript string literal (the text between the quotes).
 fn unescape_js_string(s: &str) -> String {
     let mut result = String::with_capacity(s.len());
     let mut chars = s.chars();
@@ -46,7 +46,7 @@ fn unescape_js_string(s: &str) -> String {
                 Some('r') => result.push('\r'),
                 Some('t') => result.push('\t'),
                 Some('u') => {
-                    // \uXXXX — exactly 4 hex digits; anything else is preserved literally
+                    // \uXXXX takes exactly 4 hex digits; anything else is kept as-is
                     let mut buf = ['\0'; 4];
                     let mut n = 0;
                     while n < 4 {
@@ -80,20 +80,20 @@ fn unescape_js_string(s: &str) -> String {
     result
 }
 
-/// Extract the string argument from `var {var_name} = JSON.parse("..." or '...')`.
-/// Handles both single and double quoted JS strings with escape sequences.
+/// Pull the string argument out of `var {var_name} = JSON.parse("..." or '...')`.
+/// Handles single and double quoted JS strings, escape sequences included.
 fn extract_json_parse_arg(text: &str, var_name: &str) -> Option<String> {
     let search = format!("var {} = JSON.parse(", var_name);
     let start = text.find(&search)?;
     let after_parse = &text[start + search.len()..];
 
-    // Determine quote character
+    // Read the quote character
     let quote = after_parse.chars().next()?;
     if quote != '"' && quote != '\'' {
         return None;
     }
 
-    // Find matching close quote, handling escapes
+    // Find the matching closing quote, accounting for escapes
     let content = &after_parse[1..];
     let mut end = 0;
     let mut escaped = false;
@@ -122,13 +122,13 @@ fn extract_json_parse_arg(text: &str, var_name: &str) -> Option<String> {
     Some(unescape_js_string(raw))
 }
 
-/// Pre-compiled regex for parsing the `var cfg = {...}` block in bridge.js.php.
+/// Precompiled regex for the `var cfg = {...}` block in bridge.js.php.
 static CFG_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?s)var cfg = (\{.+?\});").expect("CFG_REGEX pattern is valid")
 });
 
-/// Parse bridge.js.php response text into SitePaths.
-/// Extracted for testability — the HTTP fetch is separate.
+/// Turn bridge.js.php response text into SitePaths.
+/// Kept separate from the HTTP fetch so it's easy to test.
 pub(crate) fn parse_bridge_js_response(text: &str) -> Result<SitePaths, AppError> {
     let captures = CFG_REGEX
         .captures(text)
@@ -182,7 +182,7 @@ pub(crate) fn parse_bridge_js_response(text: &str) -> Result<SitePaths, AppError
     })
 }
 
-/// Fetch site paths (cfg) from bridge.js.php at a given base URL.
+/// Fetch the site paths (cfg) from bridge.js.php under a given base URL.
 pub(crate) async fn fetch_site_paths_from(client: &Client, base: &str) -> Result<SitePaths, AppError> {
     let url = format!("{}/bridge.js.php", base);
     let text = client
@@ -196,8 +196,8 @@ pub(crate) async fn fetch_site_paths_from(client: &Client, base: &str) -> Result
     Ok(parse_bridge_js_response(&text)?)
 }
 
-/// Parse trial.js.php response text into (CaseInfo, trial_data, raw_info_json, raw_data_json).
-/// Extracted for testability — the HTTP fetch is separate.
+/// Turn trial.js.php response text into (CaseInfo, trial_data, raw_info_json, raw_data_json).
+/// Kept separate from the HTTP fetch so it's easy to test.
 pub(crate) fn parse_trial_js_response(text: &str, fallback_id: u32) -> Result<(CaseInfo, Value, String, String), AppError> {
     let info_json = extract_json_parse_arg(text, "trial_information")
         .ok_or_else(|| AppError::Other("Could not find trial_information in response".to_string()))?;
@@ -234,20 +234,20 @@ pub(crate) fn parse_trial_js_response(text: &str, fallback_id: u32) -> Result<(C
     Ok((case_info, trial_data, info_json, data_json))
 }
 
-/// Fetch case data from `trial.js.php` on `aaonline.fr`.
+/// Fetch a case's data from `trial.js.php` on `aaonline.fr`.
 ///
 /// # Arguments
 ///
-/// * `client` - The shared HTTP client.
-/// * `case_id` - The AAO case ID to fetch.
+/// * `client` - Shared HTTP client to use.
+/// * `case_id` - The AAO case ID being fetched.
 ///
 /// # Returns
 ///
-/// A tuple containing:
-/// 1. `CaseInfo`: High-level metadata (title, author, sequence).
-/// 2. `Value`: The full `trial_data` as a JSON object.
-/// 3. `String`: The raw `trial_information` JSON string.
-/// 4. `String`: The raw `trial_data` JSON string.
+/// Returns a tuple with:
+/// 1. `CaseInfo`: Top-level metadata (title, author, sequence).
+/// 2. `Value`: The complete `trial_data` as a JSON object.
+/// 3. `String`: The raw JSON string for `trial_information`.
+/// 4. `String`: The raw JSON string for `trial_data`.
 pub async fn fetch_case(
     client: &Client,
     case_id: u32,
@@ -313,7 +313,7 @@ var initial_trial_data = JSON.parse("{\"profiles\":[0],\"frames\":[0],\"evidence
         assert_eq!(info.language, "fr");
         assert_eq!(info.last_edit_date, 1700000000);
         assert_eq!(info.format, "Def6");
-        assert!(info.sequence.is_some()); // null is Some(Value::Null)
+        assert!(info.sequence.is_some()); // null becomes Some(Value::Null)
         assert!(data["profiles"].is_array());
     }
 
@@ -326,7 +326,7 @@ var initial_trial_data = JSON.parse("{\"profiles\":[0],\"frames\":[0],\"evidence
 
     #[test]
     fn test_parse_trial_js_with_escaped_quotes() {
-        // Real AAO responses have escaped quotes inside JSON.parse("...")
+        // Real AAO responses carry escaped quotes inside JSON.parse("...")
         let response = r#"var trial_information = JSON.parse("{\"id\":99,\"title\":\"Phoenix's \\\"Turnabout\\\"\",\"author\":\"Writer\",\"language\":\"en\",\"last_edit_date\":0,\"format\":\"v6\",\"sequence\":null}");
 var initial_trial_data = JSON.parse("{\"profiles\":[0]}");
 "#;

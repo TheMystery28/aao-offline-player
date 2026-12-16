@@ -1,8 +1,8 @@
 use super::*;
 use std::path::PathBuf;
 
-// --- extract_default_sprite_assets ---
-// --- extract_default_sprite_assets ---
+// --- extract_default_sprite_assets tests ---
+// --- extract_default_sprite_assets tests ---
 
 #[test]
 fn test_extract_default_sprite_assets_generates_urls() {
@@ -52,14 +52,14 @@ var default_profiles_startup = {};"#,
     assert!(assets.is_empty());
 }
 
-// --- extract_default_place_assets ---
+// --- extract_default_place_assets tests ---
 
 #[test]
 fn test_extract_default_place_assets_from_real_data() {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let engine_dir = manifest_dir.parent().unwrap().join("engine");
     if !engine_dir.join("Javascript/default_data.js").exists() {
-        return; // Skip if engine dir doesn't exist (CI)
+        return; // Skip when the engine dir is missing (CI)
     }
 
     let paths = test_site_paths();

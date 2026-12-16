@@ -1,6 +1,6 @@
 "use strict";
 /**
- * Regression tests for save system behavior after the IndexedDB migration.
+ * Regression tests for how the save system behaves after the IndexedDB migration.
  */
 
 function testSaveIdbApiExists() {

@@ -10,9 +10,9 @@ use super::index::DedupIndex;
 use super::operations::{dedup_case_assets_with_index, list_case_dirs};
 use crate::downloader::manifest::{read_manifest, write_manifest};
 
-/// Global optimization: find assets shared across multiple cases, promote to defaults/shared/.
-/// Then run single-case dedup for each case against the full defaults pool.
-/// Returns total files deduplicated and bytes saved.
+/// Global optimization: find assets shared across cases and promote them to defaults/shared/.
+/// Then run single-case dedup on each case against the full defaults pool.
+/// Returns the total files deduplicated and bytes saved.
 pub fn optimize_all_cases(
     data_dir: &Path,
     index: Option<&DedupIndex>,
@@ -23,11 +23,11 @@ pub fn optimize_all_cases(
         return Ok((0, 0));
     }
 
-    let total_phases = case_dirs.len() + 1; // index query + dedup per case
+    let total_phases = case_dirs.len() + 1; // One index query plus one dedup per case
     let mut progress = 0usize;
 
-    // Phase 1: Build content map from the persistent index (no file I/O)
-    // Ensure index is populated for pre-existing downloads (migration)
+    // Phase 1: build the content map from the persistent index (no file I/O)
+    // Populate the index for downloads that predate it (migration)
     let fallback_index: DedupIndex;
     let index: &DedupIndex = match index {
         Some(idx) => idx,
@@ -42,7 +42,7 @@ pub fn optimize_all_cases(
     type ContentKey = (u64, String, u64);
     let mut content_map: HashMap<ContentKey, Vec<(u32, String)>> = HashMap::new();
 
-    // Query all case asset entries from the index
+    // Pull every case asset entry from the index
     let case_assets = index.query_case_assets()?;
     for (case_id, filename, size, ext, hash) in case_assets {
         let key = (size, ext, hash);
@@ -57,18 +57,18 @@ pub fn optimize_all_cases(
     let mut total_deduped = 0usize;
     let mut total_saved = 0u64;
 
-    // Phase 2: Promote entries with 2+ occurrences to defaults/shared/
+    // Phase 2: promote entries seen 2+ times to defaults/shared/
     let shared_dir = data_dir.join("defaults").join("shared");
     for ((size, ext, hash), entries) in &content_map {
         if entries.len() < 2 {
             continue;
         }
 
-        // Determine shared path
+        // Work out the shared path
         let shared_relative = crate::downloader::asset_paths::shared_asset_flat(*hash, ext);
         let shared_full = data_dir.join(&shared_relative);
 
-        // Copy first available source to shared location (if not already there)
+        // Copy the first available source into the shared location, if it isn't there yet
         let already_shared = shared_full.is_file();
         if !already_shared {
             let mut copied = false;
@@ -89,27 +89,27 @@ pub fn optimize_all_cases(
                 }
             }
             if !copied {
-                continue; // Could not create shared copy, skip this group
+                continue; // Shared copy couldn't be created, so skip this group
             }
 
-            // Register the new shared asset in the persistent index
+            // Record the new shared asset in the persistent index
             let _ = index.register(&shared_relative, *size, *hash);
         }
 
-        // Track how many copies we delete for this group
+        // Count how many copies this group deletes
         let mut group_deleted = 0u32;
 
-        // Update all cases referencing this content
+        // Update every case that references this content
         for (case_id, filename) in entries {
             let case_dir = data_dir.join("case").join(case_id.to_string());
             let asset_path = case_dir.join("assets").join(filename);
             if !asset_path.is_file() {
-                continue; // Already removed by a previous pass
+                continue; // A previous pass already removed it
             }
 
             let old_local_path = format!("assets/{}", filename);
 
-            // Update manifest
+            // Update the manifest
             if let Ok(mut manifest) = read_manifest(&case_dir) {
                 let urls_to_update: Vec<String> = manifest
                     .asset_map
@@ -131,7 +131,7 @@ pub fn optimize_all_cases(
                 let _ = write_manifest(&manifest, &case_dir);
             }
 
-            // Rewrite trial_data
+            // Rewrite trial_data for the case
             let trial_data_path = case_dir.join("trial_data.json");
             if trial_data_path.exists() {
                 if let Ok(text) = fs::read_to_string(&trial_data_path) {
@@ -146,9 +146,9 @@ pub fn optimize_all_cases(
                 }
             }
 
-            // Delete the case-specific copy
+            // Delete the case's own copy
             if fs::remove_file(&asset_path).is_ok() {
-                // Unregister from the persistent index
+                // Remove it from the persistent index
                 let reg_key = crate::downloader::asset_paths::case_asset(*case_id, filename);
                 let _ = index.unregister(&reg_key);
                 total_deduped += 1;
@@ -156,17 +156,17 @@ pub fn optimize_all_cases(
             }
         }
 
-        // Net savings: we deleted N copies but created 1 shared copy (if it didn't already exist).
-        // So net bytes saved = (deleted * size) - (size if we created the shared copy).
+        // Net savings: N copies were deleted and one shared copy created (unless it
+        // already existed), so net bytes saved = (deleted * size) - (size if created).
         if group_deleted > 0 {
             let created_cost = if already_shared { 0 } else { *size };
             total_saved += (group_deleted as u64) * size - created_cost;
         }
     }
 
-    // Phase 3: Run single-case dedup for each case against the full defaults pool
-    // (catches assets matching existing defaults that weren't cross-case duplicates)
-    // Uses _with_index to reuse the already-open index (avoids double Database::open)
+    // Phase 3: run single-case dedup on each case against the full defaults pool
+    // (catches assets matching existing defaults that weren't cross-case duplicates).
+    // Uses _with_index to reuse the open index and avoid a second Database::open.
     for (case_id, _) in &case_dirs {
         let (n, b) = dedup_case_assets_with_index(*case_id, data_dir, &index).unwrap_or((0, 0));
         total_deduped += n;

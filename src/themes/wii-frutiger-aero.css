@@ -1,8 +1,8 @@
 /*
- * Wii Menu — Frutiger Aero Theme
+ * Wii Menu: Frutiger Aero Theme
  * ================================
  * Inspired by the Nintendo Wii Menu and the Frutiger Aero aesthetic (2004-2013).
- * Glossy whites, aquatic cyan-blues, bright accents, and that utopian tech-meets-nature vibe.
+ * Glossy whites, aquatic cyan-blues, bright accents, and a utopian tech-meets-nature feel.
  *
  * HOW TO USE:
  *   Copy the contents of this file into Settings → Custom CSS.
@@ -10,14 +10,14 @@
  */
 
 :root {
-  /* Backgrounds — clean white + frosted glass blues */
+  /* Backgrounds: clean white and frosted glass blues */
   --bg-body:         #daeef7;
   --bg-input:        #eef7fc;
   --bg-dark:         #b8dded;
   --bg-hover:        #c5e8f5;
   --bg-btn-primary:  #0077cc;
 
-  /* Text — deep navy on bright backgrounds */
+  /* Text: deep navy on bright backgrounds */
   --text-primary:    #002244;
   --text-secondary:  #004488;
   --text-muted:      #4477aa;
@@ -27,12 +27,12 @@
   --text-hover:      #001133;
   --text-bright:     #ffffff;
 
-  /* Borders — subtle icy blue */
+  /* Borders: subtle icy blue */
   --border-color:    #8ec8e8;
   --border-light:    #b0ddf0;
   --border-focus:    #00aaff;
 
-  /* Accents — vivid sky-blue + grass-green */
+  /* Accents: vivid sky-blue and grass-green */
   --accent-blue:      #00aaff;
   --accent-blue-dark: #0077cc;
   --accent-purple:    #44cc88;
@@ -40,7 +40,7 @@
   --danger-hover:     #ff4400;
 }
 
-/* Glossy button effect */
+/* Glossy button finish */
 #download-btn,
 .small-btn,
 .play-btn,
@@ -58,7 +58,7 @@
   background: linear-gradient(180deg, #55ccff 0%, #0099ee 50%, #0077cc 100%);
 }
 
-/* Frosted glass panel feel */
+/* Frosted glass panels */
 #settings-panel,
 #plugins-panel,
 .case-card {
@@ -68,20 +68,20 @@
   box-shadow: 0 4px 16px rgba(0,100,200,0.12), inset 0 1px 0 rgba(255,255,255,0.7);
 }
 
-/* Aero glow on focus */
+/* Aero-style focus glow */
 input:focus,
 select:focus,
 textarea:focus {
   box-shadow: 0 0 0 3px rgba(0,170,255,0.35), 0 0 12px rgba(0,170,255,0.2);
 }
 
-/* Shiny progress bar */
+/* Glossy progress bar */
 #progress-bar-inner {
   background: linear-gradient(180deg, #55ddff 0%, #00aaff 50%, #0077cc 100%);
   box-shadow: 0 0 8px rgba(0,170,255,0.5);
 }
 
-/* Soft bokeh-inspired section separator */
+/* Soft bokeh-inspired separation between sections */
 section {
   box-shadow: 0 2px 12px rgba(0,140,220,0.08);
 }

@@ -30,8 +30,8 @@ static TRIAL_INFO_RE: LazyLock<Regex> = LazyLock::new(|| {
         .expect("TRIAL_INFO_RE pattern is valid")
 });
 
-/// Check if a destination asset file truly exists — follows VFS pointers.
-/// Returns true if the file is a real asset or a VFS pointer with a valid target.
+/// Check whether a destination asset actually exists, following VFS pointers.
+/// Returns true for a real asset file or a VFS pointer whose target resolves.
 fn dest_asset_exists(dest: &Path, engine_dir: &Path) -> bool {
     if !dest.exists() {
         return false;
@@ -45,17 +45,17 @@ fn dest_asset_exists(dest: &Path, engine_dir: &Path) -> bool {
     }
 }
 
-/// A single default sprite mapping extracted from the aaoffline `getDefaultSpriteUrl` override.
+/// One default sprite mapping taken from the aaoffline `getDefaultSpriteUrl` override.
 pub(super) struct DefaultSpriteMapping {
-    pub(super) base: String,      // e.g. "Phoenix"
-    pub(super) sprite_id: u32,    // e.g. 1
-    pub(super) status: String,    // "talking", "still", or "startup"
-    pub(super) asset_path: String, // e.g. "assets/1-18236344477825908183.gif"
+    pub(super) base: String,      // Example: "Phoenix"
+    pub(super) sprite_id: u32,    // Example: 1
+    pub(super) status: String,    // One of "talking", "still", or "startup"
+    pub(super) asset_path: String, // Example: "assets/1-18236344477825908183.gif"
 }
 
-/// Parse the overridden `getDefaultSpriteUrl` function from an aaoffline index.html.
+/// Parse the overridden `getDefaultSpriteUrl` function in an aaoffline index.html.
 ///
-/// The aaoffline downloaders replace the function body with hardcoded if-statements:
+/// The aaoffline downloaders swap in a body made of hardcoded if-statements:
 /// ```js
 /// if (base === 'Phoenix' && sprite_id === 1 && status === 'talking') return 'assets/1-xxx.gif';
 /// ```
@@ -70,9 +70,9 @@ pub(super) fn extract_default_sprite_mappings(html: &str) -> Vec<DefaultSpriteMa
         .collect()
 }
 
-/// Copy default sprite assets from the aaoffline `assets/` folder to the engine's `defaults/` tree.
+/// Copy default sprite assets from the aaoffline `assets/` folder into the engine's `defaults/` tree.
 ///
-/// Maps status → subdirectory:
+/// Each status maps to a subdirectory:
 /// - "talking"  → `defaults/images/chars/{base}/{id}.gif`
 /// - "still"    → `defaults/images/charsStill/{base}/{id}.gif`
 /// - "startup"  → `defaults/images/charsStartup/{base}/{id}.gif`
@@ -117,12 +117,12 @@ pub(super) fn copy_default_sprites(
     (copied, bytes)
 }
 
-/// Copy default sprites searching across multiple asset directories.
+/// Copy default sprites by searching several asset directories.
 ///
-/// The aaoffline downloader shares sprite files across a sequence — each case's index.html
-/// references the same hash filenames, but a given sprite file may only exist in one
-/// subfolder's `assets/` directory. This function tries all provided asset directories
-/// to find each sprite file.
+/// The aaoffline downloader shares sprite files across a sequence. Each case's
+/// index.html points at the same hashed filenames, but a given sprite file may
+/// live in only one subfolder's `assets/` directory, so this function tries every
+/// directory it's given until it finds each sprite.
 pub(super) fn copy_default_sprites_from_multiple_dirs(
     mappings: &[DefaultSpriteMapping],
     asset_dirs: &[std::path::PathBuf],
@@ -146,10 +146,10 @@ pub(super) fn copy_default_sprites_from_multiple_dirs(
             continue;
         }
 
-        // The asset_path is "assets/{hash}.gif" — strip the "assets/" prefix to get filename
+        // The asset_path looks like "assets/{hash}.gif", so strip the "assets/" prefix to get the filename
         let filename = m.asset_path.strip_prefix("assets/").unwrap_or(&m.asset_path);
 
-        // Search across all asset directories for this file
+        // Look for the file in every asset directory
         let src_file = asset_dirs.iter()
             .map(|dir| dir.join(filename))
             .find(|p| p.exists());
@@ -175,15 +175,15 @@ pub(super) fn copy_default_sprites_from_multiple_dirs(
     (copied, bytes)
 }
 
-/// A voice blip mapping from the aaoffline `getVoiceUrl` override.
+/// One voice blip mapping taken from the aaoffline `getVoiceUrl` override.
 pub(super) struct VoiceMapping {
-    pub(super) voice_id: u32,    // e.g. 1 (absolute value)
-    pub(super) ext: String,      // "opus", "wav", or "mp3"
+    pub(super) voice_id: u32,    // Absolute value, for example 1
+    pub(super) ext: String,      // Matching extension: "opus", "wav", or "mp3"
     pub(super) asset_path: String,
 }
 
-/// Parse the overridden `getVoiceUrl` from an aaoffline index.html.
-/// Format: `if (-voice_id === 1 && ext === 'opus') return 'assets/voice_singleblip_1-xxx.opus';`
+/// Parse the overridden `getVoiceUrl` function in an aaoffline index.html.
+/// Example line: `if (-voice_id === 1 && ext === 'opus') return 'assets/voice_singleblip_1-xxx.opus';`
 pub(super) fn extract_voice_mappings(html: &str) -> Vec<VoiceMapping> {
     VOICE_MAPPING_RE.captures_iter(html)
         .map(|cap| VoiceMapping {
@@ -194,7 +194,7 @@ pub(super) fn extract_voice_mappings(html: &str) -> Vec<VoiceMapping> {
         .collect()
 }
 
-/// Copy voice blip assets to `defaults/voices/`.
+/// Copy voice blip assets into `defaults/voices/`.
 pub(super) fn copy_voice_assets(mappings: &[VoiceMapping], source_dir: &Path, engine_dir: &Path) -> (usize, u64) {
     let mut copied = 0usize;
     let mut bytes = 0u64;
@@ -216,26 +216,26 @@ pub(super) fn copy_voice_assets(mappings: &[VoiceMapping], source_dir: &Path, en
     (copied, bytes)
 }
 
-/// A default place asset mapping from the aaoffline `default_places` variable.
+/// One default place asset mapping read from the aaoffline `default_places` variable.
 pub(super) struct PlaceAssetMapping {
-    /// Original engine path
+    /// Path expected by the engine
     pub(super) dest_path: String,
-    /// Source path in aaoffline assets
+    /// Path within the aaoffline assets folder
     pub(super) asset_path: String,
 }
 
-/// Parse the overridden `default_places` variable from an aaoffline index.html.
-/// Extracts image paths that point to `assets/` (downloaded) rather than `Ressources/` (remote).
+/// Parse the overridden `default_places` variable in an aaoffline index.html.
+/// Pulls out image paths that point to downloaded `assets/` files instead of the remote `Ressources/`.
 pub(super) fn extract_default_place_mappings(html: &str) -> Vec<PlaceAssetMapping> {
     let mut mappings = Vec::new();
 
     for cap in PLACE_IMAGE_RE.captures_iter(html) {
-        let asset_path = cap[1].to_string(); // "assets/aj_courtroom-123.jpg"
-        let filename_with_hash = &cap[2];     // "aj_courtroom-123.jpg"
+        let asset_path = cap[1].to_string(); // Example: "assets/aj_courtroom-123.jpg"
+        let filename_with_hash = &cap[2];     // Example: "aj_courtroom-123.jpg"
 
-        // Determine if this is a background or foreground object based on the filename
-        // Background filenames: aj_courtroom, pw_judge, pw_court_still, etc.
-        // Foreground filenames: aj_courtroom_benches, pw_courtroom_benches, pw_detention_center (glass), aj_judge_bench
+        // Classify the file as a background or foreground object from its name
+        // Typical background names: aj_courtroom, pw_judge, pw_court_still, and so on.
+        // Typical foreground names: aj_courtroom_benches, pw_courtroom_benches, pw_detention_center (glass), aj_judge_bench
         let is_foreground = filename_with_hash.contains("_benches")
             || filename_with_hash.contains("_glass")
             || filename_with_hash.contains("_bench-")
@@ -243,8 +243,8 @@ pub(super) fn extract_default_place_mappings(html: &str) -> Vec<PlaceAssetMappin
 
         let subdir = if is_foreground { "foreground_objects" } else { "backgrounds" };
 
-        // Extract the base name without the hash: "aj_courtroom-123.jpg" → "aj_courtroom.jpg"
-        // The hash is the last `-{digits}.ext` part
+        // Drop the hash to get the base name: "aj_courtroom-123.jpg" → "aj_courtroom.jpg"
+        // The hash is the trailing `-{digits}.ext` portion
         let base_name = strip_aaoffline_hash(filename_with_hash);
 
         let dest_path = format!("defaults/images/defaultplaces/{}/{}", subdir, base_name);
@@ -254,8 +254,8 @@ pub(super) fn extract_default_place_mappings(html: &str) -> Vec<PlaceAssetMappin
     mappings
 }
 
-/// Strip the aaoffline hash suffix from a filename.
-/// "aj_courtroom-16637394819900123171.jpg" → "aj_courtroom.jpg"
+/// Remove the aaoffline hash suffix from a filename.
+/// Example: "aj_courtroom-16637394819900123171.jpg" → "aj_courtroom.jpg"
 pub(super) fn strip_aaoffline_hash(filename: &str) -> String {
     if let Some(dot_pos) = filename.rfind('.') {
         let name_part = &filename[..dot_pos];
@@ -272,7 +272,7 @@ pub(super) fn strip_aaoffline_hash(filename: &str) -> String {
     }
 }
 
-/// Copy default place assets to `defaults/images/defaultplaces/`.
+/// Copy default place assets into `defaults/images/defaultplaces/`.
 pub(super) fn copy_place_assets(mappings: &[PlaceAssetMapping], source_dir: &Path, engine_dir: &Path) -> (usize, u64) {
     let mut copied = 0usize;
     let mut bytes = 0u64;
@@ -295,8 +295,8 @@ pub(super) fn copy_place_assets(mappings: &[PlaceAssetMapping], source_dir: &Pat
     (copied, bytes)
 }
 
-/// Read a text file from inside a ZIP archive.
-/// Extract `var trial_information = {...};` from the HTML.
+/// Extract a text file from inside a ZIP archive.
+/// Pulls `var trial_information = {...};` out of the HTML.
 pub(super) fn extract_trial_information(html: &str) -> Result<ImportedCaseInfo, AppError> {
     let caps = TRIAL_INFO_RE
         .captures(html)
@@ -339,10 +339,10 @@ pub(super) fn extract_trial_information(html: &str) -> Result<ImportedCaseInfo, 
     })
 }
 
-/// Extract `var initial_trial_data = {...};` from the HTML.
+/// Pull `var initial_trial_data = {...};` out of the HTML.
 ///
-/// The trial_data JSON can be very large (several MB) and may contain nested
-/// braces, so we use a brace-counting approach instead of a simple regex.
+/// The trial_data JSON can run to several MB and contain nested braces, so this
+/// counts braces instead of using a simple regex.
 pub(super) fn extract_trial_data(html: &str) -> Result<Value, AppError> {
     let marker = "var initial_trial_data = ";
     let start = html
@@ -352,7 +352,7 @@ pub(super) fn extract_trial_data(html: &str) -> Result<Value, AppError> {
     let json_start = start + marker.len();
     let bytes = html.as_bytes();
 
-    // Find the matching closing brace
+    // Walk forward to the closing brace that balances the opening one
     let mut depth = 0i32;
     let mut in_string = false;
     let mut escape_next = false;
@@ -393,11 +393,11 @@ pub(super) fn extract_trial_data(html: &str) -> Result<Value, AppError> {
         .map_err(|e| AppError::Other(format!("Failed to parse initial_trial_data JSON: {}", e)))
 }
 
-/// Sanitize a filename for safe use in URLs and on disk.
+/// Sanitize a filename so it's safe in URLs and on disk.
 ///
-/// Uses the same character policy as `generate_filename()` in asset_downloader:
-/// only alphanumeric, `-`, `_` are allowed in the name part. Everything else → `-`.
-/// The extension (after the last `.`) is preserved and lowercased.
+/// Follows the same character policy as `generate_filename()` in asset_downloader:
+/// the name part allows only alphanumeric characters, `-`, and `_`, and anything
+/// else becomes `-`. The extension after the last `.` is kept and lowercased.
 pub(super) fn sanitize_imported_filename(filename: &str) -> String {
     let (name, ext) = match filename.rfind('.') {
         Some(pos) => (&filename[..pos], Some(&filename[pos + 1..])),
@@ -421,7 +421,7 @@ pub(super) fn sanitize_imported_filename(filename: &str) -> String {
     }
 }
 
-/// Build trial_info.json value from extracted case info.
+/// Build the trial_info.json value from the extracted case info.
 pub(super) fn build_trial_info_json(info: &ImportedCaseInfo) -> Value {
     let mut map = serde_json::Map::new();
     map.insert("id".into(), Value::Number(info.id.into()));

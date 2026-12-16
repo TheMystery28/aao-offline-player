@@ -1,32 +1,32 @@
 "use strict";
 /**
- * EnginePlugins and Plugin API tests.
- * Tests the two-phase plugin lifecycle and full API surface.
+ * Tests for EnginePlugins and the plugin API.
+ * Exercises the two-phase plugin lifecycle and the whole API surface.
  */
 function testPlugins() {
 	TestHarness.suite('Plugins');
 
-	// Clean state
+	// Start from a clean state
 	window.localStorage.removeItem('aao_engine_config');
 	EngineConfig._init();
 
 	// ============================================================
-	// EnginePlugins core
+	// Core EnginePlugins behavior
 	// ============================================================
 
-	// Module loaded
+	// The module is loaded
 	TestHarness.assertEqual(
 		Modules.request_list['engine_plugins'], 3,
 		'engine_plugins module is loaded (status 3)'
 	);
 
-	// EnginePlugins global exists
+	// EnginePlugins is exposed globally
 	TestHarness.assertDefined(EnginePlugins, 'EnginePlugins global is defined');
 	TestHarness.assertType(EnginePlugins.register, 'function', 'register is a function');
 	TestHarness.assertType(EnginePlugins.getLoaded, 'function', 'getLoaded is a function');
 	TestHarness.assertType(EnginePlugins.isLoaded, 'function', 'isLoaded is a function');
 
-	// register() with missing init does not crash
+	// register() without init doesn't throw
 	(function() {
 		var noCrash = true;
 		try {
@@ -37,7 +37,7 @@ function testPlugins() {
 		TestHarness.assert(noCrash, 'register() with missing init does not crash');
 	})();
 
-	// register() with valid descriptor
+	// Register a valid descriptor
 	(function() {
 		var initCalled = false;
 		var receivedConfig = null;
@@ -55,7 +55,7 @@ function testPlugins() {
 			}
 		});
 
-		// In test context, player:init may have already fired (or not).
+		// In this test context player:init may or may not have fired already.
 		if (initCalled) {
 			TestHarness.assert(receivedConfig !== null, 'Plugin init receives config object');
 			TestHarness.assert(receivedEvents !== null, 'Plugin init receives events object');
@@ -66,18 +66,18 @@ function testPlugins() {
 		}
 	})();
 
-	// getLoaded() returns array
+	// getLoaded() hands back an array
 	(function() {
 		var loaded = EnginePlugins.getLoaded();
 		TestHarness.assert(Array.isArray(loaded), 'getLoaded() returns an array');
 	})();
 
-	// isLoaded() works
+	// isLoaded() reports unknown plugins correctly
 	(function() {
 		TestHarness.assert(!EnginePlugins.isLoaded('nonexistent_plugin'), 'isLoaded returns false for unknown plugin');
 	})();
 
-	// register() with throwing init doesn't crash engine
+	// An init function that throws doesn't bring down the engine
 	(function() {
 		var noCrash = true;
 		try {
@@ -92,7 +92,7 @@ function testPlugins() {
 		TestHarness.assert(noCrash, 'register() with throwing init does not crash engine');
 	})();
 
-	// Plugin can use config with plugins namespace
+	// Plugins can store config under the plugins namespace
 	(function() {
 		EngineConfig.set('plugins.testSuite.value', 42);
 		TestHarness.assertEqual(EngineConfig.get('plugins.testSuite.value'), 42, 'Plugin can set/get config under plugins namespace');
@@ -100,7 +100,7 @@ function testPlugins() {
 		EngineConfig._init();
 	})();
 
-	// Multiple plugins coexist
+	// Several plugins can coexist
 	(function() {
 		EnginePlugins.register({
 			name: 'test_plugin_b',
@@ -119,16 +119,16 @@ function testPlugins() {
 	})();
 
 	// ============================================================
-	// Plugin API structure and behavior
+	// Shape and behavior of the plugin API
 	// ============================================================
 
-	// Test the API object structure via _buildApi (exposed for testing)
+	// Inspect the API object through _buildApi (exposed for tests)
 	(function() {
 		if (typeof EnginePlugins._buildApi !== 'function') return;
 		var api = EnginePlugins._buildApi();
 		if (!api) return;
 
-		// DOM API
+		// DOM helpers on the API
 		TestHarness.assertType(api.dom, 'object', 'api.dom exists');
 		TestHarness.assertType(api.dom.query, 'function', 'api.dom.query is a function');
 		TestHarness.assertType(api.dom.queryAll, 'function', 'api.dom.queryAll is a function');
@@ -141,7 +141,7 @@ function testPlugins() {
 		TestHarness.assertType(api.dom.emptyNode, 'function', 'api.dom.emptyNode is a function');
 		TestHarness.assertType(api.dom.setNodeTextContents, 'function', 'api.dom.setNodeTextContents is a function');
 
-		// Player API
+		// Player helpers on the API
 		TestHarness.assertType(api.player, 'object', 'api.player exists');
 		TestHarness.assertType(api.player.getStatus, 'function', 'api.player.getStatus is a function');
 		TestHarness.assertType(api.player.getTrialInfo, 'function', 'api.player.getTrialInfo is a function');
@@ -150,7 +150,7 @@ function testPlugins() {
 		TestHarness.assertType(api.player.proceed, 'function', 'api.player.proceed is a function');
 		TestHarness.assertType(api.player.getCurrentFrameId, 'function', 'api.player.getCurrentFrameId is a function');
 
-		// Sound API
+		// Sound helpers on the API
 		TestHarness.assertType(api.sound, 'object', 'api.sound exists');
 		TestHarness.assertType(api.sound.playMusic, 'function', 'api.sound.playMusic is a function');
 		TestHarness.assertType(api.sound.stopMusic, 'function', 'api.sound.stopMusic is a function');
@@ -160,36 +160,36 @@ function testPlugins() {
 		TestHarness.assertType(api.sound.setSoundVolume, 'function', 'api.sound.setSoundVolume is a function');
 		TestHarness.assertType(api.sound.mute, 'function', 'api.sound.mute is a function');
 
-		// Court Record API
+		// Court Record helpers on the API
 		TestHarness.assertType(api.courtRecord, 'object', 'api.courtRecord exists');
 		TestHarness.assertType(api.courtRecord.setHidden, 'function', 'api.courtRecord.setHidden is a function');
 		TestHarness.assertType(api.courtRecord.refresh, 'function', 'api.courtRecord.refresh is a function');
 		TestHarness.assertType(api.courtRecord.getElement, 'function', 'api.courtRecord.getElement is a function');
 
-		// Input API
+		// Input helpers on the API
 		TestHarness.assertType(api.input, 'object', 'api.input exists');
 		TestHarness.assertType(api.input.registerAction, 'function', 'api.input.registerAction is a function');
 		TestHarness.assertType(api.input.onKeyDown, 'function', 'api.input.onKeyDown is a function');
 		TestHarness.assertType(api.input.onKeyUp, 'function', 'api.input.onKeyUp is a function');
 
-		// Settings API
+		// Settings helpers on the API
 		TestHarness.assertType(api.settings, 'object', 'api.settings exists');
 		TestHarness.assertType(api.settings.addSection, 'function', 'api.settings.addSection is a function');
 		TestHarness.assertType(api.settings.removeSection, 'function', 'api.settings.removeSection is a function');
 
-		// Display API
+		// Display helpers on the API
 		TestHarness.assertType(api.display, 'object', 'api.display exists');
 		TestHarness.assertType(api.display.getTopScreen, 'function', 'api.display.getTopScreen is a function');
 		TestHarness.assertType(api.display.getBottomScreen, 'function', 'api.display.getBottomScreen is a function');
 	})();
 
-	// DOM API functional tests
+	// Functional tests for the DOM API
 	(function() {
 		if (typeof EnginePlugins._buildApi !== 'function') return;
 		var api = EnginePlugins._buildApi();
 		if (!api) return;
 
-		// injectCSS returns { element, remove }
+		// injectCSS yields { element, remove }
 		var cssResult = api.dom.injectCSS('body { --test-plugin-var: 1; }');
 		TestHarness.assert(cssResult.element instanceof HTMLStyleElement, 'injectCSS returns { element: HTMLStyleElement }');
 		TestHarness.assertType(cssResult.remove, 'function', 'injectCSS returns { remove: function }');
@@ -197,15 +197,15 @@ function testPlugins() {
 		cssResult.remove();
 		TestHarness.assert(!cssResult.element.parentNode, 'injectCSS remove() detaches from DOM');
 
-		// create
+		// create builds an element
 		var div = api.dom.create('div');
 		TestHarness.assert(div instanceof HTMLDivElement, 'create returns correct element type');
 
-		// query
+		// query finds an existing element
 		var body = api.dom.query('body');
 		TestHarness.assert(body === document.body, 'query returns correct element');
 
-		// injectStylesheet returns { element, remove }
+		// injectStylesheet yields { element, remove }
 		var linkResult = api.dom.injectStylesheet('test.css');
 		TestHarness.assert(linkResult.element instanceof HTMLLinkElement, 'injectStylesheet returns { element: HTMLLinkElement }');
 		TestHarness.assertType(linkResult.remove, 'function', 'injectStylesheet returns { remove: function }');
@@ -213,11 +213,11 @@ function testPlugins() {
 		linkResult.remove();
 		TestHarness.assert(!linkResult.element.parentNode, 'injectStylesheet remove() detaches from DOM');
 
-		// onMediaQuery
+		// onMediaQuery is exposed on the DOM API
 		TestHarness.assertType(api.dom.onMediaQuery, 'function', 'api.dom.onMediaQuery is a function');
 	})();
 
-	// Settings API functional tests
+	// Functional tests for the Settings API
 	(function() {
 		if (typeof EnginePlugins._buildApi !== 'function') return;
 		var api = EnginePlugins._buildApi();
@@ -226,7 +226,7 @@ function testPlugins() {
 		var container = document.getElementById('player-parametres');
 		if (!container) return;
 
-		// addSection creates a <details> element
+		// addSection builds a <details> element
 		var contentDiv = api.settings.addSection('Test Plugin Section', [
 			{ type: 'checkbox', key: 'plugins.testSection.enabled', label: 'Enabled' }
 		]);
@@ -243,7 +243,7 @@ function testPlugins() {
 		}
 		TestHarness.assert(found, 'addSection creates <details> with correct title in #player-parametres');
 
-		// Verify checkbox exists and works with config
+		// Make sure the checkbox exists and writes through to config
 		if (contentDiv) {
 			var checkbox = contentDiv.querySelector('input[type="checkbox"]');
 			TestHarness.assert(checkbox !== null, 'addSection creates checkbox control');
@@ -254,7 +254,7 @@ function testPlugins() {
 			}
 		}
 
-		// removeSection removes it
+		// removeSection takes it back out
 		api.settings.removeSection('Test Plugin Section');
 		found = false;
 		details = container.querySelectorAll('details');
@@ -269,10 +269,10 @@ function testPlugins() {
 	})();
 
 	// ============================================================
-	// Integration tests
+	// Integration scenarios
 	// ============================================================
 
-	// clearNamespace removes plugin listeners
+	// clearNamespace detaches a plugin's listeners
 	(function() {
 		var fired = false;
 		EngineEvents.on('test:pluginCleanup', function() { fired = true; }, 0, 'testPlugin');
@@ -281,7 +281,7 @@ function testPlugins() {
 		TestHarness.assert(!fired, 'clearNamespace removes plugin event listeners');
 	})();
 
-	// EngineEvents.clear() preserves engine listeners
+	// EngineEvents.clear() leaves engine listeners alone
 	(function() {
 		var engineFired = false;
 		var pluginFired = false;
@@ -295,10 +295,10 @@ function testPlugins() {
 	})();
 
 	// ============================================================
-	// New tracked API modules
+	// Newly tracked API modules
 	// ============================================================
 
-	// api.timers module exists
+	// The api.timers module is present
 	(function() {
 		if (typeof EnginePlugins._buildApi !== 'function') return;
 		var api = EnginePlugins._buildApi();
@@ -313,7 +313,7 @@ function testPlugins() {
 		TestHarness.assertType(api.timers.cancelAnimationFrame, 'function', 'timers.cancelAnimationFrame');
 	})();
 
-	// api.input.offKeyDown / offKeyUp exist
+	// api.input.offKeyDown and offKeyUp are present
 	(function() {
 		if (typeof EnginePlugins._buildApi !== 'function') return;
 		var api = EnginePlugins._buildApi();
@@ -323,14 +323,14 @@ function testPlugins() {
 		TestHarness.assertType(api.input.offKeyUp, 'function', 'input.offKeyUp exists');
 	})();
 
-	// Auto-destroy: CSS injected by plugin is removed when _destroy is called
+	// Auto-destroy: calling _destroy removes CSS a plugin injected
 	(function() {
 		if (typeof EnginePlugins._buildApi !== 'function') return;
 		var api = EnginePlugins._buildApi();
 		if (!api) return;
 
 		api.dom.injectCSS('body { --auto-destroy-css-test: 1; }');
-		// Verify it's in the DOM
+		// Confirm the style landed in the DOM
 		var styles = document.querySelectorAll('style');
 		var found = false;
 		for (var i = 0; i < styles.length; i++) {
@@ -338,10 +338,10 @@ function testPlugins() {
 		}
 		TestHarness.assert(found, 'auto-destroy: CSS injected into DOM');
 
-		// Call _destroy
+		// Trigger _destroy()
 		api._destroy();
 
-		// Verify it's gone
+		// Confirm the style is gone
 		styles = document.querySelectorAll('style');
 		found = false;
 		for (var i = 0; i < styles.length; i++) {
@@ -350,7 +350,7 @@ function testPlugins() {
 		TestHarness.assert(!found, 'auto-destroy: CSS removed from DOM after _destroy()');
 	})();
 
-	// Auto-destroy: DOM event listeners removed
+	// Auto-destroy: _destroy removes DOM event listeners
 	(function() {
 		if (typeof EnginePlugins._buildApi !== 'function') return;
 		var api = EnginePlugins._buildApi();
@@ -360,7 +360,7 @@ function testPlugins() {
 		var handler = function() { keydownFired = true; };
 		api.input.onKeyDown(handler);
 
-		// Simulate keydown
+		// Fire a keydown event
 		document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
 		TestHarness.assert(keydownFired, 'auto-destroy: keydown listener fires before destroy');
 
@@ -371,21 +371,21 @@ function testPlugins() {
 	})();
 
 	// ============================================================
-	// Plugin params and resolved data
+	// Plugin parameters and resolved data
 	// ============================================================
 
-	// getPluginParams exists on both EnginePlugins and EngineConfig
+	// getPluginParams is available on both EnginePlugins and EngineConfig
 	TestHarness.assertType(EnginePlugins.getPluginParams, 'function', 'getPluginParams exists on EnginePlugins');
 	TestHarness.assertType(EngineConfig.getPluginParams, 'function', 'getPluginParams exists on EngineConfig');
 
-	// getPluginParams returns empty object for unknown plugin
+	// getPluginParams returns an empty object for an unknown plugin
 	(function() {
 		var params = EnginePlugins.getPluginParams('nonexistent_plugin_xyz');
 		TestHarness.assertDefined(params, 'getPluginParams returns object for unknown plugin');
 		TestHarness.assertEqual(Object.keys(params).length, 0, 'getPluginParams returns empty for unknown');
 	})();
 
-	// register() stores params declaration
+	// register() keeps the params declaration
 	(function() {
 		var testDesc = {
 			name: '__test_params_plugin__',
@@ -399,35 +399,35 @@ function testPlugins() {
 		EnginePlugins.register(testDesc);
 		TestHarness.assert(EnginePlugins.isLoaded('__test_params_plugin__'), 'params plugin registered');
 
-		// getPluginParams returns defaults when no resolved data
+		// With no resolved data, getPluginParams falls back to the declared defaults
 		var params = EnginePlugins.getPluginParams('__test_params_plugin__');
 		TestHarness.assertEqual(params.color, 'red', 'getPluginParams returns declared default for color');
 		TestHarness.assertEqual(params.size, 12, 'getPluginParams returns declared default for size');
 
-		// EngineConfig.getPluginParams delegates correctly
+		// EngineConfig.getPluginParams forwards to EnginePlugins correctly
 		var cfgParams = EngineConfig.getPluginParams('__test_params_plugin__');
 		TestHarness.assertEqual(cfgParams.color, 'red', 'EngineConfig.getPluginParams delegates correctly');
 	})();
 
-	// Session override merges on top
+	// A session override layers on top of the defaults
 	(function() {
 		EngineConfig.set('plugins.__test_params_plugin__.params.color', 'blue');
 		var params = EnginePlugins.getPluginParams('__test_params_plugin__');
 		TestHarness.assertEqual(params.color, 'blue', 'session override merges on top of default');
 		TestHarness.assertEqual(params.size, 12, 'non-overridden param keeps default');
-		// Clean up
+		// Clear the override afterward
 		EngineConfig.set('plugins.__test_params_plugin__.params.color', undefined);
 	})();
 
-	// getResolvedData returns null when no resolved_plugins.json loaded
+	// getResolvedData returns null when resolved_plugins.json hasn't loaded
 	(function() {
 		var data = EnginePlugins.getResolvedData();
-		// In test environment, resolved_plugins.json is not loaded, so data may be null
-		// This is the expected fallback behavior
+		// The test environment doesn't load resolved_plugins.json, so null is possible here
+		// That fallback is expected
 		TestHarness.assert(data === null || typeof data === 'object', 'getResolvedData returns null or object');
 	})();
 
-	// buildSettingsPanel creates Plugins section
+	// buildSettingsPanel creates the Plugins section
 	(function() {
 		var container = document.getElementById('player_settings');
 		if (!container) return;
@@ -437,7 +437,7 @@ function testPlugins() {
 		TestHarness.assertEqual(summary.textContent, 'Plugins', 'Plugins section has correct title');
 	})();
 
-	// Cleanup
+	// Clean up after the suite
 	window.localStorage.removeItem('aao_engine_config');
 	EngineConfig._init();
 }

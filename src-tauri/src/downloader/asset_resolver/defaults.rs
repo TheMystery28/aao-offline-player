@@ -6,10 +6,10 @@ use super::super::default_data::DefaultData;
 use super::super::{AssetRef, SitePaths};
 use super::helpers::*;
 
-/// Extract default sprite assets for characters used in the trial.
-/// Reads `default_profiles_nb` and `default_profiles_startup` from `default_data.js`
-/// to know how many sprites each default character has, then generates download URLs
-/// for every default sprite of every character base referenced in `trial_data.profiles`.
+/// Collect default sprite assets for the characters appearing in the trial.
+/// `default_profiles_nb` and `default_profiles_startup` from `default_data.js` give
+/// the sprite count for each default character, which this uses to build download
+/// URLs for every default sprite of every base referenced in `trial_data.profiles`.
 pub fn extract_default_sprite_assets(
     trial_data: &Value,
     site_paths: &SitePaths,
@@ -24,7 +24,7 @@ pub fn extract_default_sprite_assets(
     let mut assets: Vec<AssetRef> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
 
-    // Collect unique character bases from trial_data profiles
+    // Gather the unique character bases from the trial_data profiles
     let profiles = match trial_data["profiles"].as_array() {
         Some(arr) => arr,
         None => return Vec::new(),
@@ -42,7 +42,7 @@ pub fn extract_default_sprite_assets(
         bases_seen.insert(base.to_string());
     }
 
-    // For each unique base with default sprites, generate download URLs
+    // For every base that has default sprites, build the download URLs
     for base in &bases_seen {
         let count = match profiles_nb.get(base.as_str()) {
             Some(&n) if n > 0 => n,
@@ -52,21 +52,21 @@ pub fn extract_default_sprite_assets(
         for j in 1..=count {
             let sprite_name = format!("{}/{}.gif", base, j);
 
-            // Talking sprite
+            // The talking sprite
             add_internal(
                 &mut assets, &mut seen,
                 &site_paths.talking_path(), LocalPaths::talking(),
                 &sprite_name, "gif", "default_sprite_talking", true,
             );
 
-            // Still sprite
+            // The still sprite
             add_internal(
                 &mut assets, &mut seen,
                 &site_paths.still_path(), LocalPaths::still(),
                 &sprite_name, "gif", "default_sprite_still", true,
             );
 
-            // Startup sprite (only if this base/index has one)
+            // Startup sprite, only when this base and index have one
             let startup_key = format!("{}/{}", base, j);
             if profiles_startup.contains(&startup_key) {
                 add_internal(
@@ -81,12 +81,12 @@ pub fn extract_default_sprite_assets(
     assets
 }
 
-/// Extract default place assets (backgrounds and foreground objects) from `default_data.js`.
+/// Pull default place assets (backgrounds and foreground objects) from `default_data.js`.
 ///
-/// Default places (courtrooms, lobbies, detention centers, etc.) are built-in to the player
-/// with negative IDs. Their images are NOT in the trial data -- they're defined in
-/// `default_data.js` with paths like `defaults/images/defaultplaces/backgrounds/pw_courtroom.jpg`.
-/// The downloader must fetch these from the AAO server and store them locally.
+/// Default places (courtrooms, lobbies, detention centers, etc.) are built into the
+/// player with negative IDs. Their images are NOT in the trial data: they live in
+/// `default_data.js` with paths such as `defaults/images/defaultplaces/backgrounds/pw_courtroom.jpg`.
+/// The downloader has to fetch them from the AAO server and keep them locally.
 pub fn extract_default_place_assets(
     default_data: &DefaultData,
     site_paths: &SitePaths,
@@ -94,7 +94,7 @@ pub fn extract_default_place_assets(
     let mut assets: Vec<AssetRef> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
 
-    // Extract all image paths from the default_places variable.
+    // Pull all image paths out of the default_places variable.
     // Paths look like: defaults/images/defaultplaces/backgrounds/pw_courtroom.jpg
     //             or:  defaults/images/defaultplaces/foreground_objects/pw_courtroom_benches.gif
     let dp_server_bg = format!("{}backgrounds/", site_paths.defaultplaces_path());

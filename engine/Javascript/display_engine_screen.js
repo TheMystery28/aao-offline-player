@@ -1,28 +1,28 @@
 "use strict";
 /*
-Ace Attorney Online - Top screen display engine
+Ace Attorney Online - Top screen display manager
 
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'display_engine_screen',
 	dependencies : ['display_engine_globals', 'display_engine_text', 'display_engine_place', 'display_engine_characters', 'display_engine_popups', 'display_engine_locks', 'display_engine_cr_icons', 'display_engine_effects'],
 	init : function() {}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 
-//EXPORTED VARIABLES
+// Exported variables
 
-//EXPORTED FUNCTIONS
+// Exported functions
 function ScreenDisplay()
 {
 	var self = this;
 	self.render_buffer = new CallbackBuffer();
 	
-	// DOM structure
-	self.render = document.createElement('div'); // Parent element to be included in the page
+	// DOM layout
+	self.render = document.createElement('div'); // Root element that gets added to the page
 	addClass(self.render, 'display_engine_screen');
 	self.viewport = document.createElement('div');
 	addClass(self.viewport, 'viewport');
@@ -44,28 +44,28 @@ function ScreenDisplay()
 	addClass(self.overlay, 'overlay');
 	self.render.appendChild(self.overlay);
 	
-	self.currentPositionData = getPosition(POSITION_CENTER); // Current position of the screen. Center by default.
+	self.currentPositionData = getPosition(POSITION_CENTER); // Position of the screen, centered by default.
 	
-	// PRIVATE METHODS
+	// Private methods
 	
-	// Get a position by ID, handling dynamic positioning modes for the scene
+	// Look up a position by ID, including dynamic modes for the scene
 	self.getPosition = function(position_id, place_data, character_id)
 	{
 		switch(position_id)
 		{
-			case POSITION_NONE: // Align on talking : remove shift from character position
-				// Position of the currently talking character
+			case POSITION_NONE: // Align with the speaker: drop the character position's shift
+				// Position of the character who is currently talking
 				var character_position = self.characters_display.getCharacterPosition(character_id);
 				if(character_position)
 				{
-					// Remove shift
+					// Clear the shift
 					var target_position = objClone(character_position);
 					target_position.shift = 0;
 					return target_position;
 				}
 				else
 				{
-					// Talking character isn't on the scene : return current screen position
+					// The speaker isn't on screen, so keep the current screen position
 					return self.currentPositionData;
 				}
 				break;
@@ -75,7 +75,7 @@ function ScreenDisplay()
 				return character_position || self.currentPositionData;
 				break;
 			
-			case POSITION_DO_NOT_MOVE: // Current screen position
+			case POSITION_DO_NOT_MOVE: // Keep the current screen position
 				return self.currentPositionData;
 				break;
 			
@@ -85,7 +85,7 @@ function ScreenDisplay()
 		}
 	};
 	
-	// Set the position of the screen over the scene
+	// Position the screen over the scene
 	self.setScreenPosition = function(position, transition)
 	{
 		self.currentPositionData = position;
@@ -109,7 +109,7 @@ function ScreenDisplay()
 		
 		if(transition != TRANSITION_NO)
 		{
-			// If transition is enabled, set it up.
+			// Configure the transition when one is enabled.
 			var transition_duration = 0.5;
 			var timing_fct = null;
 			switch(transition)
@@ -133,9 +133,9 @@ function ScreenDisplay()
 		self.place_display.render.style.left = (aligned_leftpos - position.shift) + 'px';
 	};
 	
-	// PUBLIC METHODS
+	// Public methods
 	
-	// Attach variable environment
+	// Attach the variable environment
 	self.setVariableEnvironment = function(var_env)
 	{
 		return self.text_display.setVariableEnvironment(var_env);
@@ -145,79 +145,79 @@ function ScreenDisplay()
 		return self.text_display.getVariableEnvironment();
 	};
 	
-	// Load graphics a given frame
+	// Load the graphics for a frame
 	self.loadFrameGraphics = function(frame_data, clear_previous, callback)
 	{
 		if(clear_previous)
 		{
-			//if needed, remove all properties of the previous frame
+			// Clear the previous frame when requested
 			self.clearScreen();
 		}
 		
 		var place_data = getPlace(frame_data.place);
 		
-		//First, load the place.
+		// Start by loading the place.
 		var place_changed = self.place_display.setPlace(place_data, function(place_changed) {
-			// When place is loaded, set the position of the screen over the place (Transition only if did not change place).
+			// Once the place loads, position the screen over it; transition only when the place stayed the same.
 			self.setScreenPosition(self.getPosition(frame_data.place_position, place_data, frame_data.speaker_id), frame_data.place_transition * !place_changed);
-			// Update displayed CR icons, now that the position is updated, and auto-position can run properly.
+			// Refresh court record icons now that the position is updated and auto-positioning can run.
 			self.iconsUpdate();
 		});
 		
-		// Then load the popups
+		// Next, load the popups
 		self.popups_display.loadFramePopups(frame_data);
 		
-		// Then load the characters and callback
+		// Next, load characters and attach the callback
 		self.characters_display.loadFrameCharacters(frame_data, !place_changed, callback);
 		
-		// Then fade in or out
+		// Finally, update the fade
 		self.screenFadeUpdate(frame_data);
 	};
 	
-	// Load a given frame
+	// Load a frame
 	self.loadFrame = function(frame_data, clear_previous, callback)
 	{
-		// Init the textbox for this frame
+		// Prepare the textbox for this frame
 		self.text_display.initLoadFrame(frame_data);
 		
-		// Load the graphics from the frame
+		// Load the frame's graphics
 		self.loadFrameGraphics(frame_data, clear_previous, function() {
-			// Then play the text
+			// Then display the text
 			self.text_display.loadFrameText(frame_data, callback);
 		});
 	};
 	
-	// Clear all characters on screen
+	// Remove every character on screen
 	self.clearCharacters = function()
 	{
 		self.characters_display.removeCharacters();
 	};
 	
-	// Clear the place on the screen
+	// Clear the place on screen
 	self.unsetPlace = function()
 	{
 		self.place_display.unsetPlace();
 	};
 	
-	// Clear the textbox and stop typing
+	// Empty the textbox and halt typing
 	self.clearText = function()
 	{
 		self.text_display.clearText();
 	};
 	
-	// Clear all displayed CR icons
+	// Clear every court record icon on screen
 	self.clearIcons = function()
 	{
 		self.cr_icons_display.clearIcons();
 	};
 
-	// Clear the screen fade
+	// Remove the screen fade
 	self.clearScreenFade = function()
 	{
 		self.screen_fade_display.clearScreenFade();
 	};
 	
-	// Clear the whole screen
+	// Clear everything on screen
 	self.clearScreen = function()
 	{
 		self.clearCharacters();
@@ -227,25 +227,25 @@ function ScreenDisplay()
 		self.clearScreenFade();
 	};
 	
-	// Skip text typing
+	// Skip the typing animation
 	self.skip = function()
 	{
 		self.text_display.skip();
 	};
 	
-	// Set instant typing mode
+	// Enable or disable instant typing
 	self.setInstantMode = function(enabled)
 	{
 		self.text_display.setInstantMode(enabled);
 	};
 	
-	// Update visibility of all objects on current place
+	// Refresh visibility for every object in the current place
 	self.refreshPlaceObjects = function()
 	{
 		self.place_display.refreshObjects();
 	};
 	
-	// Manage CR icons displayed on screen
+	// Manage the court record icons displayed on screen
 	self.iconsChanges = new Object({
 		clear: false,
 		show: new Array()
@@ -287,7 +287,7 @@ function ScreenDisplay()
 		}
 	};
 	
-	// Export and restore state of screen display engine.
+	// Export and restore the screen display state.
 	Object.defineProperty(self, 'state', {
 		get: function()
 		{
@@ -306,7 +306,7 @@ function ScreenDisplay()
 		},
 		set: function(state)
 		{
-			// Setting the place display requires a callback for actions waiting on the place to load.
+			// Setting the place display needs a callback for actions that wait on it to load.
 			self.place_display.setPlace(getPlace(state.place.place_id), function(){
 				self.setScreenPosition(state.position);
 				self.cr_icons_display.state = state.cr_icons;
@@ -321,5 +321,5 @@ function ScreenDisplay()
 	});
 }
 
-//END OF MODULE
+// End of module
 Modules.complete('display_engine_screen');

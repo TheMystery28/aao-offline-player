@@ -1,12 +1,12 @@
 "use strict";
 /*
-Ace Attorney Online - Engine Configuration System
+Ace Attorney Online - Engine configuration system
 
-Centralized JSON config with localStorage persistence and live change events.
-ES2017 max — no import/export, no ES2018+ features.
+JSON configuration stored in one place, persisted to localStorage, with live change events.
+Targets ES2017: no import/export and no ES2018+ features.
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'engine_config',
 	dependencies : ['engine_events'],
@@ -16,7 +16,7 @@ Modules.load(new Object({
 	}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 
 var EngineConfig = (function() {
 	const STORAGE_KEY = 'aao_engine_config';
@@ -25,7 +25,7 @@ var EngineConfig = (function() {
 	let defaults = {};
 	let config = {};
 
-	// Deep clone a plain object/array (no functions, no circular refs)
+	// Deep clone a plain object or array without functions or circular references
 	function deepClone(obj) {
 		if (obj === null || typeof obj !== 'object') return obj;
 		if (Array.isArray(obj)) {
@@ -43,7 +43,7 @@ var EngineConfig = (function() {
 		return copy;
 	}
 
-	// Deep merge source into target (mutates target)
+	// Deep merge source into target, mutating target
 	function deepMerge(target, source) {
 		if (!source || typeof source !== 'object') return target;
 		const keys = Object.keys(source);
@@ -65,7 +65,7 @@ var EngineConfig = (function() {
 		return target;
 	}
 
-	// Traverse a dot-separated path on an object
+	// Walk a dot-separated path through an object
 	function getByPath(obj, dotpath) {
 		const parts = dotpath.split('.');
 		let current = obj;
@@ -78,7 +78,7 @@ var EngineConfig = (function() {
 		return current;
 	}
 
-	// Set a value at a dot-separated path on an object (creates intermediates)
+	// Set a value at a dot-separated path, creating intermediate objects
 	function setByPath(obj, dotpath, value) {
 		const parts = dotpath.split('.');
 		let current = obj;
@@ -91,7 +91,7 @@ var EngineConfig = (function() {
 		current[parts[parts.length - 1]] = value;
 	}
 
-	// Migrate old config keys to new names
+	// Rename legacy config keys
 	function migrateStorage(parsed) {
 		if (parsed.layout && parsed.layout.courtRecordPosition !== undefined) {
 			var mapping = { right: '1-2-3', left: '2-1-3', bottom: '12-3' };
@@ -101,18 +101,18 @@ var EngineConfig = (function() {
 			}
 			delete parsed.layout.courtRecordPosition;
 		}
-		// Remove defunct keys
+		// Drop keys that no longer exist
 		if (parsed.layout) {
 			delete parsed.layout.settingsPosition;
 			delete parsed.layout.fullWidth;
 		}
-		// Strip any stored keys that don't exist in current defaults.
-		// This auto-cleans stale keys from old versions.
+		// Remove stored keys that aren't present in the current defaults.
+		// This clears stale keys left by older versions.
 		pruneToDefaults(parsed, defaults, '');
 	}
 
-	// Recursively remove keys from obj that don't exist in reference.
-	// The 'plugins' namespace is protected — plugin config keys are never pruned.
+	// Recursively drop keys from obj that are missing in reference.
+	// The 'plugins' namespace is protected: plugin config keys are never pruned.
 	function pruneToDefaults(obj, reference, currentPath) {
 		if (!obj || typeof obj !== 'object' || !reference || typeof reference !== 'object') return;
 		var pathPrefix = currentPath ? currentPath + '.' : '';
@@ -120,7 +120,7 @@ var EngineConfig = (function() {
 		for (var i = 0; i < keys.length; i++) {
 			var key = keys[i];
 			var fullPath = pathPrefix + key;
-			// Skip pruning for the plugins namespace (plugin config is dynamic)
+			// Leave the plugins namespace alone because plugin config is dynamic
 			if (fullPath === 'plugins' || fullPath.indexOf('plugins.') === 0) {
 				continue;
 			}
@@ -133,7 +133,7 @@ var EngineConfig = (function() {
 		}
 	}
 
-	// Load localStorage overlay
+	// Load the localStorage overlay
 	function loadFromStorage() {
 		try {
 			const stored = window.localStorage.getItem(STORAGE_KEY);
@@ -147,7 +147,7 @@ var EngineConfig = (function() {
 		}
 	}
 
-	// Save current config diff to localStorage (only non-default values)
+	// Store only non-default values in localStorage
 	function saveToStorage() {
 		try {
 			const diff = getDiff(defaults, config);
@@ -161,7 +161,7 @@ var EngineConfig = (function() {
 		}
 	}
 
-	// Compute diff: returns object with only keys where config differs from defaults
+	// Compute the diff object, keeping only keys where config differs from defaults
 	function getDiff(base, current) {
 		if (base === current) return undefined;
 		if (base === null || current === null || typeof base !== 'object' || typeof current !== 'object') {
@@ -189,13 +189,13 @@ var EngineConfig = (function() {
 
 	return {
 		/**
-		 * Initialize: load defaults via sync XHR, overlay localStorage.
+		 * Initialize by loading defaults with a synchronous XHR and applying the localStorage overlay.
 		 * Called by module init.
 		 */
 		_init: function() {
 			try {
 				const xhr = new XMLHttpRequest();
-				xhr.open('GET', CONFIG_PATH, false); // synchronous
+				xhr.open('GET', CONFIG_PATH, false); // Synchronous request
 				xhr.send();
 				if (xhr.status === 200) {
 					defaults = JSON.parse(xhr.responseText);
@@ -212,16 +212,16 @@ var EngineConfig = (function() {
 		},
 
 		/**
-		 * Get a config value by dot-separated path.
+		 * Read a config value by dot-separated path.
 		 * @param {string} dotpath - e.g. 'controls.keyboard.proceed'
-		 * @returns {*} The value, or undefined if path doesn't exist
+		 * @returns {*} The value, or undefined when the path is missing
 		 */
 		get: function(dotpath) {
 			return getByPath(config, dotpath);
 		},
 
 		/**
-		 * Set a config value, persist to localStorage, emit config:changed.
+		 * Set a config value, save it to localStorage, and emit config:changed.
 		 * @param {string} dotpath - e.g. 'display.mute'
 		 * @param {*} value
 		 */
@@ -237,8 +237,8 @@ var EngineConfig = (function() {
 		},
 
 		/**
-		 * Reset a config path to its default value, or reset all if no path given.
-		 * @param {string} [dotpath] - If omitted, resets entire config
+		 * Reset one config path to its default value, or everything when no path is given.
+		 * @param {string} [dotpath] - When omitted, resets the entire config
 		 */
 		reset: function(dotpath) {
 			if (dotpath) {
@@ -256,7 +256,7 @@ var EngineConfig = (function() {
 		},
 
 		/**
-		 * Get the full config object (deep clone to prevent mutation).
+		 * Return a deep clone of the full config object so callers can't mutate it.
 		 * @returns {Object}
 		 */
 		getAll: function() {
@@ -264,7 +264,7 @@ var EngineConfig = (function() {
 		},
 
 		/**
-		 * Get the default value for a dot-path.
+		 * Read the default value for a dot-path.
 		 * @param {string} dotpath
 		 * @returns {*}
 		 */
@@ -273,8 +273,8 @@ var EngineConfig = (function() {
 		},
 
 		/**
-		 * Deep merge a case-specific config overlay. NOT persisted to localStorage.
-		 * Used for case-bundled config in .aaocase ZIP files.
+		 * Deep merge a case-specific config overlay without persisting it to localStorage.
+		 * Used for config bundled inside .aaocase ZIP files.
 		 * @param {Object} caseConfig
 		 */
 		loadCaseConfig: function(caseConfig) {
@@ -287,8 +287,8 @@ var EngineConfig = (function() {
 		},
 
 		/**
-		 * Get resolved plugin params (delegates to EnginePlugins.getPluginParams).
-		 * Convenience method so plugins can call config.getPluginParams(name).
+		 * Read resolved plugin params by delegating to EnginePlugins.getPluginParams.
+		 * This lets plugins call config.getPluginParams(name).
 		 */
 		getPluginParams: function(name) {
 			if (typeof EnginePlugins !== 'undefined' && EnginePlugins.getPluginParams) {
@@ -299,11 +299,11 @@ var EngineConfig = (function() {
 	};
 })();
 
-//EXPORTED VARIABLES
+// Exported variables
 
 
-//EXPORTED FUNCTIONS
+// Exported functions
 
 
-//END OF MODULE
+// End of module
 Modules.complete('engine_config');

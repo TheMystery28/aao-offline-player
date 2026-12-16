@@ -47,7 +47,7 @@ fn test_import_aaoffline_with_default_sprites() {
     let source = tempfile::tempdir().unwrap();
     let engine = tempfile::tempdir().unwrap();
 
-    // HTML with getDefaultSpriteUrl override (like aaoffline downloader produces)
+    // HTML carrying a getDefaultSpriteUrl override, as the aaoffline downloader emits it
     let html = r#"<html>
 <script>
 var trial_information = {"author":"Test","author_id":1,"can_read":true,"can_write":false,"format":"Def6","id":77777,"language":"en","last_edit_date":1000000,"sequence":null,"title":"Sprite Test"};
@@ -73,9 +73,9 @@ return 'data:image/gif;base64,'
     let manifest = import_aaoffline(source.path(), engine.path(), None, None).unwrap().manifest;
     assert_eq!(manifest.case_id, 77777);
     assert_eq!(manifest.assets.shared_defaults, 3, "Should have 3 default sprites");
-    assert_eq!(manifest.assets.case_specific, 4); // icon + 3 sprite files in assets/
+    assert_eq!(manifest.assets.case_specific, 4); // One icon plus 3 sprite files in assets/
 
-    // Verify default sprites were copied to the right locations
+    // Check that default sprites landed in the right places
     assert!(engine.path().join("defaults/images/chars/Phoenix/1.gif").exists(),
         "talking sprite should exist");
     assert!(engine.path().join("defaults/images/charsStill/Phoenix/1.gif").exists(),
@@ -97,7 +97,7 @@ fn test_import_aaoffline_full() {
     let source = tempfile::tempdir().unwrap();
     let engine = tempfile::tempdir().unwrap();
 
-    // Create a minimal index.html
+    // Write a minimal index.html
     let html = r#"<html>
 <script>
 var trial_information = {"author":"Tester","author_id":1,"can_read":true,"can_write":false,"format":"Def6","id":99999,"language":"fr","last_edit_date":1000000,"sequence":null,"title":"Import Test"};
@@ -106,7 +106,7 @@ var initial_trial_data = {"profiles":[0,{"icon":"assets/icon.png","short_name":"
 </html>"#;
     fs::write(source.path().join("index.html"), html).unwrap();
 
-    // Create assets
+    // Create the asset files
     let assets_dir = source.path().join("assets");
     fs::create_dir_all(&assets_dir).unwrap();
     fs::write(assets_dir.join("icon.png"), "fake png data").unwrap();
@@ -121,7 +121,7 @@ var initial_trial_data = {"profiles":[0,{"icon":"assets/icon.png","short_name":"
     assert_eq!(manifest.assets.total_downloaded, 2);
     assert!(manifest.failed_assets.is_empty());
 
-    // Verify files were created
+    // Check that the files were created
     let case_dir = engine.path().join("case/99999");
     assert!(case_dir.join("manifest.json").exists());
     assert!(case_dir.join("trial_info.json").exists());
@@ -129,7 +129,7 @@ var initial_trial_data = {"profiles":[0,{"icon":"assets/icon.png","short_name":"
     assert!(case_dir.join("assets/icon.png").exists());
     assert!(case_dir.join("assets/bg.jpg").exists());
 
-    // Verify URL rewriting in trial_data
+    // Check the rewritten URLs in trial_data
     let data_str = fs::read_to_string(case_dir.join("trial_data.json")).unwrap();
     let data: serde_json::Value = serde_json::from_str(&data_str).unwrap();
     assert_eq!(
@@ -138,7 +138,7 @@ var initial_trial_data = {"profiles":[0,{"icon":"assets/icon.png","short_name":"
     );
 }
 
-/// Integration test: parse the REAL aaoffline download if present.
+/// Integration test that parses the real aaoffline download when it's present.
 #[test]
 fn test_parse_real_aaoffline_download() {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -156,7 +156,7 @@ fn test_parse_real_aaoffline_download() {
 
     let html = fs::read_to_string(source_dir.join("index.html")).unwrap();
 
-    // Parse trial_information
+    // Read trial_information
     let info = extract_trial_information(&html).unwrap();
     assert_eq!(info.id, 102059);
     assert_eq!(info.title, "Ace Prosecutor Zero 1 | A Trial in the Rain");
@@ -164,7 +164,7 @@ fn test_parse_real_aaoffline_download() {
     assert_eq!(info.language, "en");
     assert_eq!(info.format, "Def6");
 
-    // Parse trial_data (large JSON)
+    // Read the large trial_data JSON
     let data = extract_trial_data(&html).unwrap();
     assert!(data["frames"].is_array());
     assert!(data["profiles"].is_array());
@@ -173,20 +173,20 @@ fn test_parse_real_aaoffline_download() {
     let profiles = data["profiles"].as_array().unwrap();
     assert!(profiles.len() > 5, "Expected several profiles, got {}", profiles.len());
 
-    // Verify asset references exist in the parsed data
-    // Profile icons should reference assets/
-    let first_profile = &profiles[1]; // skip the 0 sentinel
+    // Check the asset references in the parsed data
+    // Profile icons are expected to point at assets/
+    let first_profile = &profiles[1]; // Profile 0 is a sentinel, so take the first real profile
     let icon = first_profile["icon"].as_str().unwrap_or("");
     assert!(icon.starts_with("assets/"), "Profile icon should start with 'assets/', got: {}", icon);
 
-    // Full import test into a temp dir
+    // Run a full import into a temp dir
     let engine = tempfile::tempdir().unwrap();
     let manifest = import_aaoffline(&source_dir, engine.path(), None, None).unwrap().manifest;
     assert_eq!(manifest.case_id, 102059);
     assert!(manifest.assets.total_downloaded > 300, "Expected 300+ assets, got {}", manifest.assets.total_downloaded);
     assert!(manifest.assets.total_size_bytes > 10_000_000, "Expected 10MB+ of assets");
 
-    // Verify trial_data was rewritten correctly
+    // Check that trial_data was rewritten correctly
     let case_dir = engine.path().join("case/102059");
     let data_str = fs::read_to_string(case_dir.join("trial_data.json")).unwrap();
     assert!(data_str.contains("case/102059/assets/"), "URLs should be rewritten to case/102059/assets/");
@@ -206,17 +206,17 @@ var initial_trial_data = {"frames":[0]};
 </html>"#;
     fs::write(source.path().join("index.html"), html).unwrap();
 
-    // First import succeeds
+    // The first import should succeed
     let _ = import_aaoffline(source.path(), engine.path(), None, None).unwrap();
 
-    // Second import should fail (duplicate)
+    // A second import should fail as a duplicate
     let result = import_aaoffline(source.path(), engine.path(), None, None);
     assert!(result.is_err());
     assert!(result.unwrap_err().to_string().contains("already exists"));
 }
 
-/// Regression: filenames with URL-unsafe characters (like +, #, &) must be
-/// sanitized during import so they can be served over HTTP without issues.
+/// Regression: import sanitizes filenames with URL-unsafe characters (like +, #, &)
+/// so they can be served over HTTP without trouble.
 #[test]
 fn test_import_aaoffline_sanitizes_filenames() {
     let source = tempfile::tempdir().unwrap();
@@ -232,7 +232,7 @@ var initial_trial_data = {"frames":[0],"profiles":[0,{"icon":"assets/pioggia+car
 
     let assets_dir = source.path().join("assets");
     fs::create_dir_all(&assets_dir).unwrap();
-    // Files with problematic characters
+    // Files with troublesome characters
     fs::write(assets_dir.join("pioggia+car-123.png"), "img data").unwrap();
     fs::write(assets_dir.join("file#with&special-456.mp3"), "audio data").unwrap();
     fs::write(assets_dir.join("normal-file-789.gif"), "gif data").unwrap();
@@ -240,31 +240,31 @@ var initial_trial_data = {"frames":[0],"profiles":[0,{"icon":"assets/pioggia+car
     let manifest = import_aaoffline(source.path(), engine.path(), None, None).unwrap().manifest;
     let case_dir = engine.path().join("case/55555");
 
-    // Sanitized files should exist (+ -> -, # -> -, & -> -)
+    // Sanitized files should exist (+ becomes -, # becomes -, & becomes -)
     assert!(case_dir.join("assets/pioggia-car-123.png").exists(),
         "File with + should be renamed with - on disk");
     assert!(case_dir.join("assets/file-with-special-456.mp3").exists(),
         "File with # and & should be renamed with - on disk");
-    // Normal files should be unchanged
+    // A normal filename stays as it is
     assert!(case_dir.join("assets/normal-file-789.gif").exists(),
         "Normal file should keep its name");
 
-    // Original unsanitized names should NOT exist
+    // The original unsanitized names must not exist
     assert!(!case_dir.join("assets/pioggia+car-123.png").exists(),
         "Original file with + should not exist");
 
-    // trial_data.json should reference sanitized filenames
+    // trial_data.json points at the sanitized filenames
     let data_str = fs::read_to_string(case_dir.join("trial_data.json")).unwrap();
     assert!(data_str.contains("case/55555/assets/pioggia-car-123.png"),
         "trial_data.json should reference the sanitized filename");
     assert!(!data_str.contains("pioggia+car"),
         "trial_data.json should not contain the unsanitized filename");
 
-    // Manifest asset_map should map old -> new names
+    // The manifest asset_map maps old names to new ones
     assert_eq!(manifest.assets.total_downloaded, 3);
 }
 
-/// Regression: sanitize_imported_filename must handle all URL-unsafe characters.
+/// Regression: sanitize_imported_filename handles every URL-unsafe character.
 #[test]
 fn test_sanitize_imported_filename() {
     assert_eq!(sanitize_imported_filename("pioggia+car-123.mp3"), "pioggia-car-123.mp3");
@@ -272,28 +272,28 @@ fn test_sanitize_imported_filename() {
     assert_eq!(sanitize_imported_filename("a&b=c-789.gif"), "a-b-c-789.gif");
     assert_eq!(sanitize_imported_filename("100%done-111.jpg"), "100-done-111.jpg");
     assert_eq!(sanitize_imported_filename("normal-file_ok-222.mp3"), "normal-file_ok-222.mp3");
-    // Already-safe filenames should be unchanged
+    // Already-safe filenames pass through untouched
     assert_eq!(sanitize_imported_filename("safe-name-333.png"), "safe-name-333.png");
 }
 
 #[test]
 fn test_sanitize_imported_filename_preserves_extension_case() {
-    // Extension should be lowercased
+    // The extension gets lowercased
     assert_eq!(sanitize_imported_filename("image.PNG"), "image.png");
     assert_eq!(sanitize_imported_filename("music.MP3"), "music.mp3");
     assert_eq!(sanitize_imported_filename("sprite.GIF"), "sprite.gif");
     assert_eq!(sanitize_imported_filename("normal.jpg"), "normal.jpg");
-    // Mixed case extension
+    // Mixed-case extension
     assert_eq!(sanitize_imported_filename("file.JpG"), "file.jpg");
 }
 
-/// sanitize_imported_filename with no extension should return sanitized name only.
+/// sanitize_imported_filename returns only the sanitized name when there's no extension.
 #[test]
 fn test_sanitize_imported_filename_no_extension() {
     assert_eq!(sanitize_imported_filename("filename"), "filename");
     assert_eq!(sanitize_imported_filename("file+name"), "file-name");
     assert_eq!(sanitize_imported_filename("a&b#c"), "a-b-c");
-    // Name with only invalid characters
+    // A name made only of invalid characters
     assert_eq!(sanitize_imported_filename("+++"), "---");
 }
 
@@ -365,15 +365,15 @@ var default_places = [
 ];
 "#;
     let mappings = extract_default_place_mappings(html);
-    // Only assets/ paths are extracted, not Ressources/ paths
+    // Only assets/ paths get extracted, not Ressources/ paths
     assert_eq!(mappings.len(), 2);
 
-    // Background (no _benches/_glass/_bench-/detention_center gif)
+    // Background: no _benches, _glass, _bench-, or detention_center gif marker
     assert_eq!(mappings[0].asset_path, "assets/aj_courtroom-16637394819900123171.jpg");
     assert!(mappings[0].dest_path.contains("backgrounds"));
     assert!(mappings[0].dest_path.contains("aj_courtroom.jpg"));
 
-    // Foreground (_benches suffix)
+    // Foreground because of the _benches suffix
     assert_eq!(mappings[1].asset_path, "assets/aj_courtroom_benches-98765432101234567.gif");
     assert!(mappings[1].dest_path.contains("foreground_objects"));
     assert!(mappings[1].dest_path.contains("aj_courtroom_benches.gif"));
@@ -390,7 +390,7 @@ fn test_copy_default_sprites() {
     let source = tempfile::tempdir().unwrap();
     let engine = tempfile::tempdir().unwrap();
 
-    // Create fake asset files
+    // Create stand-in asset files
     let assets_dir = source.path().join("assets");
     fs::create_dir_all(&assets_dir).unwrap();
     fs::write(assets_dir.join("1-abc.gif"), b"talking_gif").unwrap();
@@ -407,17 +407,17 @@ fn test_copy_default_sprites() {
     assert_eq!(copied, 3);
     assert!(bytes > 0);
 
-    // Verify files were placed correctly
+    // Check that the files landed in the right places
     assert!(engine.path().join("defaults/images/chars/Phoenix/1.gif").exists());
     assert!(engine.path().join("defaults/images/charsStill/Phoenix/1.gif").exists());
     assert!(engine.path().join("defaults/images/charsStartup/Edgeworth/3.gif").exists());
 
-    // Running again should skip existing files
+    // A second run should skip files that already exist
     let (copied2, _) = copy_default_sprites(&mappings, source.path(), engine.path());
     assert_eq!(copied2, 0);
 }
 
-// --- Batch import tests ---
+// --- Tests for batch import ---
 
 fn make_aaoffline_case(dir: &std::path::Path, case_id: u32, title: &str) {
     fs::create_dir_all(dir).unwrap();
@@ -456,15 +456,15 @@ fn test_import_aaoffline_batch_skips_existing() {
     let source = tempfile::tempdir().unwrap();
     let engine = tempfile::tempdir().unwrap();
 
-    // Import case1 first
+    // Import case1 on its own first
     make_aaoffline_case(&source.path().join("case1"), 70010, "Already There");
     let _ = import_aaoffline(&source.path().join("case1"), engine.path(), None, None).unwrap();
 
-    // Now batch import case1 + case2
+    // Now batch import case1 and case2 together
     make_aaoffline_case(&source.path().join("case2"), 70011, "New Case");
     let result = import_aaoffline_batch(source.path(), engine.path(), None, None, None).unwrap();
 
-    // case1 silently skipped (already exists), case2 succeeds
+    // case1 is skipped quietly because it already exists, while case2 succeeds
     assert_eq!(result.batch_manifests.len(), 1, "Only new case should be in manifests");
     assert_eq!(result.batch_manifests[0].case_id, 70011);
 }
@@ -474,9 +474,9 @@ fn test_import_aaoffline_batch_with_root_and_subfolders() {
     let source = tempfile::tempdir().unwrap();
     let engine = tempfile::tempdir().unwrap();
 
-    // Root case (index.html in parent dir)
+    // Root case: index.html sits in the parent dir
     make_aaoffline_case(source.path(), 70020, "Root Case");
-    // Subfolder case
+    // A case in a subfolder
     make_aaoffline_case(&source.path().join("sub1"), 70021, "Sub Case");
 
     let result = import_aaoffline_batch(source.path(), engine.path(), None, None, None).unwrap();
@@ -497,9 +497,9 @@ fn test_import_aaoffline_batch_empty_folder() {
     assert!(result.unwrap_err().to_string().contains("No index.html found"));
 }
 
-// --- Test collection data validation ---
+// --- Collection data validation ---
 
-/// Helper: path to test data directory.
+/// Helper that returns the path to the test data directory.
 fn test_data_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .parent()
@@ -507,7 +507,7 @@ fn test_data_dir() -> PathBuf {
         .join("test-data")
 }
 
-/// All 6 test manifests should be valid with correct sequence metadata.
+/// All 6 test manifests should be valid and carry the right sequence metadata.
 #[test]
 fn test_collection_manifests_valid() {
     let base = test_data_dir();
@@ -537,7 +537,7 @@ fn test_collection_manifests_valid() {
     }
 }
 
-/// Collection A Part 1: last frame has GameOver with action=val=1 (explicit next).
+/// Collection A Part 1: the last frame has GameOver with action=val=1, an explicit next.
 #[test]
 fn test_collection_a_part1_has_gameover_next() {
     let data_str = fs::read_to_string(
@@ -551,7 +551,7 @@ fn test_collection_a_part1_has_gameover_next() {
     assert_eq!(last["action_parameters"]["global"]["action"], "val=1");
 }
 
-/// Collection A Part 2: no GameOver (destination part, just runs out).
+/// Collection A Part 2: no GameOver, since it's the destination part and just runs out.
 #[test]
 fn test_collection_a_part2_no_gameover() {
     let data_str = fs::read_to_string(
@@ -566,7 +566,7 @@ fn test_collection_a_part2_no_gameover() {
     }
 }
 
-/// Collection B Part 1: last frame has GameOver with action=val=0 (end and do nothing).
+/// Collection B Part 1: the last frame has GameOver with action=val=0, which ends without moving on.
 #[test]
 fn test_collection_b_part1_has_gameover_end() {
     let data_str = fs::read_to_string(
@@ -580,7 +580,7 @@ fn test_collection_b_part1_has_gameover_end() {
     assert_eq!(last["action_parameters"]["global"]["action"], "val=0");
 }
 
-/// Collection C Part 1: no GameOver at all -- just runs out of frames.
+/// Collection C Part 1: no GameOver at all; it just runs out of frames.
 #[test]
 fn test_collection_c_part1_no_gameover() {
     let data_str = fs::read_to_string(
@@ -595,7 +595,7 @@ fn test_collection_c_part1_no_gameover() {
     }
 }
 
-/// Export/import roundtrip for each test collection.
+/// Roundtrip each test collection through export and import.
 #[test]
 fn test_export_import_collections_roundtrip() {
     let base = test_data_dir();
@@ -610,7 +610,7 @@ fn test_export_import_collections_roundtrip() {
         let engine_import = tempfile::tempdir().unwrap();
         let tmp = tempfile::tempdir().unwrap();
 
-        // Copy test data into engine_export
+        // Copy the test data into engine_export
         for &id in ids {
             let src = base.join(folder).join(id.to_string());
             let dst = engine_export.path().join("case").join(id.to_string());
@@ -623,7 +623,7 @@ fn test_export_import_collections_roundtrip() {
             }
         }
 
-        // Build sequence list
+        // Build the sequence list
         let seq_list: Vec<serde_json::Value> = ids.iter().map(|&id| {
             let m = read_manifest(
                 &engine_export.path().join("case").join(id.to_string())
@@ -638,11 +638,11 @@ fn test_export_import_collections_roundtrip() {
         ).unwrap();
         assert!(size > 0, "{} export should have non-zero size", folder);
 
-        // Import
+        // Import it back
         let manifest = import_aaocase_zip(&export_path, engine_import.path(), None, None).unwrap().manifest;
         assert_eq!(manifest.case_id, ids[0], "{} first case should match", folder);
 
-        // Verify all parts present
+        // Check that every part is present
         for &id in ids {
             let case_dir = engine_import.path().join("case").join(id.to_string());
             assert!(case_dir.join("manifest.json").exists(),
@@ -653,9 +653,9 @@ fn test_export_import_collections_roundtrip() {
     }
 }
 
-// --- Integration test: import then verify all assets exist on disk ---
+// --- Integration test: import, then check every asset on disk ---
 
-/// Walk a JSON value collecting all string values that look like server asset paths.
+/// Walk a JSON value and collect every string that looks like a server asset path.
 fn collect_asset_paths(value: &serde_json::Value, paths: &mut Vec<String>) {
     match value {
         serde_json::Value::String(s) => {
@@ -678,7 +678,7 @@ fn test_import_aaoffline_all_trial_data_assets_exist_on_disk() {
     let source = tempfile::tempdir().unwrap();
     let engine = tempfile::tempdir().unwrap();
 
-    // Create an aaoffline source with multiple asset types in trial_data
+    // Build an aaoffline source with several asset types in trial_data
     let html = r#"<html>
 <script>
 var trial_information = {"author":"IntegrationTester","author_id":1,"can_read":true,"can_write":false,"format":"Def6","id":80001,"language":"en","last_edit_date":1000000,"sequence":null,"title":"Integration Test"};
@@ -699,7 +699,7 @@ var initial_trial_data = {
 </html>"#;
     fs::write(source.path().join("index.html"), html).unwrap();
 
-    // Create actual asset files
+    // Write out the asset files
     let assets_dir = source.path().join("assets");
     fs::create_dir_all(&assets_dir).unwrap();
     fs::write(assets_dir.join("icon-abc.png"), b"fake png data 1").unwrap();
@@ -707,23 +707,23 @@ var initial_trial_data = {
     fs::write(assets_dir.join("track-ghi.mp3"), b"fake mp3 data 3").unwrap();
     fs::write(assets_dir.join("sfx-jkl.wav"), b"fake wav data 4").unwrap();
 
-    // Import
+    // Run the import
     let output = import_aaoffline(source.path(), engine.path(), None, None).unwrap();
     assert_eq!(output.manifest.case_id, 80001);
     assert_eq!(output.manifest.assets.total_downloaded, 4);
 
-    // Read the imported trial_data.json
+    // Read back the imported trial_data.json
     let case_dir = engine.path().join("case/80001");
     let td_text = fs::read_to_string(case_dir.join("trial_data.json")).unwrap();
     let td: serde_json::Value = serde_json::from_str(&td_text).unwrap();
 
-    // Collect all server paths from trial_data
+    // Gather every server path in trial_data
     let mut asset_paths = Vec::new();
     collect_asset_paths(&td, &mut asset_paths);
 
     assert!(!asset_paths.is_empty(), "trial_data should contain asset paths");
 
-    // Every path referenced in trial_data must exist on disk
+    // Each path referenced in trial_data needs a file on disk
     for path in &asset_paths {
         assert!(
             engine.path().join(path).is_file(),
@@ -739,13 +739,13 @@ fn test_import_aaoffline_deduped_assets_exist_on_disk() {
     let source = tempfile::tempdir().unwrap();
     let engine = tempfile::tempdir().unwrap();
 
-    // Pre-create an existing case with a matching asset (to trigger dedup)
+    // Pre-create a case with a matching asset so dedup gets triggered
     let existing_content = b"shared audio content";
     let existing_case_dir = engine.path().join("case/79999");
     fs::create_dir_all(existing_case_dir.join("assets")).unwrap();
     fs::write(existing_case_dir.join("assets/shared-sound.mp3"), existing_content).unwrap();
 
-    // Create a minimal manifest for the existing case
+    // Write a minimal manifest for the existing case
     let manifest = crate::downloader::manifest::CaseManifest {
         case_id: 79999,
         title: "Existing".to_string(),
@@ -769,14 +769,14 @@ fn test_import_aaoffline_deduped_assets_exist_on_disk() {
     crate::downloader::manifest::write_manifest(&manifest, &existing_case_dir).unwrap();
     fs::write(existing_case_dir.join("trial_data.json"), r#"{"frames":[0],"profiles":[0,{"custom_sprites":[{"talking":"case/79999/assets/shared-sound.mp3","still":"","startup":""}]}]}"#).unwrap();
 
-    // Register existing case asset in dedup index, then drop to release write lock
+    // Register the existing case asset in the dedup index, then drop the handle to release the write lock
     {
         let index = crate::downloader::dedup::DedupIndex::open(engine.path()).unwrap();
         let hash = xxhash_rust::xxh3::xxh3_64(existing_content);
         index.register("case/79999/assets/shared-sound.mp3", existing_content.len() as u64, hash).unwrap();
     }
 
-    // Create aaoffline source with an asset that matches the existing one
+    // Build an aaoffline source whose asset matches the existing one
     let html = r#"<html>
 <script>
 var trial_information = {"author":"DedupTester","author_id":1,"can_read":true,"can_write":false,"format":"Def6","id":80002,"language":"en","last_edit_date":1000000,"sequence":null,"title":"Dedup Integration Test"};
@@ -798,12 +798,12 @@ var initial_trial_data = {
     fs::create_dir_all(&assets_dir).unwrap();
     fs::write(assets_dir.join("shared-sound.mp3"), existing_content).unwrap();
 
-    // Import — should trigger dedup (same content as existing case)
+    // Import it; the matching content should trigger dedup
     let output = import_aaoffline(source.path(), engine.path(), None, None).unwrap();
     assert_eq!(output.manifest.case_id, 80002);
     assert!(output.dedup_saved_bytes > 0, "Should have deduped at least 1 file");
 
-    // Read trial_data and verify all referenced paths exist on disk
+    // Read trial_data and check that every referenced path exists on disk
     let case_dir = engine.path().join("case/80002");
     let td_text = fs::read_to_string(case_dir.join("trial_data.json")).unwrap();
     let td: serde_json::Value = serde_json::from_str(&td_text).unwrap();
@@ -820,7 +820,7 @@ var initial_trial_data = {
         );
     }
 
-    // The deduped asset should point to defaults/shared/, not case/80002/assets/
+    // The deduped asset belongs under defaults/shared/, not case/80002/assets/
     let manifest = crate::downloader::manifest::read_manifest(&case_dir).unwrap();
     let shared_path = &manifest.asset_map["assets/shared-sound.mp3"];
     assert!(

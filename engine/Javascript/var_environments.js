@@ -1,10 +1,10 @@
 "use strict";
 /*
-Ace Attorney Online - Variable environments
+Ace Attorney Online - Scoped variable environments
 
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'var_environments',
 	dependencies : [],
@@ -16,13 +16,13 @@ Modules.load(new Object({
 	}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 
 
-//EXPORTED VARIABLES
+// Exported variables
 var global_env;
 
-//EXPORTED FUNCTIONS
+// Exported functions
 function VariableEnvironment(next_env)
 {
 	this.vars = new Object();
@@ -85,5 +85,5 @@ function VariableEnvironment(next_env)
 	};
 }
 
-//END OF MODULE
+// End of module
 Modules.complete('var_environments');

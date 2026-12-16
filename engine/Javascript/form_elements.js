@@ -1,24 +1,24 @@
 "use strict";
 /*
-Ace Attorney Online - Generate form elements
+Ace Attorney Online - Form element generators
 
-A form element provides the following interface methods :
-	- getValue(), returning the current value
-	- setValue(new_val) setting the current value
-	- canBe(test_value) check whether the field can accept a given value
-	- getName(), returning the name of the field
-	- setName(new_name), setting the name of the field
+A form element exposes these interface methods:
+	- getValue(), which returns the current value
+	- setValue(new_val), which sets the current value
+	- canBe(test_value), which checks whether the field accepts a given value
+	- getName(), which returns the field's name
+	- setName(new_name), which sets the field's name
 
-When created, a form element must already have a valid default value, so getValue() can be called right away.
+When created, a form element must already hold a valid default value, so getValue() can be called right away.
 
-A form element provides the following events :
-	- change : the value of the element has been changed, and can be read by getValue();
-	- focus : the form element has taken focus
-	- blur : the form element has lost focus
+A form element exposes these events:
+	- change : the element's value changed and getValue() now returns the new value;
+	- focus : the form element gained focus
+	- blur : the form element lost focus
 
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'form_elements',
 	dependencies : ['form_select', 'events', 'objects', 'nodes'],
@@ -34,7 +34,7 @@ Modules.load(new Object({
 		registerFormElementGenerator('percent', createIntegerInput.bind(undefined, true, 100));
 		
 		registerFormElementGenerator('string', createStringInput);
-		registerFormElementGenerator('word', createStringInput); // TODO : enforce only one word
+		registerFormElementGenerator('word', createStringInput); // TODO : restrict input to a single word
 		registerFormElementGenerator('uri', createUriInput);
 		registerFormElementGenerator('image_uri', createImageUriInput);
 		registerFormElementGenerator('sound_uri', createSoundUriInput);
@@ -47,7 +47,7 @@ Modules.load(new Object({
 	}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 var form_element_generators = new Object();
 
 function createCheckBox()
@@ -73,7 +73,7 @@ function createCheckBox()
 	return element;
 }
 
-// String checkbox uses strings ("true", "false") instead of real boolean values
+// String checkboxes use "true" and "false" strings rather than real booleans
 function createStringCheckBox()
 {
 	var element = document.createElement('input');
@@ -251,7 +251,7 @@ function createExpressionInput()
 	
 	function checkSyntax()
 	{
-		//check if the expression syntax is correct
+		// Check whether the expression syntax is valid
 		var expr = element.getValue();
 		
 		try
@@ -275,15 +275,15 @@ function createExpressionInput()
 	return element;
 }
 
-// Returns an object with info about the URI, or null if cannot parse correctly
+// Return an object describing the URI, or null when parsing fails
 function parseUri(uri)
 {
-	// Parse top level according to http://tools.ietf.org/html/rfc3986
+	// Parse the top level per http://tools.ietf.org/html/rfc3986
 	var scheme_regexp = '[a-zA-Z][a-zA-Z0-9+.-]*';
 	var unreserved_chars = 'a-zA-Z0-9_~.-';
 	var sub_delims_chars = '!$&\'()*+,;=';
 	var pct_encoded_regexp = '%[0-9A-Fa-f]{2}';
-	var pchar_regexp = '(?:[:@ ' + sub_delims_chars + unreserved_chars + ']|' + pct_encoded_regexp + ')'; // Space isn't accepted as per the spec, but UAs accept them by automatically urlencoding them
+	var pchar_regexp = '(?:[:@ ' + sub_delims_chars + unreserved_chars + ']|' + pct_encoded_regexp + ')'; // The spec rejects spaces, but user agents accept them by URL-encoding automatically
 	var basic_uri_regexp = '^(' + scheme_regexp + '):(.*?)(?:\\?((?:' + pchar_regexp + ' | [?/])*))?(?:#((?:' + pchar_regexp + ' | [?/])*))?$';
 	
 	var basicUriReg = new RegExp(basic_uri_regexp);
@@ -307,8 +307,8 @@ function parseUri(uri)
 			case 'http':
 			case 'https':
 			case 'ftp':
-				// Parse URL hier_part more or less according to http://tools.ietf.org/html/rfc3986
-				// (Only allow absolute URL with authority defined, starting with //)
+				// Parse the URL hier_part roughly per http://tools.ietf.org/html/rfc3986
+				// Allow only absolute URLs with an authority, starting with //
 				
 				var reg_name_regexp = '(?:[' + sub_delims_chars + unreserved_chars + ']|' + pct_encoded_regexp + ')*';
 				var file_url_hier_part_regexp = '^//(?:([\\w.]+:)*@)?(' + reg_name_regexp + ')?(?::(\\d*))?((?:/' + pchar_regexp + '*)*)$';
@@ -336,13 +336,13 @@ function parseUri(uri)
 				}
 				else
 				{
-					return null; // Can not parse URL correctly
+					return null; // The URL couldn't be parsed
 				}
 				
 				break;
 			
 			case 'data':
-				// Parse Data URI hier_part (more or less) according to http://tools.ietf.org/html/rfc2397
+				// Parse the Data URI hier_part roughly per http://tools.ietf.org/html/rfc2397
 				
 				var data_uri_hier_part_regexp = '^((\\w+)/(\\w+))?(;\\w+=[^;]*)*(;base64)?,(.*)$';
 				var dataUriReg = new RegExp(data_uri_hier_part_regexp);
@@ -364,7 +364,7 @@ function parseUri(uri)
 				}
 				else
 				{
-					return null; // Can not parse URI correctly
+					return null; // The URI couldn't be parsed
 				}
 				
 				break;
@@ -384,7 +384,7 @@ function createUriInput()
 	
 	function checkSyntax()
 	{
-		//check if the URL syntax is correct
+		// Check whether the URL syntax is valid
 		var uri = element.getValue();
 		
 		toggleClass(element, 'bad_value', !parseUri(uri));
@@ -401,7 +401,7 @@ function createImageUriInput()
 	
 	function checkSyntax()
 	{
-		//check if the URL syntax is correct
+		// Check whether the URL syntax is valid
 		var uri = element.getValue();
 		
 		var parsed_uri = parseUri(uri);
@@ -422,7 +422,7 @@ function createSoundUriInput()
 	
 	function checkSyntax()
 	{
-		//check if the URL syntax is correct
+		// Check whether the URL syntax is valid
 		var uri = element.getValue();
 		
 		var parsed_uri = parseUri(uri);
@@ -444,7 +444,7 @@ function createColourInput()
 	element.defaultValue = "#000000";
 	
 	element.canBe = function(input) {
-		// check if input is a hex code using regex
+		// Test whether the input is a hex colour code using a regex
 		var regex = new RegExp("^#(?:[0-9a-fA-F]{3}){1,2}$");
 		return regex.test(input);
 	}
@@ -460,10 +460,10 @@ function createColourInput()
 	return element;
 }
 
-//EXPORTED VARIABLES
+// Exported variables
 
 
-//EXPORTED FUNCTIONS
+// Exported functions
 function registerFormElementGenerator(type, generator)
 {
 	form_element_generators[type] = generator;
@@ -519,8 +519,8 @@ function createFormCustomSelect(values, initial_value)
 	return element;
 }
 
-//Creating a label containing a form element
-// If raw_string is defined, it overrides language_string
+// Create a label that wraps a form element
+// raw_string, when defined, overrides language_string
 function createLabel(form_element, language_string, raw_string)
 {
 	var label = document.createElement('label');
@@ -540,11 +540,11 @@ function createLabel(form_element, language_string, raw_string)
 	addClass(label_element, 'form_element_container');
 	label_element.appendChild(form_element);
 	
-	//Set the IDs of the elements
+	// Assign IDs to the label and its form element
 	form_element.id = 'form_elt_' + (++createLabel.newId);
 	label.htmlFor = 'form_elt_' + createLabel.newId;
 	
-	//Fix the click event on the label to work with custom form controls as well
+	// Handle label clicks so custom form controls work too
 	registerEventHandler(label, 'click', function(e){
 		if(!nodeContains(form_element, e.target))
 		{
@@ -552,7 +552,7 @@ function createLabel(form_element, language_string, raw_string)
 		}
 	}, false);
 	
-	// Set class and insert order depending on element type
+	// Choose the class and element order from the element type
 	switch(form_element.getAttribute('type'))
 	{
 		case 'checkbox':
@@ -573,5 +573,5 @@ function createLabel(form_element, language_string, raw_string)
 }
 createLabel.newId = 0;
 
-//END OF MODULE
+// End of module
 Modules.complete('form_elements');

@@ -2,9 +2,9 @@ import { parseCaseId, formatBytes, formatDuration, escapeHtml, showConfirmModal,
 import { debugLog } from './debug.js';
 
 /**
- * Initialise the Download section UI and event listeners.
+ * Set up the Download section: DOM controls and event listeners.
  *
- * @param {AppContext} ctx - Context bag from the main closure
+ * @param {AppContext} ctx - Shared context object from the main closure
  */
 export function initDownload(ctx) {
   const invoke = ctx.invoke;
@@ -13,7 +13,7 @@ export function initDownload(ctx) {
   const loadLibrary = ctx.loadLibrary;
   const getKnownCaseIds = ctx.getKnownCaseIds;
 
-  // DOM refs
+  // Cached DOM elements
   const downloadBtn = document.getElementById("download-btn");
   const caseIdInput = document.getElementById("case-id-input");
   const downloadResult = document.getElementById("download-result");
@@ -81,7 +81,7 @@ export function initDownload(ctx) {
     }
   }
 
-  // Cancel button handler
+  // Cancel the active download.
   cancelDownloadBtn.addEventListener("click", async function () {
     try {
       await invoke("cancel_download");
@@ -92,7 +92,7 @@ export function initDownload(ctx) {
     }
   });
 
-  // --- Download button listener ---
+  // --- Download button handler ---
 
   caseIdInput.addEventListener("keydown", function (e) {
     if (e.key === "Enter") {
@@ -115,7 +115,7 @@ export function initDownload(ctx) {
     }
 
     async function proceedWithDownload() {
-      // First fetch case info to check for sequence
+      // Fetch case info first to see whether this case belongs to a sequence.
       downloadBtn.disabled = true;
     caseIdInput.disabled = true;
     downloadResult.textContent = "";
@@ -130,7 +130,7 @@ export function initDownload(ctx) {
       const caseInfo = await invoke("fetch_case_info", { caseId: caseId });
       const seq = caseInfo.sequence;
       if (seq && seq.list && seq.list.length > 1) {
-        // This case is part of a sequence
+        // The case belongs to a sequence.
         progressContainer.classList.add("hidden");
         const partNames = seq.list.map(function (p) { return p.title || ("Case " + p.id); });
         let msg = 'This case is part of "' + (seq.title || "Untitled Sequence") + '" (' +
@@ -180,19 +180,19 @@ export function initDownload(ctx) {
         seqBtns.appendChild(seqCancelBtn);
         m.modal.appendChild(seqBtns);
       } else {
-        // No sequence, download single case
+        // Standalone case: download just this one.
         progressContainer.classList.add("hidden");
         startDownload(caseId);
       }
     } catch (e) {
-      // If fetch_case_info fails, fall back to direct download
+      // When fetch_case_info fails, fall back to a direct download.
       console.warn("[DOWNLOAD] fetch_case_info failed, falling back to direct download:", e);
       progressContainer.classList.add("hidden");
       startDownload(caseId);
     }
     }
 
-    // Duplicate check (for single case)
+    // Check for a duplicate before downloading a single case.
     const knownCaseIds = getKnownCaseIds();
     if (knownCaseIds.has(caseId)) {
       showConfirmModal(
@@ -229,7 +229,7 @@ export function initDownload(ctx) {
     downloadResult.textContent = "";
     downloadResult.className = "";
 
-    // Show progress
+    // Bring up the progress bar.
     progressContainer.classList.remove("hidden");
     progressPhase.textContent = redownloadAssets
       ? "Updating case (full)..."
@@ -258,7 +258,7 @@ export function initDownload(ctx) {
       downloadResult.innerHTML =
         '<strong>' + escapeHtml(manifest.title) + '</strong> updated!';
       downloadResult.className = "result-success";
-      if (!onDone) loadLibrary(); // Skip when called from batch (e.g., Update All)
+      if (!onDone) loadLibrary(); // Batch callers such as Update All skip this refresh.
     } catch (e) {
       console.error("[UPDATE] update_case error:", e);
       downloadResult.textContent = "Update error: " + e;
@@ -316,7 +316,7 @@ export function initDownload(ctx) {
     downloadResult.textContent = "";
     downloadResult.className = "";
 
-    // Show progress
+    // Display progress.
     progressContainer.classList.remove("hidden");
     progressPhase.textContent = "Retrying failed assets...";
     progressBarInner.style.width = "0%";
@@ -429,7 +429,7 @@ export function initDownload(ctx) {
     downloadResult.textContent = "";
     downloadResult.className = "";
 
-    // Show progress
+    // Show the progress bar.
     progressContainer.classList.remove("hidden");
     cancelDownloadBtn.classList.remove("hidden");
     progressPhase.textContent = "Fetching case info...";
@@ -457,7 +457,7 @@ export function initDownload(ctx) {
       downloadResult.className = "result-success";
       caseIdInput.value = "";
       loadLibrary();
-      // Scroll the new case into view after a brief delay
+      // Wait a moment, then scroll the new case into view.
       setTimeout(function () {
         const card = document.querySelector('.case-card[data-case-id="' + manifest.case_id + '"]');
         if (card) {
@@ -469,7 +469,7 @@ export function initDownload(ctx) {
     } catch (e) {
       console.error("[DOWNLOAD] download_case error:", e);
       const errMsg = String(e);
-      // Make common errors more readable
+      // Turn common failures into friendlier messages.
       if (errMsg.indexOf("404") !== -1 || errMsg.indexOf("not found") !== -1) {
         downloadResult.textContent = "Case not found. Check the ID and try again.";
       } else if (errMsg.indexOf("timeout") !== -1 || errMsg.indexOf("connection") !== -1) {

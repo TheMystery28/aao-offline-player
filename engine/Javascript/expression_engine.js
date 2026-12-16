@@ -1,22 +1,22 @@
 "use strict";
 /*
 Ace Attorney Online - Expression engine
-AAOv5 version - to be rewritten in the future
+AAOv5 version, to be rewritten in the future
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'expression_engine',
 	dependencies : ['var_environments'],
 	init : function() {}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 //Algo de levenshtein pour difference entre deux chaines
 function levenshtein(a, b)
 {
-	// Calculate Levenshtein distance between two strings  
-	// discuss at: http://phpjs.org/functions/levenshtein
+	// Compute the Levenshtein distance between two strings
+	// Discussion: http://phpjs.org/functions/levenshtein
 	
 	var min=Math.min, len1=0, len2=0, I=0, i=0, d=[], c='', j=0, J=0;
     
@@ -387,8 +387,8 @@ function ExpressionEngine()
 	
 	this.custom_fcts = new Object();
 
-	// Cache for parsed expression trees, keyed by expression string.
-	// Since eval_syn does not mutate parse trees, cached trees are safe to reuse.
+	// Parsed expression tree cache, keyed by the expression string.
+	// eval_syn leaves parse trees untouched, so cached trees can be reused safely.
 	this._parse_cache = new Object();
 
 	this.eval_fct = function(s, args, var_env)
@@ -484,7 +484,7 @@ function ExpressionEngine()
 				case 'get_var_val' :
 					return var_env.get(args[0]);
 					break;
-				case 'str_replace' : // f:str_replace(a,b,c) a:string searched, b:string to search for, c:string to replace with
+				case 'str_replace' : // f:str_replace(a,b,c): a is the searched string, b is the text to find, c is the replacement
 					if(args.length >= 2){
 						var a = args[0].toString();
 						var b = args[1].toString();
@@ -499,7 +499,7 @@ function ExpressionEngine()
 						return false;
 					}
 					break;
-				case 'str_pad_start' : // f:str_pad_start(a,b,c) a: string to pad, b: pad with, c: length
+				case 'str_pad_start' : // f:str_pad_start(a,b,c): a is the string to pad, b is the pad text, c is the length
 					if(args.length >= 3){
 						var a = args[0].toString();
 						var b = args[1].toString();
@@ -515,7 +515,7 @@ function ExpressionEngine()
 						return false;
 					}
 					break;
-				case 'str_pad_end' : // f:str_pad_end(a,b,c) a: string to pad, b: pad with, c: length
+				case 'str_pad_end' : // f:str_pad_end(a,b,c): a is the string to pad, b is the pad text, c is the length
 					if(args.length >= 3){
 						var a = args[0].toString();
 						var b = args[1].toString();
@@ -599,10 +599,10 @@ function ExpressionEngine()
 }
 var c_f = new ExpressionEngine();
 
-//EXPORTED VARIABLES
+// Exported variables
 
 
-//EXPORTED FUNCTIONS
+// Exported functions
 function evaluate_expression(expression, variable_environment)
 {
 	return c_f.eval(expression, variable_environment);
@@ -613,5 +613,5 @@ function register_custom_function(name, fct)
 	c_f.set_fct(name, fct);
 }
 
-//END OF MODULE
+// End of module
 Modules.complete('expression_engine');

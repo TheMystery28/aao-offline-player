@@ -1,10 +1,10 @@
 "use strict";
 /*
-Ace Attorney Online - Player sound loader
+Ace Attorney Online - Player sound loading
 
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'player_sound',
 	dependencies : ['engine_events', 'trial', 'frame_data', 'sound-howler', 'loading_bar', 'language'],
@@ -12,9 +12,9 @@ Modules.load(new Object({
 	{
 		if(trial_data)
 		{
-			// If there is data to preload...
+			// When there is data to preload...
 			
-			// Set preload object
+			// Create the preload progress bar
 			var loading_screen = document.getElementById('screen-loading');
 			var sounds_loading_label = document.createElement('p');
 			sounds_loading_label.setAttribute('data-locale-content', 'loading_sounds');
@@ -23,9 +23,9 @@ Modules.load(new Object({
 			loading_screen.appendChild(sounds_loading.element);
 			translateNode(sounds_loading_label);
 			
-			// Resume audio context on first user interaction (required by mobile browsers).
-			// Without this, audio playback fails silently on Android WebView because
-			// the AudioContext starts in 'suspended' state and requires a user gesture.
+			// Resume the audio context on the first user interaction, as mobile browsers require.
+			// Otherwise audio playback fails quietly on Android WebView, where
+			// the AudioContext starts 'suspended' and needs a user gesture.
 			if (typeof Howler !== 'undefined' && Howler.ctx && Howler.ctx.state === 'suspended') {
 				var resumeAudio = function() {
 					Howler.ctx.resume();
@@ -36,13 +36,13 @@ Modules.load(new Object({
 				document.addEventListener('touchstart', resumeAudio, true);
 			}
 
-			// Suspend/resume audio when app goes to background/foreground.
-			// On Android, the OS cleans up audio socket connections while backgrounded.
-			// If Chromium's renderer tries to write to the dead socket on resume,
-			// it crashes with "ASR: No room in socket buffer: Broken pipe",
-			// which kills the entire iframe renderer process.
-			// Fix: suspend the AudioContext before backgrounding so nothing writes
-			// to the socket. Resume it when the app comes back.
+			// Suspend and resume audio as the app moves to the background and back.
+			// On Android, the OS cleans up audio socket connections while the app is backgrounded.
+			// If Chromium's renderer writes to the dead socket on resume, it
+			// crashes with "ASR: No room in socket buffer: Broken pipe",
+			// killing the whole iframe renderer process.
+			// The fix is to suspend the AudioContext before backgrounding so nothing writes
+			// to the socket, then resume it when the app returns.
 			document.addEventListener('visibilitychange', function() {
 				if (typeof Howler === 'undefined' || !Howler.ctx) return;
 				if (document.hidden) {
@@ -52,10 +52,10 @@ Modules.load(new Object({
 				}
 			});
 
-			// Immediate recovery when the app regains focus. Android often kills
-			// the <audio> hardware context during any switch away. The heartbeat
-			// would eventually catch this, but reacting to 'focus' provides
-			// instant recovery on the most common Android audio-death scenario.
+			// Recover immediately when the app regains focus. Android often kills
+			// the <audio> hardware context on any switch away. The heartbeat would
+			// catch this eventually, but handling 'focus' recovers at once in the
+			// most common Android audio failure case.
 			window.addEventListener('focus', function() {
 				if(current_music_id && current_music_id != MUSIC_STOP)
 				{
@@ -68,11 +68,11 @@ Modules.load(new Object({
 				}
 			});
 
-			// On Android, audio must load from the real localhost HTTP server
-			// instead of the custom aao:// protocol. Chromium's shouldInterceptRequest
-			// mangles Range responses for media, causing net::ERR_FAILED on <audio>
-			// elements. See: https://issues.chromium.org/issues/40739128
-			// The audio_port query param is injected by open_game() on Android only.
+			// On Android, audio has to load from the real localhost HTTP server
+			// rather than the custom aao:// protocol, because Chromium's shouldInterceptRequest
+			// corrupts media Range responses and produces net::ERR_FAILED on <audio>
+			// elements (see https://issues.chromium.org/issues/40739128).
+			// open_game() injects the audio_port query param on Android only.
 			const _audioBase = (function() {
 				const match = window.location.search.match(/[?&]audio_port=(\d+)/);
 				return match ? "http://localhost:" + match[1] + "/" : "";
@@ -84,9 +84,9 @@ Modules.load(new Object({
 				return url;
 			}
 
-			// Register all music files with lazy loading (streams on-demand).
-			// The visibilitychange handler above suspends/resumes AudioContext
-			// to prevent the Android "Broken pipe" crash during background/foreground transitions.
+			// Register every music file with lazy loading so it streams on demand.
+			// The visibilitychange handler above suspends and resumes AudioContext
+			// to avoid the Android "Broken pipe" crash across background/foreground transitions.
 			for(let i = 1; i < trial_data.music.length; i++)
 			{
 				sounds_loading.addOne();
@@ -102,10 +102,10 @@ Modules.load(new Object({
 					volume: trial_data.music[i].volume
 				});
 
-				// Log Howler play errors for Android Logcat debugging.
-				// Howler v2.2.4 silently swallows rejected play() Promises —
-				// this makes them visible. state() narrows the cause:
-				// 'loading' = network/protocol issue, 'loaded' = OS rejection.
+				// Surface Howler play errors in Android Logcat.
+				// Howler v2.2.4 swallows rejected play() Promises without a message;
+				// this log exposes them. state() narrows the cause:
+				// 'loading' = network or protocol issue, 'loaded' = OS rejection.
 				howl.on('playerror', function(id, msg) {
 					console.error('[SOUND] playerror on ' + music_id + ' | state: ' + howl.state() + ' | sound ' + id + ' | ' + msg);
 				});
@@ -113,7 +113,7 @@ Modules.load(new Object({
 				sounds_loading.loadedOne();
 			}
 			
-			// Load all sound files
+			// Preload every sound file
 			for(let i = 1; i < trial_data.sounds.length; i++)
 			{
 				sounds_loading.addOne();
@@ -127,19 +127,19 @@ Modules.load(new Object({
 				});
 			}
 			
-			// Load only voices actually used in frames or by profiles
+			// Load only voices that frames or profiles actually use
 			var usedVoices = {};
 			for(var fi = 1; fi < trial_data.frames.length; fi++)
 			{
 				var f = trial_data.frames[fi];
 				if(!f) continue;
-				// Explicit voice override (not VOICE_AUTO=-4)
+				// Explicit voice override (anything except VOICE_AUTO=-4)
 				if(f.speaker_voice && f.speaker_voice < 0 && f.speaker_voice !== -4)
 				{
 					usedVoices[-f.speaker_voice] = true;
 				}
 			}
-			// Also check profile default voices (used when frame has VOICE_AUTO)
+			// Also check profile default voices, used when a frame has VOICE_AUTO
 			for(var pi = 1; pi < trial_data.profiles.length; pi++)
 			{
 				var p = trial_data.profiles[pi];
@@ -166,20 +166,20 @@ Modules.load(new Object({
 	}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 var current_music_id;
 var _musicPositionCache = 0;
 var _musicPositionRAF = null;
 var _musicDeadFrames = 0;
 var _recoveryAttempts = 0;
 
-// Heartbeat: cache the music position every animation frame while playing,
-// and detect silently-dead audio on Android for automatic recovery.
-// Position caching is needed because Howler's stop() resets <audio>.currentTime
-// to 0, making howl.seek() useless for recovery after silent audio death.
-// Dead-audio detection uses Howler's _playLock flag as the signal for
-// "has Howler finished its play() attempt?" — if _playLock is false and
-// howl.playing() is false, the audio has genuinely died.
+// Heartbeat: cache the music position on each animation frame while playing
+// and detect silently dead audio on Android so it can recover automatically.
+// Caching is necessary because Howler's stop() resets <audio>.currentTime to 0,
+// which would leave howl.seek() useless for recovery after silent audio death.
+// Dead-audio detection uses Howler's _playLock flag to tell whether
+// Howler has finished its play() attempt: when _playLock and playing()
+// are both false, the audio has genuinely died.
 function _trackMusicPosition()
 {
 	if(current_music_id && current_music_id != MUSIC_STOP)
@@ -187,10 +187,10 @@ function _trackMusicPosition()
 		var howl = SoundHowler.getSoundById('music_' + current_music_id);
 		if(howl && howl.playing())
 		{
-			// Cache position for recovery. Howler's seek() with no args reads
-			// _sounds[0] which may be a stale stopped node after loop transitions.
-			// Scan _sounds for the actively playing node if seek() returns 0.
-			// Note: relies on html5: true. Web Audio does not use _node.currentTime.
+			// Cache the position for recovery. With no arguments, Howler's seek()
+			// reads _sounds[0], which may be a stale stopped node after loop transitions.
+			// If seek() yields no positive position, scan _sounds for the actively playing node.
+			// This relies on html5: true; Web Audio doesn't use _node.currentTime.
 			let pos = howl.seek();
 			if(typeof pos !== 'number' || pos <= 0)
 			{
@@ -205,12 +205,12 @@ function _trackMusicPosition()
 		}
 		else if(howl && !howl._playLock && !document.hidden && howl.state() === 'loaded')
 		{
-			// Audio is not playing, Howler has no pending play() attempt,
-			// the app is in the foreground, and the sound has finished loading.
-			// The state() check prevents false positives during initial load
-			// (html5 + preload:false → state='loading' while fetching the file).
-			// Base grace period of 6 frames (~100ms at 60fps). After 5
-			// failed attempts, exponential backoff caps at 96 frames (~1.6s).
+			// The audio isn't playing, Howler has no pending play() attempt,
+			// the app sits in the foreground, and the sound finished loading.
+			// Checking state() avoids false positives during initial load
+			// (html5 + preload:false gives state='loading' while the file is fetched).
+			// The base grace period is 6 frames (~100ms at 60fps), and after 5
+			// failed attempts exponential backoff caps at 96 frames (~1.6s).
 			var gracePeriod = 6;
 			if(_recoveryAttempts > 5)
 			{
@@ -247,10 +247,10 @@ function _recoverMusic()
 	if(!_musicPositionRAF) _trackMusicPosition();
 }
 
-//EXPORTED VARIABLES
+// Exported variables
 
 
-//EXPORTED FUNCTIONS
+// Exported functions
 function playSound(sound_id)
 {
 	SoundHowler.playSound('sound_' + sound_id);
@@ -263,9 +263,9 @@ function playMusic(music_id)
 	var needsRestart = (current_music_id != music_id);
 	var recoveryPosition = 0;
 
-	// Liveness check: on Android WebView, the <audio> element may have
-	// silently died (rejected play() Promise, OS audio session kill).
-	// Detect this by checking howl.playing() and recover from cached position.
+	// Liveness check: on Android WebView, the <audio> element can die
+	// silently (rejected play() Promise, OS audio session kill).
+	// Check howl.playing() to detect that and recover from the cached position.
 	if(!needsRestart && current_music_id != MUSIC_STOP)
 	{
 		var howl = SoundHowler.getSoundById(howler_id);
@@ -279,11 +279,11 @@ function playMusic(music_id)
 	if(needsRestart)
 	{
 		stopMusic();
-		// Reset the volume, if a fade changed it.
+		// Reset the volume in case a fade changed it.
 		SoundHowler.setSoundVolume(howler_id, getRowById('music', music_id).volume);
 		var playId = SoundHowler.playSound(howler_id);
 
-		// If recovering a dead track, seamlessly seek to where it died
+		// When recovering a dead track, seek back to the position where it died
 		if(recoveryPosition > 0 && typeof playId === 'number')
 		{
 			var activeHowl = SoundHowler.getSoundById(howler_id);
@@ -294,7 +294,7 @@ function playMusic(music_id)
 		_musicPositionCache = recoveryPosition;
 		EngineEvents.emit('music:play', { musicId: music_id });
 
-		// Start position tracking if not already running
+		// Begin position tracking unless it's already running
 		if(!_musicPositionRAF) _trackMusicPosition();
 	}
 }
@@ -303,13 +303,13 @@ function crossfadeMusic(to_music_id, same_position, to_volume, duration)
 {
 	if(current_music_id == to_music_id)
 	{
-		// All we need is to adjust the volume.
+		// Only the volume needs adjusting.
 		fadeMusic(to_volume, duration);
 	}
 
 	else if(current_music_id == MUSIC_STOP)
 	{
-		// Fade into having music.
+		// Fade in music from silence.
 		current_music_id = to_music_id;
 		SoundHowler.setSoundVolume('music_' + to_music_id, 0);
 		SoundHowler.playSound('music_' + to_music_id);
@@ -318,7 +318,7 @@ function crossfadeMusic(to_music_id, same_position, to_volume, duration)
 
 	else
 	{
-		// Fade from track to another.
+		// Crossfade from one track to another.
 		var prev_music_id = current_music_id;
 
 		var current_music_obj = SoundHowler.getSoundById('music_' + current_music_id);
@@ -370,8 +370,8 @@ function stopMusic(isRecovery)
 	current_music_id = MUSIC_STOP;
 	_musicPositionCache = 0;
 	_musicDeadFrames = 0;
-	// Only reset recovery attempts on intentional game-driven stops.
-	// During automated recovery, preserve the counter for exponential backoff.
+	// Reset recovery attempts only for intentional game-driven stops.
+	// Keep the counter during automatic recovery for exponential backoff.
 	if(!isRecovery) _recoveryAttempts = 0;
 	if(_musicPositionRAF) { cancelAnimationFrame(_musicPositionRAF); _musicPositionRAF = null; }
 	EngineEvents.emit('music:stop', {});
@@ -389,8 +389,8 @@ function stopNonMusicSounds()
 	}
 }
 
-// All "sound player" functions are needed for a minimalist music player.
-// Currently, this is needed for audio evidence in the Court Record.
+// The "sound player" helpers support a minimal music player.
+// Audio evidence in the Court Record currently uses it.
 function updateSoundPlayerProgress(sound) {
 	position_bar.max = sound.duration();
 	position_bar.value = sound.seek();
@@ -440,7 +440,7 @@ function createSoundPlayer(url, sound_id)
 		}
 	}
 
-	// Every 100 ms, update the current audio position displayed on the player.
+	// Update the audio position shown by the player every 100 ms.
 	registerEventHandler(play_button, 'click', playAndUpdatePositionBar.bind(sound), false);
 	registerEventHandler(pause_button, 'click', sound.pause, false);
 	registerEventHandler(position_bar, 'click', function(e) {
@@ -455,5 +455,5 @@ function createSoundPlayer(url, sound_id)
 	return player;
 }
 
-//END OF MODULE
+// End of module
 Modules.complete('player_sound');

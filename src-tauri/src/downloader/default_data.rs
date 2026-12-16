@@ -1,5 +1,5 @@
-//! Parsed default-data tables from `engine/Javascript/default_data.js`, cached
-//! per engine directory so downloads do not read+regex-parse the file 3×.
+//! Tables parsed from `engine/Javascript/default_data.js`, cached per engine
+//! directory so downloads don't read and regex-parse the file 3×.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -13,18 +13,18 @@ static DEFAULT_PLACES_PATH_RE: LazyLock<Regex> = LazyLock::new(|| {
         .expect("DEFAULT_PLACES_PATH_RE pattern is valid")
 });
 
-/// All tables the downloader needs from `default_data.js`, in one parse.
+/// Every table the downloader needs from `default_data.js`, parsed in one pass.
 #[derive(Debug, Default)]
 pub struct DefaultData {
     pub profiles_nb: HashMap<String, u32>,
     pub profiles_startup: HashSet<String>,
-    /// (category, filename) — "backgrounds" | "foreground_objects"
+    /// (category, filename): "backgrounds" or "foreground_objects"
     pub place_files: Vec<(String, String)>,
 }
 
 impl DefaultData {
-    /// Parse `default_data.js` from the engine dir. Missing/unreadable file
-    /// yields an empty default (callers skip sprite/place extraction then).
+    /// Parse `default_data.js` from the engine dir. A missing or unreadable file
+    /// gives an empty default, and callers skip sprite and place extraction.
     pub fn load(engine_dir: &Path) -> Self {
         let content = match std::fs::read_to_string(engine_dir.join("Javascript").join("default_data.js"))
         {
@@ -49,13 +49,13 @@ impl DefaultData {
         Self { profiles_nb, profiles_startup, place_files }
     }
 
-    /// Process-wide cache keyed by engine dir (bounded to 4 entries).
+    /// Process-wide cache keyed by engine dir, capped at 4 entries.
     pub fn for_engine(engine_dir: &Path) -> Arc<Self> {
         static CACHE: OnceLock<Mutex<HashMap<PathBuf, Arc<DefaultData>>>> = OnceLock::new();
         let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
         let key = engine_dir.to_path_buf();
         let Ok(mut guard) = cache.lock() else {
-            // Poisoned — fall back to an uncached parse
+            // Lock poisoned: fall back to an uncached parse
             return Arc::new(Self::load(engine_dir));
         };
         if let Some(entry) = guard.get(&key) {
@@ -70,7 +70,7 @@ impl DefaultData {
     }
 }
 
-/// Extract the JSON object from a `var name = {...};` assignment in JS source.
+/// Pull the JSON object out of a `var name = {...};` assignment in JS source.
 pub(crate) fn parse_js_object_assignment(source: &str, var_name: &str) -> Option<String> {
     let prefix = format!("var {} = ", var_name);
     let start = source.find(&prefix)?;
@@ -139,7 +139,7 @@ var default_places = {"backgrounds": {"pw_courtroom": "defaults/images/defaultpl
         assert!(!Arc::ptr_eq(&a, &c), "different dirs must not share");
     }
 
-    // --- parse_js_object_assignment (moved from asset_resolver/tests/test_defaults.rs) ---
+    // --- parse_js_object_assignment, moved here from asset_resolver/tests/test_defaults.rs ---
 
     #[test]
     fn test_parse_js_object_assignment_simple() {

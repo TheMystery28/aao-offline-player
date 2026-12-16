@@ -196,7 +196,7 @@ fn test_set_params_by_case() {
 }
 
 // =====================================================================
-// get_plugin_params regression tests
+// Regression tests for get_plugin_params
 // =====================================================================
 
 #[test]
@@ -246,7 +246,7 @@ fn test_get_plugin_params_no_params_field() {
 }
 
 // =====================================================================
-// get_plugin_descriptors regression tests
+// Regression tests for get_plugin_descriptors
 // =====================================================================
 
 #[test]
@@ -297,7 +297,7 @@ fn test_get_plugin_descriptors_no_descriptors_field() {
 }
 
 // =====================================================================
-// parse_plugin_assets tests
+// Tests for parse_plugin_assets
 // =====================================================================
 
 #[test]

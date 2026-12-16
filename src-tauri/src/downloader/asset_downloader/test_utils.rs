@@ -33,17 +33,17 @@ fn test_generate_filename_sanitizes_special_chars() {
     assert!(!name.contains('('));
 }
 
-/// Regression: external assets were saved to case_dir/assets/assets/{hash}
-/// because save_dir was case_dir/assets/ and relative_path was "assets/{hash}".
-/// Fix: save_dir must be case_dir (not case_dir/assets/).
+/// Regression: external assets used to land in case_dir/assets/assets/{hash}
+/// because save_dir was case_dir/assets/ while relative_path was "assets/{hash}".
+/// The fix keeps save_dir at case_dir, not case_dir/assets/.
 #[test]
 fn test_external_asset_path_no_double_nesting() {
     let case_dir = PathBuf::from("/data/case/123");
     let url = "http://i.imgur.com/abc.png";
     let filename = generate_filename(url);
 
-    // Replicate the path construction from download_assets for external assets
-    let local_path = ""; // external → empty local_path
+    // Rebuild the path the way download_assets does for external assets
+    let local_path = ""; // external, so local_path is empty
     let (save_dir, relative_path) = if local_path.is_empty() {
         (case_dir.clone(), format!("assets/{}", filename))
     } else {
@@ -53,24 +53,24 @@ fn test_external_asset_path_no_double_nesting() {
     let final_path = save_dir.join(&relative_path);
     let final_str = final_path.to_string_lossy();
 
-    // Must NOT contain double-nested assets/assets/
+    // Must NOT contain a double-nested assets/assets/
     assert!(
         !final_str.contains("assets/assets") && !final_str.contains("assets\\assets"),
         "Double-nested assets directory detected: {}",
         final_str
     );
-    // Must be exactly case_dir/assets/{filename}
+    // Must end up at exactly case_dir/assets/{filename}
     assert_eq!(final_path, case_dir.join("assets").join(&filename));
 }
 
-/// Verify internal assets go to engine_dir/{local_path}, not case_dir.
+/// Check that internal assets land in engine_dir/{local_path}, not case_dir.
 #[test]
 fn test_internal_asset_path_uses_engine_dir() {
     let case_dir = PathBuf::from("/data/case/123");
     let engine_dir = PathBuf::from("/data/engine");
     let local_path = "defaults/images/chars/Phoenix.png";
 
-    // Replicate the path construction from download_assets for internal assets
+    // Rebuild the path the way download_assets does for internal assets
     let (save_dir, relative_path) = if !local_path.is_empty() {
         (engine_dir.clone(), local_path.to_string())
     } else {
@@ -79,20 +79,20 @@ fn test_internal_asset_path_uses_engine_dir() {
 
     let final_path = save_dir.join(&relative_path);
 
-    // Must be under engine_dir, not case_dir
+    // Must sit under engine_dir, not case_dir
     assert!(final_path.starts_with(&engine_dir));
     assert!(!final_path.starts_with(&case_dir));
 }
 
-// --- check_skip_existing tests ---
+// --- Tests for check_skip_existing ---
 
-/// Default asset already on disk → skip download.
+/// A default asset already on disk is skipped.
 #[test]
 fn test_skip_existing_default_asset() {
     let dir = tempfile::tempdir().unwrap();
     let engine_dir = dir.path();
 
-    // Simulate a bundled default sprite
+    // Set up a bundled default sprite
     let rel = "defaults/images/chars/Phoenix/1.gif";
     let file_path = engine_dir.join(rel);
     std::fs::create_dir_all(file_path.parent().unwrap()).unwrap();
@@ -100,10 +100,10 @@ fn test_skip_existing_default_asset() {
 
     let result = check_skip_existing(engine_dir, rel);
     assert!(result.is_some(), "Should skip download for existing default asset");
-    assert_eq!(result.unwrap(), 22); // "GIF89a_fake_image_data" is 22 bytes
+    assert_eq!(result.unwrap(), 22); // "GIF89a_fake_image_data" is 22 bytes long
 }
 
-/// Missing asset → must download.
+/// A missing asset has to be downloaded.
 #[test]
 fn test_no_skip_missing_asset() {
     let dir = tempfile::tempdir().unwrap();
@@ -113,7 +113,7 @@ fn test_no_skip_missing_asset() {
     assert!(result.is_none(), "Should not skip download for missing asset");
 }
 
-/// Empty file (0 bytes) → must re-download.
+/// An empty file (0 bytes) has to be downloaded again.
 #[test]
 fn test_no_skip_empty_file() {
     let dir = tempfile::tempdir().unwrap();
@@ -128,7 +128,7 @@ fn test_no_skip_empty_file() {
     assert!(result.is_none(), "Should not skip download for empty file");
 }
 
-/// Nested default paths (backgrounds, sounds, voices) all skip correctly.
+/// Nested default paths (backgrounds, sounds, voices) all get skipped.
 #[test]
 fn test_skip_existing_various_default_types() {
     let dir = tempfile::tempdir().unwrap();
@@ -164,20 +164,20 @@ fn test_skip_existing_various_default_types() {
     }
 }
 
-/// End-to-end: simulate the full path construction + skip check
-/// for an internal default asset, as download_assets would do.
+/// End to end: run the path construction and skip check
+/// the way download_assets does for an internal default asset.
 #[test]
 fn test_skip_existing_end_to_end_internal_asset() {
     let dir = tempfile::tempdir().unwrap();
     let engine_dir = dir.path();
 
-    // Pre-populate a default asset
+    // Put a default asset on disk first
     let default_rel = "defaults/images/chars/Phoenix/1.gif";
     let full_path = engine_dir.join(default_rel);
     std::fs::create_dir_all(full_path.parent().unwrap()).unwrap();
     std::fs::write(&full_path, b"GIF89a_sprite_data_here").unwrap();
 
-    // Simulate what download_assets does for an internal asset
+    // Do what download_assets does for an internal asset
     let asset = AssetRef {
         url: "https://aaonline.fr/Ressources/Images/Personnages/Phoenix/1.gif".to_string(),
         asset_type: "icon".to_string(),
@@ -185,14 +185,14 @@ fn test_skip_existing_end_to_end_internal_asset() {
         local_path: default_rel.to_string(),
     };
 
-    // Path construction from download_assets
+    // Path construction the way download_assets does it
     let (save_dir, relative_path) = if asset.local_path.is_empty() {
         unreachable!("internal asset should have local_path");
     } else {
         (engine_dir.to_path_buf(), asset.local_path.clone())
     };
 
-    // This is exactly the check that prevents re-downloading
+    // This is the exact check that stops a re-download
     let result = check_skip_existing(&save_dir, &relative_path);
     assert!(
         result.is_some(),
@@ -201,8 +201,8 @@ fn test_skip_existing_end_to_end_internal_asset() {
     );
 }
 
-/// External assets (empty local_path) use case_dir, not engine_dir.
-/// If a previous download already saved the file, it should be skipped.
+/// External assets (empty local_path) go in case_dir, not engine_dir.
+/// When an earlier download already saved the file, it gets skipped.
 #[test]
 fn test_skip_existing_external_asset_in_case_dir() {
     let dir = tempfile::tempdir().unwrap();
@@ -212,7 +212,7 @@ fn test_skip_existing_external_asset_in_case_dir() {
     let filename = generate_filename(url);
     let relative_path = format!("assets/{}", filename);
 
-    // Pre-populate the external asset
+    // Put the external asset on disk first
     let full_path = case_dir.join(&relative_path);
     std::fs::create_dir_all(full_path.parent().unwrap()).unwrap();
     std::fs::write(&full_path, b"PNG_fake_external_image").unwrap();
@@ -224,7 +224,7 @@ fn test_skip_existing_external_asset_in_case_dir() {
     );
 }
 
-/// External asset not yet downloaded → must download.
+/// An external asset that isn't downloaded yet still has to download.
 #[test]
 fn test_no_skip_external_asset_not_downloaded() {
     let dir = tempfile::tempdir().unwrap();
@@ -241,7 +241,7 @@ fn test_no_skip_external_asset_not_downloaded() {
     );
 }
 
-/// Same URL must always produce the same filename (determinism).
+/// The same URL always produces the same filename.
 #[test]
 fn test_generate_filename_deterministic() {
     let url = "https://aaonline.fr/uploads/sprites/chars/Apollo/7.gif";
@@ -252,7 +252,7 @@ fn test_generate_filename_deterministic() {
     assert_eq!(name2, name3);
 }
 
-/// Different URLs must produce different filenames.
+/// Different URLs produce different filenames.
 #[test]
 fn test_generate_filename_different_urls_different_names() {
     let name_a = generate_filename("https://example.com/image_a.png");
@@ -262,15 +262,15 @@ fn test_generate_filename_different_urls_different_names() {
     assert_ne!(name_a, name_c, "Same filename on different hosts should differ");
 }
 
-/// URL with unicode characters should produce a valid filename.
+/// A URL with Unicode characters still produces a valid filename.
 #[test]
 fn test_generate_filename_unicode() {
     let name = generate_filename("https://example.com/images/café_résumé.png");
     assert!(name.ends_with(".png"));
     assert!(!name.is_empty());
     assert!(name.contains('-'), "Filename should contain hash separator");
-    // Unicode alphanumeric chars are preserved by is_alphanumeric(), which is correct
-    // behavior — they're valid in filenames on all platforms
+    // Unicode letters and digits are preserved by is_alphanumeric(), which is right:
+    // they're valid in filenames on every platform
     assert!(
         !name.contains(' ') && !name.contains('(') && !name.contains(')'),
         "Filename should not contain spaces or special chars: {}",
@@ -278,7 +278,7 @@ fn test_generate_filename_unicode() {
     );
 }
 
-/// Very long URL should still produce a reasonable filename.
+/// A very long URL still produces a reasonable filename.
 #[test]
 fn test_generate_filename_very_long_url() {
     let long_path = "a".repeat(500);
@@ -286,12 +286,12 @@ fn test_generate_filename_very_long_url() {
     let name = generate_filename(&url);
     assert!(name.ends_with(".jpg"));
     assert!(!name.is_empty());
-    // The filename includes the full sanitized name + hash, which could be long,
-    // but it should still be well-formed
+    // The filename carries the full sanitized name plus the hash, so it can get long,
+    // but it still has to be well-formed
     assert!(name.contains('-'), "Filename should contain hash separator");
 }
 
-/// check_skip_existing returns correct file size when file exists with known content.
+/// check_skip_existing returns the exact size of a file with known content.
 #[test]
 fn test_check_skip_existing_returns_correct_size() {
     let dir = tempfile::tempdir().unwrap();

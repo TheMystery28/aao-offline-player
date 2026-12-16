@@ -1,6 +1,6 @@
 use super::*;
 
-// --- sanitize_path ---
+// --- sanitize_path tests ---
 
 #[test]
 fn test_sanitize_path_replaces_colons() {
@@ -21,7 +21,7 @@ fn test_sanitize_path_preserves_valid_paths() {
     assert_eq!(sanitize_path(path), path);
 }
 
-// --- is_external ---
+// --- is_external tests ---
 
 #[test]
 fn test_is_external_bool() {
@@ -40,7 +40,7 @@ fn test_is_external_null() {
     assert!(!is_external(&json!(null)));
 }
 
-// --- add_asset ---
+// --- add_asset tests ---
 
 #[test]
 fn test_add_asset_upgrades_empty_local_path() {
@@ -48,13 +48,13 @@ fn test_add_asset_upgrades_empty_local_path() {
     let mut seen: HashSet<String> = HashSet::new();
     let url = "http://example.com/sprite.gif".to_string();
 
-    // First add: external (empty local_path)
+    // First add is external (empty local_path)
     add_asset(&mut assets, &mut seen, url.clone(), "custom_sprite_talking", false, String::new());
     assert_eq!(assets.len(), 1);
     assert!(assets[0].local_path.is_empty());
     assert!(!assets[0].is_default);
 
-    // Second add: default with proper local_path -> should upgrade
+    // Second add is a default with a real local_path, so it should upgrade
     add_asset(&mut assets, &mut seen, url.clone(), "default_sprite_talking", true, "defaults/images/chars/Test/1.gif".to_string());
     assert_eq!(assets.len(), 1, "Should still be 1 entry, not 2");
     assert_eq!(assets[0].local_path, "defaults/images/chars/Test/1.gif");
@@ -67,33 +67,33 @@ fn test_add_asset_no_upgrade_when_existing_has_path() {
     let mut seen: HashSet<String> = HashSet::new();
     let url = "http://example.com/sprite.gif".to_string();
 
-    // First add: has a local_path
+    // First add already has a local_path
     add_asset(&mut assets, &mut seen, url.clone(), "bg", false, "some/existing/path.gif".to_string());
     assert_eq!(assets[0].local_path, "some/existing/path.gif");
 
-    // Second add: different local_path -> should NOT overwrite
+    // Second add has a different local_path and must NOT overwrite
     add_asset(&mut assets, &mut seen, url.clone(), "default_sprite_talking", true, "defaults/other.gif".to_string());
     assert_eq!(assets.len(), 1);
     assert_eq!(assets[0].local_path, "some/existing/path.gif", "Original local_path should be preserved");
 }
 
-// --- unicode ---
+// --- Unicode handling ---
 
 #[test]
 fn test_unicode_filename_in_sanitize_path() {
-    // Accented characters should be preserved (they're valid on all OS)
+    // Accented characters stay as they are (they're valid on every OS)
     assert_eq!(
         sanitize_path("Ace Attorney/Th\u{00e8}me \u{00e9}t\u{00e9}.mp3"),
         "Ace Attorney/Th\u{00e8}me \u{00e9}t\u{00e9}.mp3",
         "Unicode letters should be preserved"
     );
-    // Japanese characters should be preserved
+    // Japanese characters stay as they are
     assert_eq!(
         sanitize_path("\u{9006}\u{8ee2}\u{88c1}\u{5224}/\u{30c6}\u{30fc}\u{30de}.mp3"),
         "\u{9006}\u{8ee2}\u{88c1}\u{5224}/\u{30c6}\u{30fc}\u{30de}.mp3",
         "Japanese characters should be preserved"
     );
-    // Only Windows-illegal chars should be replaced
+    // Only Windows-illegal characters get replaced
     assert_eq!(
         sanitize_path("Th\u{00e8}me: \u{00e9}t\u{00e9} \"test\" <special>.mp3"),
         "Th\u{00e8}me_ \u{00e9}t\u{00e9} _test_ _special_.mp3",
@@ -101,7 +101,7 @@ fn test_unicode_filename_in_sanitize_path() {
     );
 }
 
-// --- Property-based tests ---
+// --- Property tests ---
 
 mod proptests {
     use super::*;

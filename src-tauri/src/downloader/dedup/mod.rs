@@ -1,8 +1,8 @@
-//! Asset de-duplication and storage optimization.
+//! De-duplicating assets and optimizing storage.
 //!
-//! This module provides a content-based de-duplication system. It maintains
-//! an index of asset hashes to identify identical files across different
-//! cases and promote them to a shared `defaults/shared/` directory.
+//! This module offers content-based de-duplication: it keeps an index of
+//! asset hashes to spot identical files across cases and promote them into
+//! a shared `defaults/shared/` directory.
 
 mod helpers;
 pub use helpers::*;

@@ -1,19 +1,19 @@
 "use strict";
 /**
- * InputManager regression tests.
- * IMPORTANT: Do NOT call EngineEvents.clear() in these tests — it would remove
- * InputManager's internal config:changed listener. Use targeted on/off instead.
+ * Regression tests for InputManager.
+ * IMPORTANT: Do NOT call EngineEvents.clear() in these tests, since it would remove
+ * InputManager's internal config:changed listener. Use targeted on/off calls instead.
  */
 function testInputManager() {
 	TestHarness.suite('InputManager');
 
-	// Clean up any stale localStorage from previous test runs and rebuild lookups
+	// Clear stale localStorage from earlier test runs, then rebuild the lookups
 	window.localStorage.removeItem('aao_engine_config');
 	EngineConfig.reset();
 	EngineConfig._init();
 	InputManager.rebuildLookups();
 
-	// Helper: create a KeyboardEvent with code/key reliably set
+	// Build a KeyboardEvent with code and key reliably populated
 	function makeKeyEvent(type, code, key, keyCode) {
 		var event = new KeyboardEvent(type, {
 			code: code, key: key, keyCode: keyCode, bubbles: true, cancelable: true
@@ -27,18 +27,18 @@ function testInputManager() {
 		return event;
 	}
 
-	// Module is loaded
+	// The module is loaded
 	TestHarness.assertEqual(
 		Modules.request_list['input_manager'], 3,
 		'input_manager module is loaded (status 3)'
 	);
 
-	// InputManager global exists with expected API
+	// InputManager is exposed globally with the expected API
 	TestHarness.assertDefined(InputManager, 'InputManager global is defined');
 	TestHarness.assertType(InputManager.getKeyboardLookup, 'function', 'InputManager.getKeyboardLookup is a function');
 	TestHarness.assertType(InputManager.getGamepadLookup, 'function', 'InputManager.getGamepadLookup is a function');
 
-	// --- Default config maps keys correctly ---
+	// --- Default config maps the keyboard keys ---
 	(function() {
 		var lookup = InputManager.getKeyboardLookup();
 		TestHarness.assertEqual(lookup['Enter'], 'proceed', 'Default config maps Enter to proceed');
@@ -50,7 +50,7 @@ function testInputManager() {
 		TestHarness.assertEqual(lookup['Tab'], 'crSwitchTab', 'Default config maps Tab to crSwitchTab');
 	})();
 
-	// --- Gamepad buttons map correctly ---
+	// --- Default gamepad buttons map as expected ---
 	(function() {
 		var lookup = InputManager.getGamepadLookup();
 		TestHarness.assertEqual(lookup['0'], 'proceed', 'Default gamepad maps button 0 to proceed');
@@ -59,13 +59,13 @@ function testInputManager() {
 		TestHarness.assertEqual(lookup['3'], 'crSwitchTab', 'Default gamepad maps button 3 (Y) to crSwitchTab');
 	})();
 
-	// --- input:action carries correct data ---
+	// --- input:action carries the expected data ---
 	(function() {
-		// Verify lookup is correct before testing emission
+		// Check the lookup before testing emission
 		var lookup = InputManager.getKeyboardLookup();
 		TestHarness.assertEqual(lookup['Enter'], 'proceed', 'Lookup has Enter→proceed before dispatch test');
 
-		// Verify EngineEvents emission works (direct emit test)
+		// First confirm that EngineEvents.emit itself reaches a handler
 		var directReceived = null;
 		var directHandler = function(data) { directReceived = data; };
 		EngineEvents.on('input:action', directHandler);
@@ -73,7 +73,7 @@ function testInputManager() {
 		TestHarness.assert(directReceived !== null, 'Direct EngineEvents.emit reaches handler');
 		EngineEvents.off('input:action', directHandler);
 
-		// Now test the full pipeline: keydown → InputManager → EngineEvents → handler
+		// Now run the whole pipeline: keydown → InputManager → EngineEvents → handler
 		var received = null;
 		var handler = function(data) { if (data.source === 'keyboard') received = data; };
 		EngineEvents.on('input:action', handler);
@@ -90,7 +90,7 @@ function testInputManager() {
 		EngineEvents.off('input:action', handler);
 	})();
 
-	// --- Unmapped keys don't emit ---
+	// --- Unmapped keys stay silent ---
 	(function() {
 		var received = null;
 		var handler = function(data) { received = data; };
@@ -103,18 +103,18 @@ function testInputManager() {
 		EngineEvents.off('input:action', handler);
 	})();
 
-	// --- Config change remaps keys ---
+	// --- Changing config remaps keys ---
 	(function() {
-		// Remap proceed to a previously unmapped key
+		// Point proceed at a key that had no mapping
 		EngineConfig.set('controls.keyboard.proceed', ['KeyR']);
-		// Force rebuild since config:changed listener may have been cleared by EngineEvents tests
+		// Rebuild by hand, because the EngineEvents tests may have cleared the config:changed listener
 		InputManager.rebuildLookups();
 
 		var lookup = InputManager.getKeyboardLookup();
 		TestHarness.assertEqual(lookup['KeyR'], 'proceed', 'Config change: KeyR now maps to proceed');
 		TestHarness.assertEqual(lookup['Enter'], undefined, 'Config change: Enter no longer maps to proceed');
 
-		// Verify KeyR actually emits input:action
+		// Confirm that KeyR now emits input:action
 		var received = null;
 		var handler = function(data) { received = data; };
 		EngineEvents.on('input:action', handler);
@@ -126,13 +126,13 @@ function testInputManager() {
 		document.dispatchEvent(makeKeyEvent('keyup', 'KeyR', 'r', 82));
 		EngineEvents.off('input:action', handler);
 
-		// Restore defaults and rebuild lookups
+		// Restore the default config and rebuild the lookups
 		EngineConfig.reset();
 		InputManager.rebuildLookups();
 		window.localStorage.removeItem('aao_engine_config');
 	})();
 
-	// --- input:release emitted on keyup ---
+	// --- keyup emits input:release ---
 	(function() {
 		var releaseData = null;
 		var handler = function(data) { releaseData = data; };
@@ -150,28 +150,28 @@ function testInputManager() {
 		EngineEvents.off('input:release', handler);
 	})();
 
-	// --- Tab maps to crSwitchTab ---
+	// --- Tab is mapped to crSwitchTab ---
 	(function() {
 		var lookup = InputManager.getKeyboardLookup();
 		TestHarness.assertEqual(lookup['Tab'], 'crSwitchTab', 'Tab key maps to crSwitchTab action');
 	})();
 
-	// --- Gamepad Y maps to crSwitchTab ---
+	// --- Gamepad Y is mapped to crSwitchTab ---
 	(function() {
 		var lookup = InputManager.getGamepadLookup();
 		TestHarness.assertEqual(lookup['3'], 'crSwitchTab', 'Gamepad button 3 (Y) maps to crSwitchTab');
 	})();
 
-	// --- Tab preventDefault ---
+	// --- Tab calls preventDefault ---
 	(function() {
 		var evt = new KeyboardEvent('keydown', { code: 'Tab', key: 'Tab', bubbles: true, cancelable: true });
 		document.dispatchEvent(evt);
 		TestHarness.assert(evt.defaultPrevented, 'Tab key preventDefault is called');
-		// Cleanup keyup
+		// Send the matching keyup to clean up
 		document.dispatchEvent(new KeyboardEvent('keyup', { code: 'Tab', key: 'Tab', bubbles: true }));
 	})();
 
-	// --- Gamepad save/loadLatest/fullscreen mapped ---
+	// --- Gamepad save, loadLatest, and fullscreen mappings ---
 	(function() {
 		var lookup = InputManager.getGamepadLookup();
 		TestHarness.assertEqual(lookup['4'], 'press', 'Gamepad button 4 (LB) maps to press');
@@ -180,7 +180,7 @@ function testInputManager() {
 		TestHarness.assertEqual(lookup['8'], 'fullscreen', 'Gamepad button 8 (View) maps to fullscreen');
 	})();
 
-	// --- unmapped key does not emit ---
+	// --- Another unmapped key emits nothing ---
 	(function() {
 		var received = false;
 		var handler = function() { received = true; };
@@ -191,7 +191,7 @@ function testInputManager() {
 		EngineEvents.off('input:action', handler);
 	})();
 
-	// --- repeat guard ---
+	// --- Repeat guard on held keys ---
 	(function() {
 		var count = 0;
 		var handler = function(data) { if (data.action === 'proceed') count++; };
@@ -203,7 +203,7 @@ function testInputManager() {
 		EngineEvents.off('input:action', handler);
 	})();
 
-	// --- Ctrl+non-shortcut key does not trigger hardcoded shortcuts ---
+	// --- Ctrl plus a non-shortcut key leaves hardcoded shortcuts alone ---
 	(function() {
 		var configBefore = EngineConfig.get('display.nightMode');
 		var ctrlA = makeKeyEvent('keydown', 'KeyA', 'a', 65);

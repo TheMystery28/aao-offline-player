@@ -1,6 +1,6 @@
 function includeScript(name, generated, param, callback)
 {
-	// Build the URL relative to the site root. It will differ between a generated file and a static file.
+	// Build the URL relative to the site root. Generated files and static files resolve it differently.
 	var directory;
 	var extension;
 	
@@ -19,17 +19,17 @@ function includeScript(name, generated, param, callback)
 	
 	var scriptUrl = directory + name + '.' + extension + '?v=' + file_version;
 	
-	// If any parameter is given, append it to the URL. (it should only be the case for generated files)
+	// If a parameter is passed, append it to the URL; only generated files should pass one.
 	if(param)
 	{
 		scriptUrl += '&' + param;
 	}
 	
-	// URL will be resolved relative to JS root scope : either window URL or worker main file URL.
-	// All workers should root on bridge.js.php so it will be the same scope.
+	// The URL resolves relative to the JS root scope: either the window URL or the worker main file URL.
+	// Workers should root on bridge.js.php so they share the same scope.
 	if(typeof importScripts == 'function')
 	{
-		// In worker : use importScripts function and callback immediately.
+		// In a worker, load the script with importScripts and call the callback right away.
 		importScripts(scriptUrl);
 		if(callback)
 		{
@@ -38,7 +38,7 @@ function includeScript(name, generated, param, callback)
 	}
 	else
 	{
-		// In window : use DOM inclusion and callback on load.
+		// In a window, add a DOM script element and run the callback on load.
 		var load_script = document.createElement('script');
 		load_script.type = 'text/javascript';
 		if(callback)
@@ -52,19 +52,19 @@ function includeScript(name, generated, param, callback)
 }
 
 var Modules = {
-	request_list : new Object(), //request status of modules : undefined; 1 (being loaded); 2 (waiting); 3 (operational)
-	module_list : new Object(), //description of modules
-	depending_on : new Object(), //modules waiting for a given one
-	callbacks : new Object(), //callbacks waiting for a given module
+	request_list : new Object(), // Request status of each module: undefined, 1 (loading), 2 (waiting), 3 (operational)
+	module_list : new Object(), // Module descriptors
+	depending_on : new Object(), // Modules waiting on each dependency
+	callbacks : new Object(), // Callbacks waiting for each module
 	
-	//Checks if a module is loaded, and if not launches a request
+	// Check whether a module is loaded, and start a request if it isn't
 	request : function(name, callback)
 	{
 		if(this.request_list[name] && this.request_list[name] == 3) 
 		{
-			//if module is already loaded
+			// The module is already loaded
 			
-			//run the callback immediately
+			// Run the callback right away
 			if(callback)
 			{
 				callback();
@@ -74,17 +74,17 @@ var Modules = {
 		}
 		else if(this.request_list[name] && (this.request_list[name] == 1 || this.request_list[name] == 2))
 		{
-			//module is being loaded
+			// The module is still loading
 			return false;
 		}
 		else
 		{
-			//if a new module, mark it as being loaded and include the script
+			// For a new module, mark it as loading and include its script
 			this.request_list[name] = 1;
 			
 			if(callback)
 			{
-				// If callback given, add it to the list of waiting callbacks.
+				// If a callback is given, add it to the list waiting on this module.
 				if(!this.callbacks[name])
 				{
 					this.callbacks[name] = new Array();
@@ -92,32 +92,32 @@ var Modules = {
 				this.callbacks[name].push(callback);
 			}
 			
-			// Offline mode: all modules (including trial and default_data) are
-			// static JS files in the Javascript/ directory.
+			// Offline mode: every module, including trial and default_data, is a
+			// static JS file in the Javascript/ directory.
 			includeScript(name);
 			
 			return false;
 		}
 	},
 	
-	//Starts loading a module
+	// Start loading a module
 	load : function(module_desc)
 	{
-		//load the module's description
+		// Store the module's descriptor
 		this.module_list[module_desc.name] = module_desc;
 	},
 	
-	//Ends the loading of the module
+	// Finish loading a module
 	complete : function(name)
 	{
 		if(this.check_dependencies(name))
 		{
-			//If all dependencies are ready, initialise the module
+			// Once every dependency is ready, initialise the module
 			this.module_list[name].init();
 			
-			this.request_list[name] = 3; //mark module as operational
+			this.request_list[name] = 3; // Mark the module as operational
 			
-			// Run the registered callbacks
+			// Run the callbacks registered for this module
 			if(this.callbacks[name])
 			{
 				for(var i = 0; i < this.callbacks[name].length; i++)
@@ -126,17 +126,17 @@ var Modules = {
 				}
 			}
 			
-			// Wake up the modules wich depend on this one
+			// Wake the modules that depend on this one
 			this.wake_up_depending_on(name);
 		}
 		else
 		{
-			this.request_list[name] = 2; //mark module as waiting
+			this.request_list[name] = 2; // Mark the module as waiting
 		}
 	},
 	
 	
-	//check if all dependencies are operational
+	// Check that every dependency is operational
 	check_dependencies : function(name)
 	{
 		var deps_satisfied = true;
@@ -166,10 +166,10 @@ var Modules = {
 		{
 			var targets = this.depending_on[name];
 			
-			//loop through all packages depending on this one
+			// Walk through all modules depending on this one
 			for(var i = 0; i < targets.length; i++)
 			{
-				//if the package is waiting, wake it up
+				// If a dependent module is waiting, wake it
 				if(this.request_list[targets[i]] == 2)
 				{
 					this.complete(targets[i]);
@@ -179,10 +179,10 @@ var Modules = {
 	}
 };
 
-// Specific dependancies for modules that need to manipulate actual elements in the document.
+// Dependencies specific to modules that manipulate real elements in the document.
 if(typeof window != 'undefined' && typeof document != 'undefined')
 {
-	//Special "dom_loaded" module that others can require to wait for DOM load
+	// Special "dom_loaded" module that others can require to wait for the DOM
 	Modules.request_list['dom_loaded'] = 1;
 	Modules.module_list['dom_loaded'] = new Object({
 		name : 'dom_loaded',
@@ -201,7 +201,7 @@ if(typeof window != 'undefined' && typeof document != 'undefined')
 		}, false);
 	}
 
-	//Special "page_loaded" module that others can require to wait for page load
+	// Special "page_loaded" module that others can require to wait for the page load
 	Modules.request_list['page_loaded'] = 1;
 	Modules.module_list['page_loaded'] = new Object({
 		name : 'page_loaded',

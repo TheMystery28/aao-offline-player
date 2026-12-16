@@ -1,8 +1,8 @@
-//! Case and plugin import/export logic.
+//! Import, export, and plugin setup for cases.
 //!
-//! This module handles importing cases from various formats (`.aaocase` ZIPs, 
-//! `aaoffline` directories) and exporting them back to ZIPs for sharing.
-//! It also manages the installation and scoping of AAO player plugins.
+//! Cases arrive as `.aaocase` ZIPs or `aaoffline` directories, and this module
+//! brings them in and packages them back into ZIPs for sharing. It also handles
+//! installing AAO player plugins and scoping where they apply.
 
 mod shared;
 pub use shared::*;

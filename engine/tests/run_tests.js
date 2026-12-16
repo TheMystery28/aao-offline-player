@@ -1,9 +1,9 @@
 "use strict";
 /**
- * Test runner entry point.
- * Waits for the player module to finish loading, rebuilds any DOM elements
- * destroyed by player_init()'s no-trial-data path, then executes all test
- * suites and renders the report.
+ * Entry point for the test runner.
+ * It waits until the player module loads, rebuilds any DOM elements that
+ * player_init() removed in the no-trial-data path, runs every test suite,
+ * and renders the report.
  */
 (function() {
 	function runSafe(name, fn) {
@@ -20,7 +20,7 @@
 		var content = document.getElementById('content');
 		if (!content) return;
 
-		// If #content was emptied by player_init (no trial data), rebuild
+		// player_init clears #content when there's no trial data, so rebuild it here
 		if (content.children.length > 0) return;
 
 		console.warn('[TEST RUNNER] #content was emptied by player_init. Rebuilding DOM...');
@@ -133,7 +133,7 @@
 		settingsSectionContent.appendChild(playerSettings);
 		playerParams.appendChild(settingsDetails);
 
-		// Re-register court record switch handlers
+		// Wire up the court record switch and back handlers again
 		crSwitchProfiles.addEventListener('click', function() {
 			courtrecord.className = 'profiles';
 		});
@@ -149,7 +149,7 @@
 	function executeTests() {
 		console.log('[TEST RUNNER] Running test suites...');
 
-		// Rebuild DOM if player_init destroyed it
+		// Rebuild the DOM if player_init tore it down
 		rebuildDOM();
 
 		var suites = [
@@ -197,19 +197,19 @@
 		console.log('[TEST RUNNER] ' + (allPassed ? 'ALL TESTS PASSED' : 'SOME TESTS FAILED'));
 	}
 
-	// Wait for the player module to reach status 3 (operational).
-	// We can't use Modules.request('player', callback) because the <head> already
-	// called Modules.request('player') without a callback, and the module system
-	// silently drops callbacks when the module is already in loading state (1 or 2).
-	// So we poll instead.
+	// Wait until the player module reaches status 3 (operational).
+	// Modules.request('player', callback) isn't an option: the <head> already called
+	// Modules.request('player') without a callback, and the module system silently
+	// drops callbacks when a module is already in loading state (1 or 2).
+	// Polling is the way around that.
 	var pollInterval = setInterval(function() {
 		if (Modules.request_list['player'] === 3) {
 			clearInterval(pollInterval);
 			console.log('[TEST RUNNER] player module loaded, preparing test environment...');
 
-			// player_init() runs asynchronously (after language files load via XHR).
-			// Give it time to finish (it empties #content when no trial data),
-			// then rebuild the DOM and run tests.
+			// player_init() runs asynchronously, after the language files load via XHR.
+			// Give it time to finish (with no trial data it empties #content),
+			// then rebuild the DOM and start the tests.
 			setTimeout(function() {
 				executeTests();
 			}, 500);

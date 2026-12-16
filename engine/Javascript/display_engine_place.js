@@ -1,35 +1,35 @@
 "use strict";
 /*
-Ace Attorney Online - Place display engine
+Ace Attorney Online - Display engine for places
 
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'display_engine_place',
 	dependencies : ['display_engine_globals', 'style_loader', 'events', 'objects'],
 	init : function() {}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 
-//EXPORTED VARIABLES
+// Exported variables
 
-//EXPORTED FUNCTIONS
-// Place display engine. 
+// Exported functions
+// Handles the place currently on screen and its objects.
 function PlaceDisplay(render_buffer)
 {
 	var self = this;
 	self.render_buffer = render_buffer || new CallbackBuffer();
 	
-	// DOM structure
-	self.render = document.createElement('div'); // Parent element to be included in the page
+	// DOM layout
+	self.render = document.createElement('div'); // Root element that gets added to the page
 	addClass(self.render, 'display_engine_place');
-	self.bg_elt = document.createElement('div'); // Background element
+	self.bg_elt = document.createElement('div'); // Element that holds the background
 	self.render.appendChild(self.bg_elt);
-	self.clickable_map = document.createElement('map'); // Map for pointing areas
+	self.clickable_map = document.createElement('map'); // Image map for clickable areas
 	self.render.appendChild(self.clickable_map);
-	self.clickable_background = new Image(); // False background for pointing areas
+	self.clickable_background = new Image(); // Invisible background used by the clickable areas
 	self.clickable_background.style.opacity = 0;
 	addClass(self.clickable_background, 'clickable');
 	self.render.appendChild(self.clickable_background);
@@ -40,7 +40,7 @@ function PlaceDisplay(render_buffer)
 	self.foreground_objects = document.createElement('div');
 	self.render.appendChild(self.foreground_objects);
 	
-	// Stored status data
+	// Runtime state
 	self.objects = new Object({
 		foreground_objects: new Object(),
 		background_objects: new Object()
@@ -49,21 +49,21 @@ function PlaceDisplay(render_buffer)
 	self.place_data;
 	self.bg_desc;
 	
-	// Set the background of the screen	
+	// Set the screen background
 	self.setBackground = function(graphic_descriptor, callback)
 	{		
 		if(self.bg_desc && self.bg_desc == graphic_descriptor)
 		{
-			//if the background is already in place
+			// The background is already in place
 			callback();
 		}
 		else
 		{
-			// Set the background
+			// Apply the new background
 			var bg_obj_desc = getObjectDescriptor(graphic_descriptor, 'bg_subdir');
 			if('uri' in bg_obj_desc)
 			{
-				// Set image background; set object size and callback when dimensions are known
+				// Use an image background; size the render container and call back once its dimensions are known
 				var old_bg_elt = self.bg_elt;
 				
 				self.bg_elt = generateImageElement(bg_obj_desc.uri, function(img)
@@ -72,7 +72,7 @@ function PlaceDisplay(render_buffer)
 					self.render.style.height = img.height + 'px';
 					self.render.replaceChild(img, old_bg_elt);
 					
-					// Also set clickable background properly
+					// Size and load the clickable background to match
 					self.clickable_background.src = bg_obj_desc.uri;
 					self.clickable_background.style.width = img.width + 'px';
 					self.clickable_background.style.height = img.height + 'px';
@@ -85,7 +85,7 @@ function PlaceDisplay(render_buffer)
 			}
 			else if('colour' in bg_obj_desc)
 			{
-				// Set colour background and callback
+				// Use a colour background and call back
 				self.bg_elt.style.display = 'none';
 				
 				self.render.style.background = bg_obj_desc.colour;
@@ -98,7 +98,7 @@ function PlaceDisplay(render_buffer)
 			}
 			else
 			{
-				// Graphic descriptor of no known type ? That's a bug !
+				// A graphic descriptor with no known type means a bug.
 				debugger;
 			}
 			
@@ -106,7 +106,7 @@ function PlaceDisplay(render_buffer)
 		}
 	};
 	
-	// Set an object from the object list of the place
+	// Add an object from the place's object list
 	self.setObject = function(layer, index)
 	{
 		var descriptor = self.place_data[layer][index];
@@ -139,7 +139,7 @@ function PlaceDisplay(render_buffer)
 		self.objects[layer][descriptor.id].style.visibility = descriptor.hidden ? 'hidden' : 'inherit' ;
 	};
 	
-	// Update visibility of all objects
+	// Refresh every object's visibility
 	self.refreshObjects = function()
 	{
 		for(var layer in {'foreground_objects':0, 'background_objects':0})
@@ -151,7 +151,7 @@ function PlaceDisplay(render_buffer)
 		}
 	};
 	
-	// Clear all objects from the screen
+	// Remove every object from the screen
 	self.removeObjects = function()
 	{
 		for(var layer in {'foreground_objects':0, 'background_objects':0})
@@ -164,28 +164,28 @@ function PlaceDisplay(render_buffer)
 		}
 	};
 	
-	// Read the place of a frame and apply it on the screen
-	// Callback parameter and return value indicate whether the place changed or not
+	// Read a frame's place and apply it to the screen
+	// The callback parameter and return value both report whether the place changed
 	self.setPlace = function(place_data, callback)
 	{
 		if(place_data)
 		{
-			// If there is place data given, handle it
+			// Handle the place data when it's present
 			
 			var place_id = place_data.id;
-			//Has the place changed ?
+			// Did the place change?
 			if(place_id != PLACE_NONE && self.place_id != place_id)
 			{
 				self.place_id = place_id;
 				self.place_data = place_data;
 				
-				//remove previous objects
+				// Clear the previous objects
 				self.removeObjects();
 				
-				//set the background
+				// Apply the background
 				self.setBackground(self.place_data.background, callback ? callback.bind(undefined, true) : null);
 				
-				//set all objects
+				// Add all objects
 				for(var i = 0; i < self.place_data.foreground_objects.length; i++)
 				{
 					self.setObject('foreground_objects', i);
@@ -198,11 +198,11 @@ function PlaceDisplay(render_buffer)
 			}
 			else
 			{
-				// Update object visibility if needed. Can happen with save states.
+				// Refresh object visibility when needed; this can happen when restoring save states.
 				self.place_data = place_data;
 				self.refreshObjects();
 
-				// No change : run callback immediately
+				// Nothing changed, so call back right away
 				if(callback)
 				{
 					callback(false);
@@ -212,11 +212,11 @@ function PlaceDisplay(render_buffer)
 		}
 		else
 		{
-			// If no place data, stay on current place
+			// Without place data, keep the current place
 			
 			if(self.bg_desc)
 			{
-				// If there already is a background, run callback immediately
+				// A background already exists, so call back right away
 				if(callback)
 				{
 					callback(false);
@@ -225,20 +225,20 @@ function PlaceDisplay(render_buffer)
 			}
 			else
 			{
-				// Else, set a transparent background before calling back
+				// Otherwise set a transparent background before calling back
 				self.setBackground({colour: 'transparent'}, callback ? callback.bind(undefined, true) : null);
 				return true;
 			}
 		}
 	};
 	
-	// Remove current place information; set a transparent background instead
+	// Clear the current place and use a transparent background
 	self.unsetPlace = function(callback)
 	{
 		self.place_id = PLACE_NONE;
 		self.place_data = getPlace(PLACE_NONE);
 		
-		//null value : no background
+		// A null value means no background
 		var graphic_descriptor = new Object({
 			colour: 'transparent'
 		});
@@ -251,7 +251,7 @@ function PlaceDisplay(render_buffer)
 		}
 	};
 	
-	// Interactivity : assign a callback on click on an object
+	// Interactivity: attach a click callback to an object
 	self.setObjectCallback = function(layer, id, callback)
 	{
 		var object = self.objects[layer][id];
@@ -263,7 +263,7 @@ function PlaceDisplay(render_buffer)
 		addClass(object, 'clickable');
 	};
 	
-	// Interactivity : generate and return a clickable area
+	// Interactivity: create and return a clickable area
 	self.getClickableArea = function(area_desc)
 	{
 		var area = document.createElement('area');
@@ -277,7 +277,7 @@ function PlaceDisplay(render_buffer)
 			area.coords = coords;
 		}
 		
-		// Firefox matches area from first to last : make sure default is last.
+		// Firefox checks areas from first to last, so keep the default area last.
 		if(shape == 'default')
 		{
 			self.clickable_map.appendChild(area);
@@ -287,8 +287,8 @@ function PlaceDisplay(render_buffer)
 			self.clickable_map.insertBefore(area, self.clickable_map.firstChild);
 		}
 		
-		// Make sure map is associated with image
-		// For some reason, associating just at generation fails...
+		// Link the image map to the image
+		// Associating it only at creation fails for some reason...
 		self.clickable_map.name = 'clickable_map';
 		self.clickable_background.useMap = '#clickable_map';
 		
@@ -298,5 +298,5 @@ function PlaceDisplay(render_buffer)
 	self.setPlace(getPlace(PLACE_ERASER));
 }
 
-//END OF MODULE
+// End of module
 Modules.complete('display_engine_place');

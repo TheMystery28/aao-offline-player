@@ -1,6 +1,6 @@
 /**
- * Set-backed container for known case IDs.
- * Pure module (no DOM) so it is unit-testable with node --test.
+ * Set-backed store for known case IDs.
+ * Runs without the DOM, so node --test can cover it directly.
  */
 export function createKnownIds() {
   const ids = new Set();

@@ -1,10 +1,10 @@
 "use strict";
 /*
-Ace Attorney Online - Tabbed sections dynamic handling
+Ace Attorney Online - Dynamic tabbed sections
 
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'tabbed_sections',
 	dependencies : ['dom_loaded', 'nodes', 'events'],
@@ -17,10 +17,10 @@ Modules.load(new Object({
 	}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 function enableTabbedNav(tab_nav)
 {
-	// Fetch the list of corresponding sections
+	// Collect the matching sections
 	var sections = new Array();
 	var elt = tab_nav.nextSibling;
 	while(elt)
@@ -35,7 +35,7 @@ function enableTabbedNav(tab_nav)
 	
 	if(sections.length > 1)
 	{
-		// If more than one section, create a tab for each section.
+		// With more than one section, create a tab for each one.
 		for(var i = 0; i < sections.length; i++)
 		{
 			createSectionTab(tab_nav, sections, sections[i]);
@@ -48,10 +48,10 @@ function createSectionTab(tab_nav, sections, section)
 	var title = section.getElementsByTagName('h1')[0];
 	var close_link = section.getElementsByClassName('close')[0];
 	
-	// Extract the title from its section
+	// Take the title out of its section
 	title.parentNode.removeChild(title);
 	
-	// Create a dynamic link opening the section.
+	// Build a dynamic link that opens the section.
 	var tab_link = document.createElement('a');
 	addClass(tab_link, 'tab_link');
 	setNodeTextContents(tab_link, title.textContent.trim());
@@ -65,7 +65,7 @@ function createSectionTab(tab_nav, sections, section)
 		addClass(section.linkedTab, 'open');
 	}, false);
 	
-	// Create new tab with open link.
+	// Build a tab around the open link.
 	var tab = document.createElement('span');
 	addClass(tab, 'tab');
 	
@@ -76,7 +76,7 @@ function createSectionTab(tab_nav, sections, section)
 	
 	if(close_link)
 	{
-		// If section can be closed, create a dynamic close link.
+		// When the section can be closed, build a close link.
 		close_link.parentNode.removeChild(close_link);
 		tab.appendChild(close_link);
 		registerEventHandler(close_link, 'click', function(e) {
@@ -109,15 +109,15 @@ function createSectionTab(tab_nav, sections, section)
 		addClass(tab, 'open');
 	}
 	
-	// Insert new tab in tab navigation
+	// Append the new tab to the navigation
 	tab_nav.appendChild(tab);
 }
 
-//EXPORTED VARIABLES
+// Exported variables
 
 
-//EXPORTED FUNCTIONS
+// Exported functions
 
 
-//END OF MODULE
+// End of module
 Modules.complete('tabbed_sections');

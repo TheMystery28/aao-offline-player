@@ -1,7 +1,7 @@
-//! Logic for exporting cases, sequences, and collections to `.aaocase` ZIP files.
+//! Exporting cases, sequences, and collections as `.aaocase` ZIP files.
 //!
-//! These ZIP files are self-contained and include all case metadata,
-//! assets, and optionally game saves and plugins.
+//! Each ZIP is self-contained: it carries all case metadata, assets, and
+//! optionally game saves and plugins.
 
 use std::fs;
 use std::io;
@@ -13,9 +13,9 @@ use crate::downloader::manifest::CaseManifest;
 use crate::downloader::paths::normalize_path;
 use crate::error::AppError;
 
-/// Scan defaults/ for VFS pointers whose targets are in the given set.
-/// Adds the pointer paths to the set so they get exported as real files.
-/// This ensures deduped sprites (e.g., charsStill/ pointing to chars/) are included.
+/// Scan defaults/ for VFS pointers that point at a target in the given set.
+/// Adds the pointer paths to the set so they get exported as real files, which
+/// makes sure deduped sprites (e.g., charsStill/ pointing to chars/) are included.
 fn collect_vfs_pointers_for_export(engine_dir: &Path, defaults: &mut std::collections::HashSet<String>) {
     let defaults_dir = engine_dir.join("defaults");
     if !defaults_dir.is_dir() {
@@ -292,16 +292,16 @@ fn finish_zip(zip: zip::ZipWriter<fs::File>, dest_path: &Path) -> Result<u64, Ap
     Ok(meta.len())
 }
 
-/// Export a single case as a `.aaocase` ZIP file.
+/// Export one case as a `.aaocase` ZIP file.
 ///
 /// # Arguments
 ///
-/// * `case_id` - ID of the case to export.
-/// * `engine_dir` - App's data directory.
-/// * `dest_path` - Path where the ZIP should be created.
-/// * `on_progress` - Optional progress callback.
-/// * `saves` - Optional game saves to include in the ZIP.
-/// * `include_plugins` - Whether to include associated plugins.
+/// * `case_id` - ID of the case being exported.
+/// * `engine_dir` - Where the app keeps its data.
+/// * `dest_path` - Where to create the ZIP file.
+/// * `on_progress` - Optional callback for progress updates.
+/// * `saves` - Optional game saves to bundle into the ZIP.
+/// * `include_plugins` - Whether to bundle the case's plugins.
 pub fn export_aaocase(
     case_id: u32,
     engine_dir: &Path,
@@ -326,7 +326,7 @@ pub fn export_aaocase(
     let options = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated);
 
-    // Count total files for progress reporting
+    // Count the files up front for progress reporting
     let json_files: Vec<&str> = ["manifest.json", "trial_info.json", "trial_data.json"]
         .iter()
         .copied()
@@ -343,8 +343,8 @@ pub fn export_aaocase(
         Vec::new()
     };
 
-    // Collect default asset paths from manifest's asset_map.
-    // The download pipeline now records ALL defaults (including cached/skipped ones).
+    // Collect default asset paths from the manifest's asset_map.
+    // The download pipeline now records every default, including cached or skipped ones.
     let default_files: Vec<String> = {
         let manifest_data = fs::read_to_string(&manifest_path)
             .map_err(|e| format!("Failed to read manifest: {}", e))?;
@@ -355,9 +355,9 @@ pub fn export_aaocase(
             .filter(|p| engine_dir.join(p).is_file())
             .cloned()
             .collect();
-        // Also include VFS pointers whose targets are in the set.
-        // Dedup may have rewritten manifest entries to the target path,
-        // but the engine still needs the pointer path (e.g., charsStill/).
+        // Also include VFS pointers whose targets are in the set. Dedup may
+        // have rewritten manifest entries to the target path, but the engine
+        // still needs the pointer path (e.g., charsStill/).
         collect_vfs_pointers_for_export(engine_dir, &mut defaults);
         defaults.into_iter().collect()
     };
@@ -365,7 +365,7 @@ pub fn export_aaocase(
     let total = json_files.len() + asset_files.len() + default_files.len();
     let mut completed: usize = 0;
 
-    // Add JSON metadata files
+    // Add the JSON metadata files
     for name in &json_files {
         let path = case_dir.join(name);
         let data = fs::read(&path)
@@ -380,7 +380,7 @@ pub fn export_aaocase(
         }
     }
 
-    // Add case-specific asset files
+    // Add case-specific assets
     for entry in &asset_files {
         let path = entry.path();
         let path = crate::downloader::vfs::resolve_path(&path, engine_dir, engine_dir);
@@ -398,7 +398,7 @@ pub fn export_aaocase(
         }
     }
 
-    // Add shared default assets (sprites, backgrounds, music, sounds, voices)
+    // Add shared default assets, such as sprites, backgrounds, music, sounds, and voices
     for default_path in &default_files {
         let full_path = engine_dir.join(default_path);
         let full_path = crate::downloader::vfs::resolve_path(&full_path, engine_dir, engine_dir);
@@ -414,12 +414,12 @@ pub fn export_aaocase(
         }
     }
 
-    // Add active plugins from the global pool
+    // Pull in active plugins from the global pool
     let global_plugins_dir = engine_dir.join("plugins");
     if include_plugins && global_plugins_dir.is_dir() {
         let active_scripts = super::saves::get_active_plugin_scripts_for_case(case_id, engine_dir);
         if !active_scripts.is_empty() {
-            // Write a plugin manifest listing active scripts
+            // Write a plugin manifest that lists the active scripts
             let manifest = serde_json::json!({ "scripts": active_scripts });
             zip.start_file("plugins/manifest.json", options)
                 .map_err(|e| format!("Failed to add plugins/manifest.json: {}", e))?;
@@ -428,7 +428,7 @@ pub fn export_aaocase(
             io::Write::write_all(&mut zip, manifest_json.as_bytes())
                 .map_err(|e| format!("Failed to write plugins/manifest.json: {}", e))?;
 
-            // Add each active script
+            // Add each script file
             for script in &active_scripts {
                 let src = global_plugins_dir.join(script);
                 if src.is_file() {
@@ -442,7 +442,7 @@ pub fn export_aaocase(
                 }
             }
 
-            // Add assets/ directory if it exists
+            // Include the plugins assets/ directory when it exists
             let assets_dir = global_plugins_dir.join("assets");
             if assets_dir.is_dir() {
                 fn add_assets_to_zip(
@@ -473,7 +473,7 @@ pub fn export_aaocase(
         }
     }
 
-    // Add case_config.json if present and plugins included
+    // Include case_config.json when plugins are exported and the file exists
     let case_config_path = case_dir.join("case_config.json");
     if include_plugins && case_config_path.is_file() {
         let data = fs::read(&case_config_path)
@@ -518,10 +518,10 @@ pub fn export_aaocase(
     finish_zip(zip, dest_path)
 }
 
-/// Export a collection of cases as a single `.aaocase` ZIP file.
+/// Export a collection of cases as one `.aaocase` ZIP file.
 ///
-/// The ZIP includes all cases in the collection, along with the collection
-/// metadata and shared default assets.
+/// The archive holds every case in the collection, the collection metadata,
+/// and the shared default assets.
 pub fn export_collection(
     collection: &crate::collections::Collection,
     engine_dir: &Path,
@@ -530,9 +530,9 @@ pub fn export_collection(
     saves: Option<&Value>,
     include_plugins: bool,
 ) -> Result<u64, AppError> {
-    // Gather ALL case IDs from collection items (both standalone cases and sequence members).
-    // For sequence items, scan the case/ directory to find cases whose manifest has a matching
-    // sequence title.
+    // Gather every case ID from the collection items, standalone cases and sequence
+    // members alike. For a sequence item, scan the case/ directory for cases whose
+    // manifest has a matching sequence title.
     let mut case_ids: Vec<u32> = Vec::new();
     let cases_dir = engine_dir.join("case");
     for item in &collection.items {
@@ -543,7 +543,7 @@ pub fn export_collection(
                 }
             }
             crate::collections::CollectionItem::Sequence { title } => {
-                // Find all cases with this sequence title
+                // Find every case in this sequence
                 if let Ok(entries) = fs::read_dir(&cases_dir) {
                     for entry in entries.filter_map(|e| e.ok()) {
                         let manifest_path = entry.path().join("manifest.json");
@@ -575,7 +575,7 @@ pub fn export_collection(
         on_progress,
     );
 
-    // Write collection.json
+    // Add collection.json
     let coll_json = serde_json::to_string_pretty(collection)
         .map_err(|e| format!("Failed to serialize collection: {}", e))?;
     zip.start_file("collection.json", options)
@@ -614,8 +614,8 @@ pub fn export_collection(
     finish_zip(zip, dest_path)
 }
 
-/// Helper: recursively add a directory to a ZIP under a prefix.
-/// Export a sequence of cases as a single `.aaocase` ZIP file.
+/// Helper that recursively adds a directory to a ZIP under a prefix.
+/// Export a sequence of cases as one `.aaocase` ZIP file.
 pub fn export_sequence(
     case_ids: &[u32],
     sequence_title: &str,
@@ -637,7 +637,7 @@ pub fn export_sequence(
         on_progress,
     );
 
-    // Write sequence.json
+    // Add sequence.json
     let seq_json = serde_json::json!({
         "title": sequence_title,
         "list": sequence_list

@@ -1,8 +1,7 @@
-//! Main entry point for the AAO Offline Player application logic.
+//! Entry point for the AAO Offline Player application logic.
 //!
-//! This module sets up the Tauri application builder, handles logging
-//! configuration, registers custom URI schemes, and manages the lifecycle
-//! of the internal asset server.
+//! Sets up the Tauri application builder, configures logging, registers
+//! custom URI schemes, and manages the internal asset server's lifecycle.
 
 #[macro_use]
 mod app_state;
@@ -25,30 +24,30 @@ use tauri::Manager;
 use app_state::{AppPaths, MutableConfig};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
-/// Initializes and runs the Tauri application.
+/// Initialize and run the Tauri application.
 ///
-/// This is the primary entry point for the Rust backend. It performs the following:
+/// This is the main entry point for the Rust backend. It does the following:
 ///
-/// 1.  **Logging Setup**: Configures `tauri-plugin-log` with appropriate targets
-///     (Stdout for debug, file-based for release).
-/// 2.  **Plugin Registration**: Initializes essential plugins for shell, HTTP,
-///     filesystem, and native dialogs.
-/// 3.  **Custom URI Scheme**: Registers the `aao://` protocol to serve engine
-///     files and case assets securely from the local filesystem.
+/// 1.  **Logging Setup**: Configures `tauri-plugin-log` with the right targets
+///     (Stdout for debug builds, files for release builds).
+/// 2.  **Plugin Registration**: Loads the core plugins for shell, HTTP,
+///     filesystem, and native dialog support.
+/// 3.  **Custom URI Scheme**: Registers the `aao://` protocol so engine files
+///     and case assets are served securely from the local filesystem.
 /// 4.  **App Setup**:
-///     - Determines platform-specific paths for engine files and user data.
-///     - Extracts bundled engine assets to the writable filesystem on mobile.
-///     - Loads user configuration (`config.json`).
-///     - Starts a background `tiny_http` localhost server (always on Android for audio, desktop for migration).
-///     - Initializes the shared `reqwest` HTTP client.
-/// 5.  **State Management**: Registers `AppPaths` and `MutableConfig` as managed state.
-/// 6.  **Command Registration**: Exposes all functions in the `commands` module
+///     - Resolves platform-specific paths for engine files and user data.
+///     - On mobile, extracts bundled engine assets to the writable filesystem.
+///     - Reads user configuration (`config.json`).
+///     - Starts the background `tiny_http` localhost server (always on Android for audio, on desktop for migration).
+///     - Sets up the shared `reqwest` HTTP client.
+/// 5.  **State Management**: Registers `AppPaths` and `MutableConfig` with Tauri's managed state.
+/// 6.  **Command Registration**: Exposes every function in the `commands` module
 ///     to the frontend.
 ///
 /// # Panics
 ///
-/// Panics if the Tauri context cannot be generated or if the application
-/// fails to initialize its core state.
+/// Panics when the Tauri context can't be generated or core state
+/// initialization fails.
 pub fn run() {
     tauri::Builder::default()
         .plugin({
@@ -81,7 +80,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .register_asynchronous_uri_scheme_protocol("aao", |ctx, request, responder| {
             let app = ctx.app_handle().clone();
-            // Extract owned strings before the async move — spawn_blocking requires 'static.
+            // Move owned strings out before the async block; spawn_blocking requires 'static.
             let url_path = request.uri().path().to_owned();
             let method = request.method().as_str().to_owned();
             let range = request
@@ -99,7 +98,7 @@ pub fn run() {
 
                 let url_path_log = url_path.clone();
 
-                // serve_file does blocking disk I/O — delegate to the blocking thread pool.
+                // serve_file does blocking disk I/O, so hand it to the blocking thread pool.
                 let timeout_result = tokio::time::timeout(
                     std::time::Duration::from_secs(15),
                     tokio::task::spawn_blocking(move || {
@@ -132,16 +131,16 @@ pub fn run() {
             });
         })
         .setup(|app| {
-            // Determine engine_dir and data_dir based on platform.
+            // Pick engine_dir and data_dir for the current platform.
             //
             // Desktop (Windows/macOS/Linux):
             //   engine_dir = resource_dir/engine (installed) or source engine/ (dev mode)
-            //   data_dir = engine_dir (everything in one writable directory)
+            //   data_dir = engine_dir (everything lives in one writable directory)
             //
             // Mobile (Android/iOS):
             //   data_dir = app_data_dir/engine (writable private storage)
-            //   Engine files are bundled inside the APK — not on the filesystem.
-            //   On first launch, extract them from APK assets to data_dir.
+            //   Engine files ship inside the APK, not on the filesystem.
+            //   First launch extracts them from APK assets into data_dir.
             //   engine_dir = data_dir (both point to the same writable directory)
             let (engine_dir, data_dir) = if cfg!(target_os = "android") || cfg!(target_os = "ios") {
                 let dir = app.path().app_data_dir()
@@ -150,23 +149,23 @@ pub fn run() {
                 fs::create_dir_all(&dir)
                     .map_err(|e| format!("Failed to create data directory: {}", e))?;
 
-                // Extract bundled engine files from APK on first launch.
-                // On Android, bundle.resources are inside the APK (not on filesystem).
-                // We use Tauri's fs plugin to read them and write to the writable dir.
+                // First launch extracts bundled engine files from the APK.
+                // On Android, bundle.resources sit inside the APK, not on the filesystem.
+                // Tauri's fs plugin reads them and writes them into the writable dir.
                 if !dir.join("player.html").exists() {
                     app_state::extract_engine_files(&dir)
                         .map_err(|e| format!("Failed to extract engine files: {}", e))?;
                 }
 
-                // On mobile, both dirs point to the same writable location
+                // Both directory paths point to the same writable location on mobile
                 (dir.clone(), dir)
             } else {
-                // Desktop: in dev mode, serve directly from source engine/ so edits
-                // are reflected immediately without manual copy to target/debug/engine/.
-                // In release, use resource_dir/engine (bundled by installer).
+                // Desktop: dev mode serves straight from the source engine/ tree, so edits
+                // show up without copying anything to target/debug/engine/. Release
+                // builds use resource_dir/engine, which the installer bundles.
                 let engine_dir = if cfg!(debug_assertions) {
                     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-                    // SAFETY: CARGO_MANIFEST_DIR is a compile-time path that always has a parent
+                    // SAFETY: CARGO_MANIFEST_DIR is a compile-time path, so it always has a parent
                     manifest_dir.parent().unwrap().join("engine")
                 } else {
                     app.path()
@@ -176,12 +175,12 @@ pub fn run() {
                         .filter(|d| d.exists())
                         .unwrap_or_else(|| {
                             let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-                            // SAFETY: CARGO_MANIFEST_DIR is a compile-time path that always has a parent
+                            // SAFETY: CARGO_MANIFEST_DIR is a compile-time path, so it always has a parent
                             manifest_dir.parent().unwrap().join("engine")
                         })
                 };
-                // In dev mode, data_dir stays in target/debug/engine for runtime
-                // data (cases, defaults, config). In release, same as engine_dir.
+                // In dev mode data_dir stays under target/debug/engine for runtime data
+                // (cases, defaults, config). In release it matches engine_dir.
                 let data_dir = if cfg!(debug_assertions) {
                     app.path()
                         .resource_dir()
@@ -195,15 +194,15 @@ pub fn run() {
                 (engine_dir, data_dir)
             };
 
-            // Load user config from writable data dir
+            // Load user config from the writable data directory
             let app_config = config::load_config(&data_dir);
             log::info!("Loaded config: {:?}", app_config);
 
-            // On Android, always start the localhost server: Chromium's custom
-            // protocol handler (shouldInterceptRequest) mangles Range responses
-            // for media files, so <audio> elements must load from real HTTP.
+            // Android always starts the localhost server: Chromium's custom protocol
+            // handler (shouldInterceptRequest) mangles Range responses for media,
+            // so <audio> elements have to load over real HTTP.
             // See: https://issues.chromium.org/issues/40739128
-            // On desktop, only start when migration hasn't completed yet.
+            // Desktop starts it only while migration is still incomplete.
             let needs_server = if cfg!(target_os = "android") {
                 true
             } else {
@@ -219,7 +218,7 @@ pub fn run() {
                 }) {
                     Ok(ms) => {
                         log::info!("Localhost server started on port {}", ms.port());
-                        // Write port file so the JS migration script can find the server URL.
+                        // Write the port file so the JS migration script can locate the server URL.
                         let port_file = data_dir.join(".server_port");
                         let _ = fs::write(&port_file, ms.port().to_string());
                         Some(ms)
@@ -236,7 +235,7 @@ pub fn run() {
             log::info!("Engine directory: {}", engine_dir.display());
             log::info!("Data directory: {}", data_dir.display());
 
-            // Shared HTTP client — reuses connection pool across all download commands
+            // Shared HTTP client that reuses a connection pool across download commands
             let http_client = reqwest::Client::builder()
                 .timeout(std::time::Duration::from_secs(30))
                 .pool_max_idle_per_host(10)
@@ -259,7 +258,7 @@ pub fn run() {
                 }
             };
 
-            // Store immutable paths (no lock needed — Tauri wraps in Arc)
+            // Store immutable paths; no lock is needed because Tauri wraps them in Arc
             app.manage(AppPaths {
                 server_port,
                 localhost_server,
@@ -270,64 +269,64 @@ pub fn run() {
                 dedup_index,
                 storage_cache: config::StorageCache::new(),
             });
-            // Store mutable config (locked only by settings commands)
+            // Store mutable config, locked only by settings commands
             app.manage(MutableConfig(Mutex::new(app_config)));
 
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            // game
+            // game commands
             commands::game::open_game,
             commands::game::get_server_url,
             commands::game::get_localhost_server_url,
             commands::game::debug_check_file,
-            // download
+            // download commands
             commands::download::fetch_case_info,
             commands::download::download_case,
             commands::download::download_sequence,
             commands::download::update_case,
             commands::download::retry_failed_assets,
             commands::download::cancel_download,
-            // cases
+            // case commands
             commands::cases::list_cases,
             commands::cases::get_case_manifest,
             commands::cases::get_missing_assets,
             commands::cases::delete_case,
-            // saves
+            // save commands
             commands::saves::backup_saves,
             commands::saves::load_saves_backup,
             commands::saves::read_saves_for_export,
             commands::saves::find_latest_save,
-            // collections
+            // collection commands
             commands::collections::list_collections,
             commands::collections::create_collection,
             commands::collections::update_collection,
             commands::collections::delete_collection,
             commands::collections::get_collection,
             commands::collections::add_to_collection,
-            // settings
+            // settings commands
             commands::settings::get_settings,
             commands::settings::save_settings,
             commands::settings::get_storage_info,
             commands::settings::optimize_storage,
             commands::settings::open_data_dir,
-            // dialogs
+            // dialog commands
             commands::dialogs::pick_folder,
             commands::dialogs::pick_import_file,
             commands::dialogs::pick_export_file,
             commands::dialogs::pick_export_plugin_file,
             commands::dialogs::pick_export_save_file,
-            // import
+            // import commands
             commands::import::import_case,
             commands::import::import_save,
             commands::import::download_from_url,
             commands::import::delete_temp_file,
-            // export
+            // export commands
             commands::export::export_case,
             commands::export::export_sequence,
             commands::export::export_collection,
             commands::export::export_save,
-            // plugins
+            // plugin commands
             commands::plugins::import_plugin,
             commands::plugins::import_aaoplug_global,
             commands::plugins::attach_plugin_code,

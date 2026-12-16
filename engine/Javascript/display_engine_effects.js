@@ -1,57 +1,57 @@
 "use strict";
 /*
-Ace Attorney Online - Functions for handling effects on the top screen
+Ace Attorney Online - Top-screen effect handlers
 
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'display_engine_effects',
 	dependencies : ['display_engine_globals', 'frame_data', 'events', 'objects', 'nodes'],
 	init : function() {}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 
-//EXPORTED VARIABLES
+// Exported variables
 
-//EXPORTED FUNCTIONS
+// Exported functions
 
-// takes a screen_display node to handle positioning and/or width/height of the fade holder
+// Takes a screen_display node to position the fade holder and match its size
 function ScreenFadeDisplay(screen_display, render_buffer) 
 {
 	var self = this;
 	self.render_buffer = render_buffer || new CallbackBuffer();
 	
-	// DOM structure
+	// DOM layout
 	self.container = document.createElement('div');
 	addClass(self.container, 'fadeholder');
 	
-	// make the screen fade
+	// Set up a screen fade
 	self.setScreenFade = function(duration, colour, type, position) 
 	{
-		// add the fade holder in its initial state
+		// Add the fade holder in its starting state
 		var opacity = (type == FADEMODE_FADEIN) ? 1 : 0;
 		var newOpacity = (type == FADEMODE_FADEIN) ? 0 : 1;
 		self.container.style.opacity = opacity;
  		self.container.style.background = colour;
 		
-		// set width of the fade holder so it works in scrolls
+		// Match the fade holder's width so scrolling works
 		var place_display = screen_display.place_display.render;
 		self.container.style.width = place_display.style.width;
 
-		// if we have to fade everything, we need a higher z-index than the text box; apply the associated class
+		// A fade over everything needs a z-index above the text box, so add the matching class
 		if(position == FADEPOS_EVERYTHING) 
 		{
 			addClass(self.container, 'fadeall');
 		}
-		// if not, remove the class in case the previous frame had a fade that faded everything
+		// Otherwise remove the class in case the previous frame used it
 		else 
 		{
 			removeClass(self.container, 'fadeall');
 		}
 		
-		// add ourselves in the right place in the DOM
+		// Insert the fade holder at the right DOM position
 		var node;
 
 		switch(position) {
@@ -81,7 +81,7 @@ function ScreenFadeDisplay(screen_display, render_buffer)
 
 		node.parentNode.insertBefore(self.container, ref_node);
 
-		// set transition and fade
+		// Configure the transition and fade
 		if(duration > 0) 
 		{
 			self.render_buffer.callWithLatency(function() {
@@ -89,7 +89,7 @@ function ScreenFadeDisplay(screen_display, render_buffer)
 				self.container.style.opacity = newOpacity;
 			});
 		}
-		// if there's no fade duration, we don't need a transition
+		// With no duration, skip the transition
 		else
 		{
 			self.container.style.opacity = newOpacity;
@@ -103,7 +103,7 @@ function ScreenFadeDisplay(screen_display, render_buffer)
 		});
 	};
 	
-	// remove the screen fade
+	// Clear the screen fade
 	self.clearScreenFade = function() 
 	{
 		self.current_fade = null;
@@ -114,22 +114,22 @@ function ScreenFadeDisplay(screen_display, render_buffer)
 		}
 	};
 
-	// Export and restore state
+	// Export and restore the fade state
 	self.current_fade = null;
 
 	Object.defineProperty(self, 'state', {
 		get: function()
 		{
-			// get state of the current fade
+			// Read the current fade state
 			return {
 				fade: self.current_fade
 			};
 		},
 		set: function(state)
 		{
-			// get rid of the current fade
+			// Drop the current fade
 			self.clearScreenFade();
-			// Saves from pre-fade AAO don't even have a state!
+			// Older AAO saves from before fades don't include a state at all.
 			if(state && state.fade)
 			{
 				var fade = state.fade;
@@ -140,5 +140,5 @@ function ScreenFadeDisplay(screen_display, render_buffer)
 }
 
 
-//END OF MODULE
+// End of module
 Modules.complete('display_engine_effects');

@@ -1,17 +1,17 @@
 "use strict";
 /*
-Ace Attorney Online - Player court records manager
+Ace Attorney Online - Court record manager for the player
 
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'player_courtrecord',
 	dependencies : ['engine_events', 'trial', 'trial_data', 'nodes', 'language', 'page_loaded', 'player_debug', 'expression_engine'],
 	init : function(){
 		if(trial_data)
 		{
-			// If a trial is actually loaded...
+			// When a trial has actually been loaded...
 			var evidence = document.getElementById('cr_evidence_list');
 			for(var i = 1; i < trial_data.evidence.length; i++)
 			{
@@ -32,7 +32,7 @@ Modules.load(new Object({
 	}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 function generateCrElement(type, id)
 {
 	var elt = getRowById(type, id);
@@ -116,32 +116,32 @@ function checkCrElement(type, id)
 			switch(data.type)
 			{
 				case 'text':
-					// Pagination
+					// Pagination label
 					setNodeTextContents(pagination_link, data.content.substr(0, 75));
 					
-					// Contents
+					// Page content
 					setNodeTextContents(contents_div, data.content);
 					break;
 				
 				case 'image':
-					// Pagination
+					// Pagination thumbnail
 					var thumbnail = new Image();
 					thumbnail.src = data.content;
 					pagination_link.appendChild(thumbnail);
 					
-					// Contents
+					// Page content
 					var img = new Image();
 					img.src = data.content;
 					contents_div.appendChild(img);
 					break;
 				
 				case 'sound':
-					// Pagination
+					// Pagination icon
 					var img = new Image();
 					img.src = 'img/sound.png';
 					pagination_link.appendChild(img);
 					
-					// Contents
+					// Page content
 					contents_div.appendChild(createSoundPlayer(data.content, 'cr_' + type + '_' + id + '_' + i));
 					break;
 			}
@@ -150,10 +150,10 @@ function checkCrElement(type, id)
 			contents.appendChild(contents_div);
 		}
 		
-		// Open the first page
+		// Show the first page
 		openPage(0);
 		
-		// Display the panel
+		// Show the panel
 		addClass(document.getElementById('content'), 'cr-check');
 	}
 }
@@ -162,7 +162,7 @@ function selectCrElement(type, id)
 {
 	var content = document.getElementById('content');
 	
-	// Select the element only if in select mode and it matches the type lock
+	// Select an element only in select mode when it matches the type lock
 	if(hasClass(content, 'cr-select') &&
 		(hasClass(content, 'cr-all') || hasClass(content, 'cr-' + type)))
 	{
@@ -187,10 +187,10 @@ function selectCrElement(type, id)
 	}
 }
 
-//EXPORTED VARIABLES
+// Exported variables
 
 
-//EXPORTED FUNCTIONS
+// Exported functions
 function refreshCrElements()
 {
 	for(var type in {'evidence': 0, 'profiles': 0})
@@ -220,11 +220,11 @@ function populateCrElementSummary(container, type, elt)
 {
 	emptyNode(container);
 
-	// Create structure
+	// Build the element structure
 	var img = new Image();
 	container.appendChild(img);
 
-	// Text wrapper (for flex layout)
+	// Text wrapper for the flex layout
 	var textWrapper = document.createElement('div');
 	addClass(textWrapper, 'summary-text');
 	container.appendChild(textWrapper);
@@ -236,7 +236,7 @@ function populateCrElementSummary(container, type, elt)
 	addClass(metadata, 'civil_status');
 	textWrapper.appendChild(metadata);
 
-	// Populate with element data
+	// Fill in the element data
 	if(type == 'evidence')
 	{
 		img.src = getEvidenceIconUrl(elt);
@@ -265,10 +265,10 @@ function populateCrElementDetails(container, type, id)
 	addClass(description, 'description');
 	setNodeTextContents(description, elt.description);
 	
-	// Display
+	// Show the details
 	container.appendChild(summary);
 	container.appendChild(description);
 }
 
-//END OF MODULE
+// End of module
 Modules.complete('player_courtrecord');

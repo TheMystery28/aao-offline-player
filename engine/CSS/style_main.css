@@ -6,7 +6,7 @@
 		url("PWExtended.ttf") format("truetype");
 }
 
-/* Safe area for mobile notch/cutout displays */
+/* Safe area insets for mobile notches and cutouts */
 @supports (padding-top: env(safe-area-inset-top)) {
 	body {
 		padding-top: env(safe-area-inset-top);
@@ -16,7 +16,7 @@
 	}
 }
 
-/* HTML5 compatibility */
+/* HTML5 compatibility rules */
 
 header, footer, section, article, nav, aside, hgroup, details, summary { display:block; }
 
@@ -24,7 +24,7 @@ header, footer, section, nav { margin:0; }
 
 [hidden], datalist { display:none !important; }
 
-/* Loading mask */
+/* Full-screen loading mask */
 
 #loading-mask
 {
@@ -40,7 +40,7 @@ header, footer, section, nav { margin:0; }
 }
 
 /* -------------
- * PAGE LAYOUT
+ * OVERALL PAGE LAYOUT
  * ------------- */
 
 html 
@@ -63,7 +63,7 @@ body
     font-family:var(--font-family-body);
 }
 
-/* Header */
+/* Header styling */
 
 header 
 {	
@@ -88,7 +88,7 @@ header h2
 	font:18px var(--font-family-heading);
 }
 
-/* Compact header, used in player and editor */
+/* Compact header, used by the player and the editor */
 
 header.compact
 {
@@ -110,9 +110,9 @@ header.compact
 
 header.compact > *
 {
-	/* Elements don't grow nor shrink, but stay to the correct size for their content */
+	/* Keep elements at the size their content needs; they don't grow or shrink */
 	flex: 0 0 auto;
-	/* Standard elements are displayed first */
+	/* Display standard elements first */
 	order: 1;
 	
 	padding: 0 5px;
@@ -123,7 +123,7 @@ header.compact > *
 
 header.compact h1 
 {
-	/* The title can grow or shrink according to available space */
+	/* Let the title grow or shrink to fit the available space */
 	flex: 1 1 auto;
 	
 	white-space: normal;
@@ -147,13 +147,13 @@ header.compact h2:not(:empty)::before
 
 header.compact nav
 {
-	/* Navigation is displayed in the middle */
+	/* Place navigation in the middle */
 	order: 2;
 }
 
 header.compact aside
 {
-	/* Actions are displayed last */
+	/* Place actions last */
 	order: 3;
 }
 
@@ -171,7 +171,7 @@ header.compact nav
 	text-align: center;
 	white-space: nowrap;
 	
-	font-size:0; /* Hide spaces between inline-block elements... */
+	font-size:0; /* Hide whitespace between inline-block elements */
 }
 
 header.compact nav a
@@ -211,7 +211,7 @@ header.compact aside + nav
 	border-right: thin solid lightGrey;
 }
 
-/* Tall header, for website and manager */
+/* Tall header, used by the website and manager */
 header.tall h1
 {
 	position: relative;
@@ -227,7 +227,7 @@ header.tall h1
 	line-height: 8em;
 }
 
-/* Resize the logo to the correct scale */
+/* Scale the logo to the correct size */
 header.tall h1 img
 {
 	object-fit: contain;
@@ -240,7 +240,7 @@ header.tall h1 > *
 	vertical-align: middle;
 }
 
-/* Gif/png of AA characters, they get scaled down if they pose too much problem for the logo */
+/* AA character GIFs/PNGs scale down when they would crowd the logo */
 header.tall h1::before,
 header.tall h1::after
 {
@@ -256,7 +256,7 @@ header.tall h1::after
 
 }
 
-/* On portrait mode, the images are a bother and block the logo, so disable them */
+/* In portrait mode, these images crowd and cover the logo, so disable them */
 @media (orientation: portrait){
 	header.tall h1::before,
 	header.tall h1::after
@@ -316,7 +316,7 @@ header.tall.s4 h1::after
 header.tall nav
 {
 	text-align: center;
-	font-size:0; /* Hide spaces between inline-block elements... */
+	font-size:0; /* Hide whitespace between inline-block elements */
 }
 
 header.tall nav a
@@ -340,7 +340,7 @@ header.tall nav a
 	transition: var(--transition-fast);
 }
 
-/* Tweaks on the navigation bar to avoid double layer*/
+/* Navigation bar tweaks to prevent a double layer */
 @media (orientation: portrait)
 {
 
@@ -391,14 +391,14 @@ header.tall aside a.button
 	background-color: var(--color-bg-section);
 	background-image: linear-gradient(white, rgba(255, 255, 255, 0));
 
-	font: var(--font-size-body) /*button-font*/'Open Sans', Arial, sans-serif;
+	font: var(--font-size-body) /* button font */'Open Sans', Arial, sans-serif;
 	text-decoration: none;
 	color: #07C;
 
 	transition: var(--transition-fast);
 }
 
-/* Content area */
+/* Main content area */
 
 #content
 {
@@ -434,14 +434,14 @@ header.tall aside a.button
 	margin-top: var(--content-padding);
 }
 
-/* Mobiles need more space, as such, reduce the side padding */
+/* Mobile screens need more room, so reduce the horizontal padding */
 @media (orientation: portrait){
 	#content {
 		padding: var(--content-padding) 0;
 	}
 }
 
-/* Side panel for landscape mode */
+/* Side panel shown in landscape mode */
 @media (orientation: landscape) {
 	#content > section > aside
 	{
@@ -469,7 +469,7 @@ header.tall aside a.button
 	text-align: center;
 }
 
-/* Tabbed sections */
+/* Tabbed section navigation */
 nav.section-tabs:empty
 {
 	display: none;
@@ -542,7 +542,7 @@ nav.section-tabs .tab:not(.open) .tab_link
 	cursor: pointer;
 }
 
-/* Two column layout */
+/* Two-column layout */
 .column
 {
 	display: block;
@@ -593,7 +593,7 @@ nav.section-tabs .tab:not(.open) .tab_link
 	border-right: 0;
 }
 
-/* Centered column layout */
+/* Centered column block */
 
 .centered
 {
@@ -603,10 +603,10 @@ nav.section-tabs .tab:not(.open) .tab_link
 }
 
 /* -------------
- * CONTENT STYLING
+ * CONTENT STYLES
  * ------------- */
 
-/* Section titles */
+/* Section headings */
 
 h1, h2, h3, h4
 {
@@ -647,7 +647,7 @@ section h3 {
 	font-size: var(--font-size-heading-md);
 }
 
-/* Links */
+/* Link styles */
 a
 {
 	color: var(--color-text-link);
@@ -666,7 +666,7 @@ a:active
 	color: var(--color-text-link-active);
 }
 
-/* Tables */
+/* Table styles */
 
 table {
 	width:100%;
@@ -700,7 +700,7 @@ tbody th
 tbody td { background:var(--color-bg-panel); }
 tbody > tr:nth-of-type(odd) > td { background:#F8F2ED; /* #F4ECE3 */ }
 
-/* Definition lists */
+/* Definition list styles */
 
 dt
 {
@@ -708,7 +708,7 @@ dt
 	color: var(--color-text-heading);
 }
 
-/* Small list of controls */
+/* Compact group of form controls */
 
 .controls span,
 .controls select,
@@ -720,7 +720,7 @@ dt
 	overflow: hidden;
 }
 
-/* Loading bars */
+/* Loading bar styles */
 
 .loading-bar
 {
@@ -755,7 +755,7 @@ dt
 	background: linear-gradient(to bottom, #400810 0%,#680010 11%,#680010 100%);
 }
 
-/* Buttons */
+/* Button styles */
 
 button,
 a.button,
@@ -838,7 +838,7 @@ button:disabled {
 button.feature::before { content:"★ "; }
 button.unfeature::before { content:"☆ "; }
 
-/* Errors */
+/* Error styles */
 p.error
 {
 	font-weight: bold;

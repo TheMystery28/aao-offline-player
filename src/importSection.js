@@ -2,9 +2,9 @@ import { formatBytes, escapeHtml, showPromptModal } from './helpers.js';
 import { debugLog } from './debug.js';
 
 /**
- * Initialise the Import section UI and event listeners.
+ * Set up the Import section: DOM controls and event listeners.
  *
- * @param {AppContext} ctx - Context bag from the main closure
+ * @param {AppContext} ctx - Shared context object from the main closure
  */
 export function initImport(ctx) {
   const invoke = ctx.invoke;
@@ -67,9 +67,9 @@ export function initImport(ctx) {
         const manifest = result.manifest;
         let savesInfo = "";
 
-        // If the imported file contained saves, merge them into localStorage.
-        // IMPORTANT: wait for writeGameSaves to complete BEFORE loadLibrary(),
-        // because both create bridge iframes and their postMessage listeners cross-talk.
+        // Merge any saves from the imported file into localStorage.
+        // IMPORTANT: let writeGameSaves finish BEFORE loadLibrary() runs, because
+        // both create bridge iframes and their postMessage listeners cross-talk.
         debugLog("[IMPORT] result.saves:", result.saves ? "present (" + JSON.stringify(result.saves).length + " bytes)" : "null");
         debugLog("[IMPORT] result.missing_defaults:", result.missing_defaults);
 
@@ -93,7 +93,7 @@ export function initImport(ctx) {
           }
         }
 
-        // Wait for saves to be written, THEN refresh the library (which also uses bridge iframes)
+        // Wait for the saves write, THEN refresh the library, which also uses bridge iframes
         savesPromise.then(function () {
           let missingInfo = "";
           if (result.missing_defaults > 0) {
@@ -102,7 +102,7 @@ export function initImport(ctx) {
               '&mdash; some links may no longer work.</span>';
           }
 
-          // Batch import (parent folder with multiple case subfolders)
+          // Batch import: a parent folder with several case subfolders
           if (result.batch_manifests && result.batch_manifests.length > 1) {
             let totalAssets = 0;
             let totalBytes = 0;
@@ -121,10 +121,10 @@ export function initImport(ctx) {
             html += missingInfo;
             importResult.innerHTML = html;
 
-            // Offer to create a collection — but only if the batch contains
-            // more than one sequence or has standalone cases.  A folder that
-            // only contains parts of a single sequence doesn't need a
-            // collection wrapper (the library already groups sequences).
+            // Offer a collection, but only when the batch has more than one
+            // sequence or includes standalone cases. A folder holding parts
+            // of one sequence doesn't need a collection wrapper, since the
+            // library already groups sequences.
             const batchSeqGroups = {};
             const batchStandalone = [];
             for (let bi = 0; bi < result.batch_manifests.length; bi++) {
@@ -160,7 +160,7 @@ export function initImport(ctx) {
               );
             }
           } else {
-            // Single case import
+            // Single-case import
             const singleDedupInfo = dedupSavedBytes > 0 ? ' — saved ' + formatBytes(dedupSavedBytes) + ' by dedup' : '';
             importResult.innerHTML =
               '<strong>' + escapeHtml(manifest.title) + '</strong> by ' +
@@ -254,7 +254,7 @@ export function initImport(ctx) {
         importResult.textContent = "";
         importResult.className = "";
 
-        // Show progress bar during download
+        // Show the progress bar while the file downloads
         progressContainer.classList.remove("hidden");
         progressPhase.textContent = "Downloading file...";
         progressBarInner.style.width = "0%";
@@ -282,7 +282,7 @@ export function initImport(ctx) {
             progressContainer.classList.add("hidden");
             doImportPlugin(tempPath);
           } else {
-            // doImport shows its own progress bar
+            // doImport manages its own progress bar.
             doImport(tempPath);
           }
         } catch (e) {

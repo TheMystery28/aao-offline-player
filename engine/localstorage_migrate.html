@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html><head><title>Migration Bridge</title></head>
 <body><script>
-// One-time migration bridge: reads localStorage data from the old http://localhost origin
-// and posts it to the parent window (running under the new aao:// protocol origin).
-// This page is served by the localhost HTTP server.
+// One-time migration bridge. It reads localStorage data from the old http://localhost origin
+// and posts that data to the parent window, which runs under the new aao:// protocol origin.
+// The localhost HTTP server serves this page.
 var migrationData = {
   game_saves: null,
   aao_engine_config: null

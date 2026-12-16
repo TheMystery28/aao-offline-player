@@ -1,7 +1,7 @@
-//! Logic for importing cases from `aaoffline` download directories.
+//! Importing cases from `aaoffline` download directories.
 //!
-//! This format consists of an `index.html` file (containing the case data
-//! inlined as JavaScript) and an `assets/` subdirectory.
+//! An `aaoffline` download holds an `index.html` file with the case data
+//! inlined as JavaScript, plus an `assets/` subdirectory.
 
 use std::collections::HashMap;
 use std::fs;
@@ -14,21 +14,21 @@ use crate::utils::format_timestamp;
 use super::shared::*;
 use super::aaoffline_helpers::*;
 
-/// Import a case from a single `aaoffline` download directory.
+/// Import a case from one `aaoffline` download directory.
 ///
-/// This function:
-/// 1. Validates the `source_dir` contains an `index.html`.
-/// 2. Extracts trial data and metadata from the inlined JS.
-/// 3. Copies assets to the app's case directory, performing de-duplication.
-/// 4. Extracts and copies default assets (sprites, voices, places) that were
-///    overridden by the `aaoffline` downloader.
-/// 5. Generates the final manifest and trial data JSON files.
+/// The steps are:
+/// 1. Check that `source_dir` contains an `index.html`.
+/// 2. Pull trial data and metadata from the inlined JavaScript.
+/// 3. Copy assets into the app's case directory, deduplicating as it goes.
+/// 4. Extract and copy default assets (sprites, voices, places) that the
+///    `aaoffline` downloader overrode.
+/// 5. Write the final manifest and trial data JSON files.
 ///
 /// # Arguments
 ///
-/// * `source_dir` - Path to the `aaoffline` download folder.
-/// * `engine_dir` - App's data directory.
-/// * `on_progress` - Optional callback for asset copy progress.
+/// * `source_dir` - Path to the download folder holding the `aaoffline` case.
+/// * `engine_dir` - Where the app keeps its data.
+/// * `on_progress` - Optional callback that reports asset copy progress.
 pub fn import_aaoffline(
     source_dir: &Path,
     engine_dir: &Path,
@@ -43,20 +43,20 @@ pub fn import_aaoffline(
         ).into());
     }
 
-    // Read index.html
+    // Load index.html
     let html = fs::read_to_string(&index_path)
         .map_err(|e| format!("Failed to read index.html: {}", e))?;
 
-    // 1. Extract trial_information
+    // 1. Pull out trial_information
     let case_info = extract_trial_information(&html)?;
 
-    // 2. Extract initial_trial_data
+    // 2. Pull out initial_trial_data
     let mut trial_data = extract_trial_data(&html)?;
 
     let case_id = case_info.id;
     let case_dir = engine_dir.join("case").join(case_id.to_string());
 
-    // Check if case already exists
+    // Refuse to overwrite a case that's already in the library
     if case_dir.join("manifest.json").exists() {
         return Err(format!(
             "Case {} already exists in your library. Delete it first if you want to reimport.",
@@ -67,7 +67,7 @@ pub fn import_aaoffline(
     fs::create_dir_all(&case_dir)
         .map_err(|e| format!("Failed to create case directory: {}", e))?;
 
-    // Use the shared instance when provided; otherwise open one (test/legacy path).
+    // Reuse the shared instance when given one; otherwise open our own (test/legacy path).
     let fallback_index: Option<DedupIndex>;
     let dedup_index: Option<&DedupIndex> = match dedup_index {
         Some(idx) => Some(idx),
@@ -77,7 +77,7 @@ pub fn import_aaoffline(
         }
     };
 
-    // 3. Copy assets and rewrite paths
+    // 3. Copy assets and rewrite their paths
     let source_assets = source_dir.join("assets");
     let dest_assets = case_dir.join("assets");
     let mut asset_map: HashMap<String, String> = HashMap::new();
@@ -90,7 +90,7 @@ pub fn import_aaoffline(
         fs::create_dir_all(&dest_assets)
             .map_err(|e| format!("Failed to create assets directory: {}", e))?;
 
-        // Collect entries so we can count total for progress
+        // Collect entries first so we know the file count for progress
         let file_entries: Vec<_> = fs::read_dir(&source_assets)
             .map_err(|e| format!("Failed to read assets directory: {}", e))?
             .filter_map(|e| e.ok())
@@ -104,12 +104,12 @@ pub fn import_aaoffline(
             let safe_filename = sanitize_imported_filename(&filename_str);
             let old_ref = format!("assets/{}", filename_str);
 
-            // Check dedup index before copying — skip if identical content already exists
+            // Check the dedup index first and skip the copy if identical content already exists
             if let Some(ref idx) = dedup_index {
                 if let Ok(hash) = hash_file(&src_path) {
                     let size = src_path.metadata().map(|m| m.len()).unwrap_or(0);
                     if let Some(existing) = check_and_promote(engine_dir, hash, idx, None) {
-                        // Duplicate found — skip copy, use existing path
+                        // Duplicate found: skip the copy and reuse the existing path
                         asset_count += 1;
                         total_size += size;
                         dedup_saved_bytes += size;
@@ -124,14 +124,14 @@ pub fn import_aaoffline(
 
             let dest_path = dest_assets.join(&safe_filename);
 
-            // Copy file with sanitized name
+            // Copy the file under its sanitized name
             match fs::copy(&src_path, &dest_path) {
                 Ok(bytes) => {
                     total_size += bytes;
                     asset_count += 1;
                     let new_ref = format!("assets/{}", safe_filename);
                     asset_map.insert(old_ref, new_ref);
-                    // Register new file in dedup index
+                    // Record the new file in the dedup index
                     if let Some(ref idx) = dedup_index {
                         if let Ok(hash) = hash_file(&dest_path) {
                             let reg_key = crate::downloader::asset_paths::case_asset(case_id, &safe_filename);
@@ -153,11 +153,11 @@ pub fn import_aaoffline(
         }
     }
 
-    // 3b. Extract and copy default sprites from aaoffline's getDefaultSpriteUrl overrides.
-    //     The aaoffline downloaders replace getDefaultSpriteUrl() with hardcoded if-statements
-    //     mapping (base, sprite_id, status) → assets/{hash}.gif. We parse those mappings and
-    //     copy the sprites to defaults/images/chars/{base}/{id}.gif etc. so the unmodified
-    //     AAO engine can find them.
+    // 3b. Pull out and copy default sprites from aaoffline's getDefaultSpriteUrl overrides.
+    //     The aaoffline downloaders swap getDefaultSpriteUrl() for hardcoded if-statements
+    //     that map (base, sprite_id, status) → assets/{hash}.gif. We parse those mappings and
+    //     copy the sprites to defaults/images/chars/{base}/{id}.gif and similar paths so the
+    //     unmodified AAO engine can find them.
     let sprite_mappings = extract_default_sprite_mappings(&html);
     let (default_sprites_copied, default_sprites_bytes) = if !sprite_mappings.is_empty() {
         copy_default_sprites(&sprite_mappings, source_dir, engine_dir)
@@ -166,7 +166,7 @@ pub fn import_aaoffline(
     };
     total_size += default_sprites_bytes;
 
-    // 3c. Extract and copy default voice blips from aaoffline's getVoiceUrl overrides.
+    // 3c. Pull out and copy default voice blips from aaoffline's getVoiceUrl overrides.
     let voice_mappings = extract_voice_mappings(&html);
     let (voices_copied, voices_bytes) = if !voice_mappings.is_empty() {
         copy_voice_assets(&voice_mappings, source_dir, engine_dir)
@@ -175,7 +175,7 @@ pub fn import_aaoffline(
     };
     total_size += voices_bytes;
 
-    // 3d. Extract and copy default place assets from aaoffline's default_places variable.
+    // 3d. Pull out and copy default place assets from aaoffline's default_places variable.
     let place_mappings = extract_default_place_mappings(&html);
     let (places_copied, places_bytes) = if !place_mappings.is_empty() {
         copy_place_assets(&place_mappings, source_dir, engine_dir)
@@ -184,7 +184,7 @@ pub fn import_aaoffline(
     };
     total_size += places_bytes;
 
-    // 3e. Record copied default assets in the asset_map so they're included in .aaocase exports.
+    // 3e. Add the copied default assets to the asset_map so .aaocase exports include them.
     for m in &sprite_mappings {
         let subdir = match m.status.as_str() {
             "talking" => "chars",
@@ -209,7 +209,7 @@ pub fn import_aaoffline(
         }
     }
 
-    // 4. Save trial_info.json
+    // 4. Write trial_info.json
     let info_value = build_trial_info_json(&case_info);
     fs::write(
         case_dir.join("trial_info.json"),
@@ -218,7 +218,7 @@ pub fn import_aaoffline(
     )
     .map_err(|e| format!("Failed to write trial_info.json: {}", e))?;
 
-    // 5. Build manifest FIRST — it's the single source of truth for asset paths
+    // 5. Build the manifest first: it's the single source of truth for asset paths
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
@@ -244,10 +244,10 @@ pub fn import_aaoffline(
         has_case_config: false,
     };
 
-    // 6. Rewrite trial_data from manifest — derives all paths from the single source of truth
+    // 6. Rewrite trial_data from the manifest, taking every path from that single source of truth
     crate::downloader::manifest::rewrite_trial_data_from_manifest(&mut trial_data, case_id, &manifest);
 
-    // 7. Save trial_data.json and manifest
+    // 7. Write trial_data.json and the manifest
     fs::write(
         case_dir.join("trial_data.json"),
         serde_json::to_string_pretty(&trial_data)
@@ -263,8 +263,8 @@ pub fn import_aaoffline(
     })
 }
 
-/// Check if a directory is a parent folder containing aaoffline case subfolders.
-/// Returns the list of subdirectories that contain an `index.html` file.
+/// Check whether a directory is a parent folder of aaoffline case subfolders.
+/// Returns the subdirectories that contain an `index.html` file.
 pub fn find_aaoffline_subfolders(parent_dir: &Path) -> Vec<std::path::PathBuf> {
     let mut case_dirs = Vec::new();
     if let Ok(entries) = fs::read_dir(parent_dir) {
@@ -275,16 +275,15 @@ pub fn find_aaoffline_subfolders(parent_dir: &Path) -> Vec<std::path::PathBuf> {
             }
         }
     }
-    // Sort by folder name for consistent import order
+    // Sort by folder name so import order stays consistent
     case_dirs.sort();
     case_dirs
 }
 
-/// Import multiple `aaoffline` cases from a parent directory.
+/// Import several `aaoffline` cases from a parent directory.
 ///
-/// This handles batches of cases, such as those produced by downloading an
-/// entire sequence. It intelligently finds subfolders containing `index.html`
-/// and imports them sequentially.
+/// Handles batches of cases, such as a whole downloaded sequence. It finds
+/// subfolders containing an `index.html` and imports them in turn.
 pub fn import_aaoffline_batch(
     parent_dir: &Path,
     engine_dir: &Path,
@@ -303,7 +302,7 @@ pub fn import_aaoffline_batch(
         ).into());
     }
 
-    // Build ordered list: root case first (if present), then subfolders
+    // Order the list with the root case first, if present, then the subfolders
     let mut case_dirs: Vec<std::path::PathBuf> = Vec::new();
     if has_root_case {
         case_dirs.push(parent_dir.to_path_buf());
@@ -332,10 +331,10 @@ pub fn import_aaoffline_batch(
                 batch_manifests.push(output.manifest);
             }
             Err(e) => {
-                // "already exists" for a duplicate root/subfolder case is expected, not an error
+                // An "already exists" error for a duplicate root or subfolder case is expected, not a real failure
                 let msg = e.to_string();
                 if msg.contains("already exists") {
-                    // Silently skip duplicates within the same batch
+                    // Skip duplicates within the same batch without reporting an error
                 } else {
                     batch_errors.push(format!("{}: {}", folder_name, msg));
                 }
@@ -351,23 +350,23 @@ pub fn import_aaoffline_batch(
         ).into());
     }
 
-    // After all cases are imported, extract default sprite mappings from ALL index.html
-    // files and copy sprites. We search ALL asset directories because the aaoffline
-    // downloader shares sprite files across a sequence — a sprite referenced in every
-    // case's index.html may only exist in one subfolder's assets/.
+    // Once every case is in, pull default sprite mappings from all index.html files
+    // and copy the sprites. The search covers every asset directory because the
+    // aaoffline downloader shares sprite files across a sequence: a sprite referenced
+    // in every case's index.html may exist in only one subfolder's assets/.
     let all_asset_dirs: Vec<std::path::PathBuf> = case_dirs.iter()
         .map(|d| d.join("assets"))
         .filter(|d| d.is_dir())
         .collect();
 
-    // Collect unique sprite mappings from all index.html files
+    // Gather unique sprite mappings from every index.html file
     let mut all_mappings: Vec<DefaultSpriteMapping> = Vec::new();
     for case_dir in &case_dirs {
         let index_path = case_dir.join("index.html");
         if let Ok(html) = fs::read_to_string(&index_path) {
             let mappings = extract_default_sprite_mappings(&html);
             for m in mappings {
-                // Deduplicate: only add if we don't already have this (base, id, status)
+                // Skip it if we already recorded this (base, id, status) combination
                 let exists = all_mappings.iter().any(|e|
                     e.base == m.base && e.sprite_id == m.sprite_id && e.status == m.status
                 );
@@ -382,7 +381,7 @@ pub fn import_aaoffline_batch(
         copy_default_sprites_from_multiple_dirs(&all_mappings, &all_asset_dirs, engine_dir);
     }
 
-    // Use the first successfully imported manifest as the "primary" result
+    // Use the first imported manifest as the "primary" result
     let first = batch_manifests[0].clone();
     Ok(ImportResult {
         manifest: first,

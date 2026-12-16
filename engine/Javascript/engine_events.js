@@ -1,23 +1,23 @@
 "use strict";
 /*
-Ace Attorney Online - Engine Event Bus
+Ace Attorney Online - Engine event bus
 
-Pub/sub event bus for decoupling engine modules.
-Supports namespaced listeners — 'engine' namespace is protected from clear().
-ES2017 max — no import/export, no ES2018+ features.
+Publish/subscribe bus that decouples engine modules.
+Listeners can have namespaces; the 'engine' namespace survives clear().
+Targets ES2017: no import/export and no ES2018+ features.
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'engine_events',
 	dependencies : [],
 	init : function() {}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 
 var EngineEvents = (function() {
-	// Map<string, Array<{handler: Function, priority: number, namespace: string|undefined}>>
+	// Listener map: Map<string, Array<{handler: Function, priority: number, namespace: string|undefined}>>
 	const listeners = new Map();
 
 	function getList(event) {
@@ -29,11 +29,11 @@ var EngineEvents = (function() {
 
 	return {
 		/**
-		 * Register a listener for an event.
+		 * Add a listener for an event.
 		 * @param {string} event - Event name (e.g. 'frame:before')
-		 * @param {Function} handler - Callback receiving (data)
-		 * @param {number} [priority=0] - Lower runs first
-		 * @param {string} [namespace] - Listener namespace. 'engine' is protected from clear().
+		 * @param {Function} handler - Callback that receives (data)
+		 * @param {number} [priority=0] - Lower numbers run first
+		 * @param {string} [namespace] - Listener namespace; 'engine' survives clear().
 		 */
 		on: function(event, handler, priority, namespace) {
 			if (typeof priority === 'undefined') {
@@ -41,12 +41,12 @@ var EngineEvents = (function() {
 			}
 			const list = getList(event);
 			list.push({ handler: handler, priority: priority, namespace: namespace });
-			// Sort ascending by priority so lower numbers fire first
+			// Sort by ascending priority so lower numbers run first
 			list.sort(function(a, b) { return a.priority - b.priority; });
 		},
 
 		/**
-		 * Remove a previously registered listener.
+		 * Remove a listener that was registered earlier.
 		 * @param {string} event - Event name
 		 * @param {Function} handler - The exact function reference passed to on()
 		 */
@@ -62,9 +62,9 @@ var EngineEvents = (function() {
 		},
 
 		/**
-		 * Emit an event, calling all registered listeners in priority order.
-		 * Errors in individual handlers are caught and logged — one handler
-		 * crashing does not prevent others from firing.
+		 * Emit an event, calling listeners in priority order.
+		 * Individual handler errors are caught and logged, so one crashing handler
+		 * doesn't stop the others from running.
 		 * @param {string} event - Event name
 		 * @param {*} [data] - Payload passed to each handler
 		 */
@@ -82,8 +82,7 @@ var EngineEvents = (function() {
 		},
 
 		/**
-		 * Emit a cancellable event. Handlers can call data.preventDefault()
-		 * to signal cancellation.
+		 * Emit an event that handlers can cancel by calling data.preventDefault().
 		 * @param {string} event - Event name
 		 * @param {*} [data] - Payload; a preventDefault() method is added
 		 * @returns {{cancelled: boolean}}
@@ -112,7 +111,7 @@ var EngineEvents = (function() {
 		},
 
 		/**
-		 * Remove all listeners EXCEPT those registered with the 'engine' namespace.
+		 * Remove every listener except those in the 'engine' namespace.
 		 * Engine-core listeners are protected and survive clear().
 		 */
 		clear: function() {
@@ -131,8 +130,8 @@ var EngineEvents = (function() {
 		},
 
 		/**
-		 * Remove all listeners for a specific namespace.
-		 * Cannot clear the 'engine' namespace (no-op).
+		 * Remove every listener in a given namespace.
+		 * The 'engine' namespace can't be cleared, so that call does nothing.
 		 * @param {string} namespace - The namespace to clear
 		 */
 		clearNamespace: function(namespace) {
@@ -153,11 +152,11 @@ var EngineEvents = (function() {
 	};
 })();
 
-//EXPORTED VARIABLES
+// Exported variables
 
 
-//EXPORTED FUNCTIONS
+// Exported functions
 
 
-//END OF MODULE
+// End of module
 Modules.complete('engine_events');

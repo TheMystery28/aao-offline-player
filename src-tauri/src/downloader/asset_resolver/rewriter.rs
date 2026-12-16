@@ -5,23 +5,23 @@ use super::super::asset_downloader::DownloadedAsset;
 use super::super::AAONLINE_BASE;
 use super::helpers::is_external;
 
-/// Rewrite external asset URLs in trial_data to point to local downloaded files.
-/// External assets are saved to `case/{case_id}/assets/{hash}`, so we replace
-/// the original URLs in trial_data with server-relative paths.
+/// Point external asset URLs in trial_data at the files downloaded locally.
+/// External assets live under `case/{case_id}/assets/{hash}`, so the original
+/// URLs in trial_data get swapped for server-relative paths.
 pub fn rewrite_external_urls(
     trial_data: &mut Value,
     case_id: u32,
     downloaded: &[DownloadedAsset],
 ) {
-    // Build mapping: original_url -> server-relative path
+    // Map original_url to its server-relative path
     let mut url_map: HashMap<String, String> = HashMap::new();
     for asset in downloaded {
         if asset.local_path.starts_with("assets/") {
-            // External asset -- build a path the local server can resolve
+            // External asset: build a path the local server can resolve
             let server_path = crate::downloader::asset_paths::case_relative(case_id, &asset.local_path);
             url_map.insert(asset.original_url.clone(), server_path);
         } else if asset.local_path.starts_with("defaults/") {
-            // Custom sprite URL was upgraded to default path -- rewrite to use default path directly
+            // A custom sprite URL upgraded to a default path: rewrite it to that path directly
             url_map.insert(asset.original_url.clone(), asset.local_path.clone());
         }
     }
@@ -30,7 +30,7 @@ pub fn rewrite_external_urls(
         return;
     }
 
-    // Lookup helper: try direct match, then try prepending base URL for relative paths
+    // Lookup helper: match directly first, then retry relative paths with the base URL prepended
     let lookup = |val: &str| -> Option<String> {
         if let Some(local) = url_map.get(val) {
             return Some(local.clone());
@@ -44,17 +44,17 @@ pub fn rewrite_external_urls(
         None
     };
 
-    // Rewrite profiles
+    // Rewrite the profiles array
     if let Some(profiles) = trial_data["profiles"].as_array_mut() {
         for (i, profile) in profiles.iter_mut().enumerate() {
             if i == 0 { continue; }
-            // Profile icon (non-empty icon = external URL)
+            // Profile icon (a non-empty icon is an external URL)
             if let Some(icon) = profile.get("icon").and_then(|v| v.as_str()).map(String::from) {
                 if let Some(local) = lookup(&icon) {
                     profile["icon"] = Value::String(local);
                 }
             }
-            // Custom sprites
+            // Custom sprite URLs
             if let Some(sprites) = profile.get_mut("custom_sprites").and_then(|v| v.as_array_mut()) {
                 for sprite in sprites.iter_mut() {
                     for field in &["talking", "still", "startup"] {
@@ -69,7 +69,7 @@ pub fn rewrite_external_urls(
         }
     }
 
-    // Rewrite evidence
+    // Rewrite the evidence array
     if let Some(evidence) = trial_data["evidence"].as_array_mut() {
         for (i, ev) in evidence.iter_mut().enumerate() {
             if i == 0 { continue; }
@@ -80,7 +80,7 @@ pub fn rewrite_external_urls(
                     }
                 }
             }
-            // Check button data
+            // Check button data items
             if let Some(items) = ev.get_mut("check_button_data").and_then(|v| v.as_array_mut()) {
                 for item in items.iter_mut() {
                     let item_type = item["type"].as_str().unwrap_or("text");
@@ -96,7 +96,7 @@ pub fn rewrite_external_urls(
         }
     }
 
-    // Rewrite places (backgrounds, background_objects, foreground_objects)
+    // Rewrite places: backgrounds, background_objects, and foreground_objects
     if let Some(places) = trial_data["places"].as_array_mut() {
         for (i, place) in places.iter_mut().enumerate() {
             if i == 0 { continue; }
@@ -125,7 +125,7 @@ pub fn rewrite_external_urls(
         }
     }
 
-    // Rewrite music
+    // Rewrite the music list
     if let Some(music) = trial_data["music"].as_array_mut() {
         for (i, track) in music.iter_mut().enumerate() {
             if i == 0 { continue; }
@@ -139,7 +139,7 @@ pub fn rewrite_external_urls(
         }
     }
 
-    // Rewrite sounds
+    // Rewrite the sounds list
     if let Some(sounds) = trial_data["sounds"].as_array_mut() {
         for (i, sound) in sounds.iter_mut().enumerate() {
             if i == 0 { continue; }
@@ -153,7 +153,7 @@ pub fn rewrite_external_urls(
         }
     }
 
-    // Rewrite popups
+    // Rewrite the popups list
     if let Some(popups) = trial_data["popups"].as_array_mut() {
         for (i, popup) in popups.iter_mut().enumerate() {
             if i == 0 { continue; }

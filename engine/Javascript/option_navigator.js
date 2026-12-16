@@ -6,13 +6,13 @@ Keyboard (1-9, arrows, Enter) and gamepad (d-pad, A) navigation for
 option lists (MultipleChoices) and investigation menus.
 
 Emits:
-  options:highlight  { index, element, mode }   — highlight moved
-  options:select     { index, element, mode }   — option selected
-  options:enter      { mode }                   — options panel became active
-  options:leave      { mode }                   — options panel became inactive
+  options:highlight  { index, element, mode }   when the highlight moves
+  options:select     { index, element, mode }   when an option is selected
+  options:enter      { mode }                   when the options panel becomes active
+  options:leave      { mode }                   when the options panel becomes inactive
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'option_navigator',
 	dependencies : ['engine_events', 'input_registry', 'events', 'page_loaded'],
@@ -24,7 +24,7 @@ Modules.load(new Object({
 		var highlightIndex = -1;
 		var bottomScreen = document.getElementById('screen-bottom');
 
-		// --- Helpers ---
+		// Helpers
 
 		function isVisible(el) {
 			if (!el) return false;
@@ -98,8 +98,8 @@ Modules.load(new Object({
 			}
 		}
 
-		// --- Investigation grid navigation ---
-		// Layout (2x2): [0=examine, 1=move] / [2=talk, 3=present]
+		// Investigation grid navigation
+		// 2x2 layout: [0=examine, 1=move] / [2=talk, 3=present]
 
 		function invRow(idx) { return idx < 2 ? 0 : 1; }
 		function invCol(idx) { return idx % 2; }
@@ -124,11 +124,11 @@ Modules.load(new Object({
 			if (target < count) setHighlight(elems, target);
 		}
 
-		// --- Keyboard handler ---
+		// Keyboard handler
 
-		// Capture phase — fires BEFORE InputManager's bubble-phase handler.
-		// This ensures stopImmediatePropagation prevents InputManager from
-		// seeing arrow/Enter/Space keys during options mode.
+		// Runs in the capture phase, before InputManager's bubble-phase handler.
+		// stopImmediatePropagation keeps InputManager from seeing
+		// arrow, Enter, and Space keys while options mode is active.
 		document.addEventListener('keydown', function(e) {
 			if (InputManager.isModuleDisabled('option_navigator', 'keyboard')) return;
 			var mode = getMode();
@@ -137,7 +137,7 @@ Modules.load(new Object({
 			var elems = getOptionElements(mode);
 			if (elems.length === 0) return;
 
-			// Number keys 1-9 (numrow + numpad) — direct selection
+			// Number keys 1-9 (numrow and numpad) select directly
 			var digitMatch = e.code.match(/^(?:Digit|Numpad)([1-9])$/);
 			if (digitMatch) {
 				var idx = parseInt(digitMatch[1], 10) - 1;
@@ -148,7 +148,7 @@ Modules.load(new Object({
 				return;
 			}
 
-			// Arrow navigation
+			// Arrow-key navigation
 			if (mode === 'options') {
 				if (e.code === 'ArrowDown' || e.code === 'ArrowRight') {
 					e.preventDefault();
@@ -186,9 +186,9 @@ Modules.load(new Object({
 				}
 			}
 
-			// Enter/Space to select highlighted option
+			// Enter or Space selects the highlighted option
 			if (e.code === 'Enter' || e.code === 'Space' || e.code === 'NumpadEnter') {
-				// Always consume Enter/Space during options mode to prevent proceed from firing
+				// Consume Enter and Space in options mode so a proceed action never fires
 				e.preventDefault();
 				e.stopImmediatePropagation();
 				if (highlightIndex >= 0 && highlightIndex < elems.length) {
@@ -196,10 +196,10 @@ Modules.load(new Object({
 					return;
 				}
 			}
-		}, true); // capture phase
+		}, true); // Capture phase
 
-		// --- Gamepad d-pad polling ---
-		// Standard gamepad: button 12=up, 13=down, 14=left, 15=right
+		// Gamepad d-pad polling
+		// Standard gamepad mapping: button 12=up, 13=down, 14=left, 15=right
 
 		var gpWasPressed = {};
 
@@ -219,7 +219,7 @@ Modules.load(new Object({
 					var elems = getOptionElements(mode);
 					if (elems.length === 0) continue;
 
-					// D-pad buttons
+					// Directional pad buttons
 					var dpadActions = [
 						{ btn: 12, dir: 'up' },
 						{ btn: 13, dir: 'down' },
@@ -249,7 +249,7 @@ Modules.load(new Object({
 						}
 					}
 
-					// Button 0 (A/proceed) — select highlighted option
+					// Button 0 (A/proceed) selects the highlighted option
 					var aKey = g + '_select';
 					if (gpCheck(gp.buttons, 0)) {
 						if (!gpWasPressed[aKey]) {
@@ -267,11 +267,11 @@ Modules.load(new Object({
 			requestAnimationFrame(pollGamepad);
 		}
 
-		// Always start gamepad polling — gamepadconnected may have
-		// already fired before this module loaded.
+		// Always start polling, because gamepadconnected may have
+		// fired before this module loaded.
 		requestAnimationFrame(pollGamepad);
 
-		// --- Config-driven enable/disable ---
+		// Config-driven enable and disable
 		function syncFromConfig() {
 			var enabled = EngineConfig.get('features.optionNavigation');
 			if (enabled === false) {
@@ -285,13 +285,13 @@ Modules.load(new Object({
 			if (e.path === 'features.optionNavigation') syncFromConfig();
 		}, 0, 'engine');
 
-		// --- Reset highlight on mode transitions ---
+		// Reset highlight on mode changes
 
 		var lastMode = null;
 
 		EngineEvents.on('frame:after', function() {
 			var mode = getMode();
-			// Always reset highlight when options are not visible
+			// Clear the highlight whenever options aren't visible
 			if (!mode && highlightIndex !== -1) {
 				highlightIndex = -1;
 			}
@@ -311,5 +311,5 @@ Modules.load(new Object({
 	}
 }));
 
-//END OF MODULE
+// End of module
 Modules.complete('option_navigator');

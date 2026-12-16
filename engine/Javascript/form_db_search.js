@@ -1,23 +1,23 @@
 "use strict";
 /*
 Ace Attorney Online - Database search field
-TODO : integrate in AAO form elements framework.
+TODO : fold into the AAO form elements framework.
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'form_db_search',
 	dependencies : ['events', 'nodes'],
 	init : function() {}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 function createDbSearchField(search_key, field_name, parameters)
 {
 	var element = document.createElement('span');
 	addClass(element, 'db-search-field');
 	
-	// TODO : move XHR to a specific module.
+	// TODO : move the XHR into its own module.
 	element.xhr = new XMLHttpRequest();
 	
 	element.search_box = document.createElement('input');
@@ -74,7 +74,7 @@ function handleKeyPressOnDbSearchField(field, search_key, parameters, event)
 	switch(event.keyCode)
 	{
 		case 13:
-			// Enter key : accept search result
+			// Enter accepts the search result
 			result_box.clear();
 			
 			if(result_box.answers.length > 0)
@@ -84,7 +84,7 @@ function handleKeyPressOnDbSearchField(field, search_key, parameters, event)
 			break;
 		
 		case 40:
-			//Down arrow: increase selected index
+			// Down arrow: move the selected index forward
 			if(result_box.answers.length > 0 && result_box.selected_index < result_box.answers.length - 1)
 			{
 				result_box.selected_index++;
@@ -94,7 +94,7 @@ function handleKeyPressOnDbSearchField(field, search_key, parameters, event)
 			break;
 		
 		case 38:
-			//Up arrow: decrease selected index
+			// Up arrow: move the selected index back
 			if(result_box.answers.length > 0 && result_box.selected_index > 0)
 			{
 				result_box.selected_index--;
@@ -134,7 +134,7 @@ function searchAndDisplay(field, search_key, parameters)
 	
 	if(search_text.length > 0)
 	{
-		// Cancel any ongoing search
+		// Abort any search already in flight
 		field.xhr.abort();
 		
 		field.xhr.onreadystatechange = function() {
@@ -178,11 +178,11 @@ function searchAndDisplay(field, search_key, parameters)
 	}
 }
 
-//EXPORTED VARIABLES
+// Exported variables
 
 
-//EXPORTED FUNCTIONS
+// Exported functions
 
 
-//END OF MODULE
+// End of module
 Modules.complete('form_db_search');

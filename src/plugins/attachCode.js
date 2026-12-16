@@ -1,7 +1,7 @@
 import { escapeHtml, createModal } from '../helpers.js';
 
 /**
- * Attach Code Modal — lets user paste JS code and attach it as a case-level plugin.
+ * Attach Code Modal: lets the user paste JS code and attach it as a case-level plugin.
  */
 export function showAttachCodeModal(ctx, caseId, caseTitle, onDone) {
   const invoke = ctx.invoke;
@@ -29,7 +29,7 @@ export function showAttachCodeModal(ctx, caseId, caseTitle, onDone) {
   codeField.appendChild(codeLabel);
   codeField.appendChild(codeInput);
 
-  // Auto-detect plugin name from pasted code
+  // Fill in the plugin name automatically from pasted code.
   let userEditedFilename = false;
   filenameInput.addEventListener("input", function () {
     userEditedFilename = true;

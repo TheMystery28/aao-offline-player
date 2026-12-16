@@ -8,30 +8,32 @@ use serde_json::Value;
 use crate::downloader::manifest::CaseManifest;
 use crate::error::AppError;
 
-/// Result of importing a .aaocase ZIP file.
-/// Contains the manifest and optionally any game saves that were included.
+/// Result of importing a `.aaocase` ZIP file.
+///
+/// Holds the manifest and, when the archive included any, the game saves.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ImportResult {
     pub manifest: CaseManifest,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub saves: Option<Value>,
-    /// Number of default assets referenced in the manifest but missing from disk.
-    /// Non-zero means the .aaocase was exported without defaults (old format).
+    /// Count of default assets listed in the manifest but absent from disk.
+    /// A non-zero value means the `.aaocase` was exported without defaults, using the old format.
     #[serde(default)]
     pub missing_defaults: usize,
-    /// For batch imports: all manifests imported (empty for single imports).
+    /// For batch imports, every manifest that was imported. Empty for single imports.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub batch_manifests: Vec<CaseManifest>,
-    /// For batch imports: errors for individual cases that failed.
+    /// For batch imports, the errors reported for cases that failed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub batch_errors: Vec<String>,
-    /// Bytes saved by dedup during import (skipped duplicate files).
+    /// Bytes saved during import by skipping duplicate files.
     #[serde(default)]
     pub dedup_saved_bytes: u64,
 }
 
-/// Internal return type for import functions.
-/// Consolidates the manifest + optional collection + dedup stats.
+/// Return value shared by the import functions.
+///
+/// Bundles the manifest with an optional collection and the deduplication stats.
 #[derive(Debug)]
 pub(crate) struct ImportOutput {
     pub(crate) manifest: CaseManifest,
@@ -39,7 +41,7 @@ pub(crate) struct ImportOutput {
     pub(crate) dedup_saved_bytes: u64,
 }
 
-/// Metadata extracted from trial_information.
+/// Metadata pulled from trial_information.
 pub(super) struct ImportedCaseInfo {
     pub(super) id: u32,
     pub(super) title: String,
@@ -50,15 +52,16 @@ pub(super) struct ImportedCaseInfo {
     pub(super) sequence: Option<Value>,
 }
 
-/// A match found by the plugin duplicate checker.
-/// Returns list of matches with filename and location.
+/// One match reported by the plugin duplicate checker.
+///
+/// Records the filename and the location where it was found.
 #[derive(Debug, Clone, Serialize)]
 pub struct DuplicateMatch {
     pub filename: String,
     pub location: String,
 }
 
-/// Result of importing a .aaosave ZIP file.
+/// Result of importing a `.aaosave` ZIP file.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ImportSaveResult {
     pub saves: serde_json::Value,
@@ -66,9 +69,10 @@ pub struct ImportSaveResult {
     pub plugins_installed: Vec<u32>,
 }
 
-/// Read, modify, and write the global plugin manifest in one step.
-/// The closure receives a mutable reference to the parsed JSON.
-/// The manifest is written back after the closure returns Ok(()).
+/// Read, modify, and write the global plugin manifest in one pass.
+///
+/// The closure gets a mutable reference to the parsed JSON, and the manifest is
+/// written back once the closure returns `Ok(())`.
 pub(super) fn with_global_manifest<F>(engine_dir: &Path, f: F) -> Result<(), AppError>
 where F: FnOnce(&mut serde_json::Value) -> Result<(), AppError>
 {
@@ -88,7 +92,7 @@ where F: FnOnce(&mut serde_json::Value) -> Result<(), AppError>
     Ok(())
 }
 
-/// Read a text file from a ZIP archive.
+/// Pull a text file out of a ZIP archive.
 pub(super) fn read_zip_text(archive: &mut zip::ZipArchive<fs::File>, name: &str) -> Result<String, AppError> {
     let mut entry = archive.by_name(name)
         .map_err(|_| format!("ZIP does not contain '{}'. Is this a valid .aaocase file?", name))?;
@@ -98,7 +102,7 @@ pub(super) fn read_zip_text(archive: &mut zip::ZipArchive<fs::File>, name: &str)
     Ok(contents)
 }
 
-/// Recursively add a directory to a ZIP archive.
+/// Add a directory to a ZIP archive, including its subdirectories.
 pub(super) fn add_dir_to_zip_recursive(
     zip: &mut zip::ZipWriter<fs::File>,
     dir: &Path,

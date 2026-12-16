@@ -1,10 +1,10 @@
 import { escapeHtml, createModal } from '../helpers.js';
 
 /**
- * Scoped Plugin Modal — shows all global plugins with per-scope enable/disable toggle + params.
+ * Scoped Plugin Modal: lists every global plugin with a per-scope enable/disable toggle and params.
  * scopeType: "sequence" | "collection" | "case"
  * scopeKey: sequence title, collection ID, or case ID string
- * scopeLabel: display name like 'Sequence "My Seq"'
+ * scopeLabel: display name such as 'Sequence "My Seq"'
  */
 export function showScopedPluginModal(ctx, scopeType, scopeKey, scopeLabel) {
   const invoke = ctx.invoke;
@@ -36,11 +36,11 @@ export function showScopedPluginModal(ctx, scopeType, scopeKey, scopeLabel) {
           const globallyDisabled = !((pe.scope || {}).all === true);
           const pluginEntry = plugins[filename] || {};
 
-          // Determine effective state for this scope
+          // Work out whether the plugin is enabled for this scope.
           let isEnabledForScope = false;
           let stateLabel = "";
           if (globallyDisabled) {
-            // Check enabled_for
+            // Look for an enabled_for override.
             const ef = pluginEntry.enabled_for || {};
             const fieldName = scopeType === "case" ? "cases" : (scopeType === "sequence" ? "sequences" : "collections");
             const arr = ef[fieldName] || [];
@@ -54,7 +54,7 @@ export function showScopedPluginModal(ctx, scopeType, scopeKey, scopeLabel) {
             }
             stateLabel = isEnabledForScope ? "enabled (override)" : "disabled (global)";
           } else {
-            // Check disabled_for
+            // Look for a disabled_for override.
             const df = pluginEntry.disabled_for || {};
             const fieldName2 = scopeType === "case" ? "cases" : (scopeType === "sequence" ? "sequences" : "collections");
             const arr2 = df[fieldName2] || [];

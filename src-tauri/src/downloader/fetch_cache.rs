@@ -1,11 +1,11 @@
-//! Short-TTL cache of fetched trial payloads.
+//! A short-lived cache for fetched trial payloads.
 //!
-//! The frontend pre-fetches `trial.js.php` via `fetch_case_info` to detect
-//! sequences, then the download command fetches the SAME payload again.
-//! This cache makes the second fetch free. Payloads are large, so the cache
-//! is small (8 entries) and short-lived (10 minutes).
+//! The frontend pre-fetches `trial.js.php` through `fetch_case_info` to detect
+//! sequences, and then the download command fetches the SAME payload again.
+//! This cache makes that second fetch free. Payloads are large, so the cache
+//! stays small (8 entries) and expires quickly (10 minutes).
 //!
-//! `update_case` deliberately bypasses this cache — freshness is its purpose.
+//! `update_case` deliberately skips this cache, since freshness is the point.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -44,7 +44,7 @@ pub fn cache_key_age_is_valid(age: Duration, ttl: Duration) -> bool {
     age < ttl
 }
 
-/// Fetch a case, reusing a cached payload when present and fresh.
+/// Fetch a case, reusing a cached payload when it's present and fresh.
 pub async fn fetch_case_cached(client: &reqwest::Client, case_id: u32) -> Result<FetchedCase, AppError> {
     fetch_case_cached_impl(client, case_id, &crate::downloader::AAONLINE_BASE, FETCH_TTL).await
 }
@@ -58,7 +58,7 @@ pub(crate) async fn fetch_case_cached_impl(
     let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
     let cached: Option<Payload> = match cache.lock() {
         Ok(guard) => guard.get(&case_id).cloned(),
-        Err(_) => None, // poisoned — fetch fresh
+        Err(_) => None, // Poisoned lock: fetch fresh
     };
     if let Some((at, fetched)) = cached {
         if cache_key_age_is_valid(at.elapsed(), ttl) {

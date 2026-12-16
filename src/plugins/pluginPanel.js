@@ -1,8 +1,8 @@
 import { showConfirmModal, createModal } from '../helpers.js';
 
 /**
- * Plugin Panel — the global plugins sidebar panel with toggle, attach/import buttons,
- * and the showGlobalAttachCodeModal function.
+ * Plugin Panel: the global plugins sidebar, with its toggle, attach and import
+ * buttons, and the showGlobalAttachCodeModal function.
  *
  * Returns { loadGlobalPluginsPanel, pluginsPanel, pluginsToggle }.
  */
@@ -12,7 +12,7 @@ export function initPluginPanel(ctx) {
   const getCachedCases = ctx.getCachedCases;
   const getCachedCollections = ctx.getCachedCollections;
 
-  // DOM refs for Plugins Panel
+  // Cached DOM elements for the plugins panel
   const pluginsToggle = document.getElementById("plugins-toggle");
   const pluginsPanel = document.getElementById("plugins-panel");
   const globalPluginsList = document.getElementById("global-plugins-list");
@@ -24,7 +24,7 @@ export function initPluginPanel(ctx) {
       .then(function (manifest) {
         const scripts = (manifest && manifest.scripts) || [];
         const plugins = (manifest && manifest.plugins) || {};
-        // No more top-level disabled array — each plugin has scope.all
+        // Each plugin now carries scope.all instead of a top-level disabled array.
         globalPluginsList.innerHTML = "";
         if (scripts.length === 0) {
           const empty = document.createElement("div");
@@ -57,10 +57,10 @@ export function initPluginPanel(ctx) {
               name.className = "plugin-name";
               name.textContent = filename;
 
-              // Scope badge
+              // Badge showing the plugin's scope
               const scopeBadge = document.createElement("span");
               scopeBadge.className = "scope-badge";
-              // Build scope summary
+              // Summarize the enabled scopes.
               if (scope.all) {
                 scopeBadge.textContent = "All cases";
               } else {
@@ -95,7 +95,7 @@ export function initPluginPanel(ctx) {
               removeBtn.textContent = "Remove";
               removeBtn.addEventListener("click", function () {
                 showConfirmModal("Remove global plugin \"" + filename + "\"?", "Remove", function () {
-                  invoke("remove_global_plugin", { filename: filename })  // backward-compat command
+                  invoke("remove_global_plugin", { filename: filename })  // legacy command kept for compatibility
                     .then(function () { loadGlobalPluginsPanel(); })
                     .catch(function (e) { statusMsg.textContent = "Error: " + e; });
                 });
@@ -185,7 +185,7 @@ export function initPluginPanel(ctx) {
     cancelBtn.className = "modal-btn modal-btn-cancel";
     cancelBtn.textContent = "Cancel";
 
-    // --- Scope picker ---
+    // --- Scope selection ---
     const scopeSection = document.createElement("div");
     scopeSection.style.cssText = "margin: 0.75rem 0;";
 
@@ -324,7 +324,7 @@ export function initPluginPanel(ctx) {
     });
     scopeSpecificRadio.addEventListener("change", function () {
       scopeChecklist.style.display = "block";
-      // Lazy populate: use cached data or fetch if empty
+      // Populate lazily from the cache, or fetch cases when the cache is empty.
       const cachedCases = getCachedCases();
       const cachedCollections = getCachedCollections();
       if (cachedCases.length > 0 || cachedCollections.length > 0) {
@@ -376,7 +376,7 @@ export function initPluginPanel(ctx) {
         origin: "global"
       })
       .then(function () {
-        // If specific scopes selected, enable for each
+        // When specific scopes are selected, enable the plugin for each one.
         const selectedScopes = [];
         if (scopeSpecificRadio.checked) {
           const checks = scopeChecklist.querySelectorAll("input[type=checkbox]:checked");
@@ -431,7 +431,7 @@ export function initPluginPanel(ctx) {
     filenameInput.focus();
   }
 
-  // Panel toggle listener
+  // Toggle the panel open and closed.
   pluginsToggle.addEventListener("click", function () {
     const isOpen = !pluginsPanel.classList.contains("hidden");
     if (isOpen) {
@@ -444,12 +444,12 @@ export function initPluginPanel(ctx) {
     }
   });
 
-  // Attach button listener
+  // Open the attach-code modal from the Attach button.
   globalAttachBtn.addEventListener("click", function () {
     showGlobalAttachCodeModal(function () { loadGlobalPluginsPanel(); });
   });
 
-  // Import button listener
+  // Import a plugin file from the Import button.
   globalImportBtn.addEventListener("click", function () {
     invoke("pick_import_file")
       .then(function (selected) {
@@ -473,7 +473,7 @@ export function initPluginPanel(ctx) {
       });
   });
 
-  // Expose showGlobalAttachCodeModal on ctx so scopedModal can use it
+  // Expose showGlobalAttachCodeModal on ctx for scopedModal.
   ctx.showGlobalAttachCodeModal = showGlobalAttachCodeModal;
 
   return {

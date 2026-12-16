@@ -1,17 +1,17 @@
 "use strict";
 /**
- * EngineEvents (event bus) regression tests.
+ * Regression tests for the EngineEvents event bus.
  */
 function testEngineEvents() {
 	TestHarness.suite('EngineEvents');
 
-	// Module is loaded
+	// The module is loaded
 	TestHarness.assertEqual(
 		Modules.request_list['engine_events'], 3,
 		'engine_events module is loaded (status 3)'
 	);
 
-	// EngineEvents global exists
+	// EngineEvents is exposed globally
 	TestHarness.assertDefined(EngineEvents, 'EngineEvents global is defined');
 	TestHarness.assertType(EngineEvents.on, 'function', 'EngineEvents.on is a function');
 	TestHarness.assertType(EngineEvents.off, 'function', 'EngineEvents.off is a function');
@@ -19,7 +19,7 @@ function testEngineEvents() {
 	TestHarness.assertType(EngineEvents.emitCancellable, 'function', 'EngineEvents.emitCancellable is a function');
 	TestHarness.assertType(EngineEvents.clear, 'function', 'EngineEvents.clear is a function');
 
-	// --- on + emit fires handler with data ---
+	// --- on plus emit calls the handler with data ---
 	(function() {
 		EngineEvents.clear();
 		var received = null;
@@ -30,7 +30,7 @@ function testEngineEvents() {
 		EngineEvents.clear();
 	})();
 
-	// --- off removes handler ---
+	// --- off detaches a handler ---
 	(function() {
 		EngineEvents.clear();
 		var count = 0;
@@ -44,7 +44,7 @@ function testEngineEvents() {
 		EngineEvents.clear();
 	})();
 
-	// --- Multiple handlers fire in registration order (same priority) ---
+	// --- Handlers at the same priority run in registration order ---
 	(function() {
 		EngineEvents.clear();
 		var order = [];
@@ -56,7 +56,7 @@ function testEngineEvents() {
 		EngineEvents.clear();
 	})();
 
-	// --- Priority ordering works ---
+	// --- Lower priority numbers run first ---
 	(function() {
 		EngineEvents.clear();
 		var order = [];
@@ -68,7 +68,7 @@ function testEngineEvents() {
 		EngineEvents.clear();
 	})();
 
-	// --- emitCancellable + preventDefault stops propagation ---
+	// --- emitCancellable with preventDefault halts propagation ---
 	(function() {
 		EngineEvents.clear();
 		var reached = [];
@@ -85,7 +85,7 @@ function testEngineEvents() {
 		EngineEvents.clear();
 	})();
 
-	// --- emitCancellable without preventDefault returns cancelled: false ---
+	// --- emitCancellable without preventDefault reports cancelled: false ---
 	(function() {
 		EngineEvents.clear();
 		EngineEvents.on('test:nocancel', function() {});
@@ -94,7 +94,7 @@ function testEngineEvents() {
 		EngineEvents.clear();
 	})();
 
-	// --- No listeners = no crash ---
+	// --- Emitting with no listeners doesn't throw ---
 	(function() {
 		EngineEvents.clear();
 		var noCrash = true;
@@ -117,7 +117,7 @@ function testEngineEvents() {
 		EngineEvents.clear();
 	})();
 
-	// --- off on non-existent event does not crash ---
+	// --- off() on an unknown event doesn't throw ---
 	(function() {
 		var noCrash = true;
 		try {
@@ -128,7 +128,7 @@ function testEngineEvents() {
 		TestHarness.assert(noCrash, 'off() on non-existent event does not crash');
 	})();
 
-	// --- clear removes all listeners ---
+	// --- clear() drops every listener ---
 	(function() {
 		var count = 0;
 		EngineEvents.on('test:clear', function() { count++; });
@@ -137,9 +137,9 @@ function testEngineEvents() {
 		TestHarness.assertEqual(count, 0, 'clear() removes all listeners');
 	})();
 
-	// --- Namespace tests ---
+	// --- Namespace behavior ---
 
-	// on() with no namespace has no namespace tag (not 'engine')
+	// A handler registered without a namespace gets no namespace tag (it isn't 'engine')
 	(function() {
 		EngineEvents.clear();
 		var fired = false;
@@ -149,24 +149,24 @@ function testEngineEvents() {
 		EngineEvents.clear();
 	})();
 
-	// on() with 'engine' namespace — protected from clear()
+	// on() with the 'engine' namespace, which clear() can't remove
 	(function() {
 		EngineEvents.clear();
 		var engineFired = false;
 		var regularFired = false;
 		EngineEvents.on('test:ns2', function() { engineFired = true; }, 0, 'engine');
 		EngineEvents.on('test:ns2', function() { regularFired = true; });
-		EngineEvents.clear(); // Should remove regular, keep engine
+		EngineEvents.clear(); // removes the regular listener, keeps the engine one
 		engineFired = false;
 		regularFired = false;
 		EngineEvents.emit('test:ns2');
 		TestHarness.assert(engineFired, 'Namespace: engine listener survives clear()');
 		TestHarness.assert(!regularFired, 'Namespace: regular listener removed by clear()');
-		// Cleanup engine listeners manually
-		EngineEvents.clear(); // This won't remove engine — use a temp approach
+		// Engine listeners need a manual cleanup
+		EngineEvents.clear(); // this leaves the engine listener alone, so clean it up another way
 	})();
 
-	// clearNamespace removes only that namespace
+	// clearNamespace removes just the requested namespace
 	(function() {
 		EngineEvents.clear();
 		var aFired = false, bFired = false;
@@ -183,7 +183,7 @@ function testEngineEvents() {
 		EngineEvents.clear();
 	})();
 
-	// clearNamespace('engine') is a no-op
+	// clearNamespace('engine') does nothing
 	(function() {
 		EngineEvents.clear();
 		var fired = false;
@@ -196,7 +196,7 @@ function testEngineEvents() {
 		EngineEvents.clear();
 	})();
 
-	// emit() with throwing handler doesn't prevent other handlers
+	// A handler that throws during emit() doesn't block the others
 	(function() {
 		EngineEvents.clear();
 		var secondFired = false;
@@ -207,7 +207,7 @@ function testEngineEvents() {
 		EngineEvents.clear();
 	})();
 
-	// emitCancellable() with throwing handler doesn't crash
+	// A handler that throws during emitCancellable() doesn't crash the call
 	(function() {
 		EngineEvents.clear();
 		var noCrash = true;
@@ -221,7 +221,7 @@ function testEngineEvents() {
 		EngineEvents.clear();
 	})();
 
-	// Priority ordering works across namespaces
+	// Priority ordering spans namespaces
 	(function() {
 		EngineEvents.clear();
 		var order = [];
@@ -233,7 +233,7 @@ function testEngineEvents() {
 		EngineEvents.clear();
 	})();
 
-	// off() works by function reference regardless of namespace
+	// off() matches by function reference, whatever the namespace
 	(function() {
 		EngineEvents.clear();
 		var count = 0;
@@ -247,6 +247,6 @@ function testEngineEvents() {
 		EngineEvents.clear();
 	})();
 
-	// Final cleanup
+	// Clean up at the end
 	EngineEvents.clear();
 }

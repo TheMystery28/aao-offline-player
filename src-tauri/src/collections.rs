@@ -1,8 +1,8 @@
-//! Collections feature: group downloaded cases into named collections.
+//! Named collections that group downloaded cases together.
 //!
-//! Collections are stored as `collections.json` in the data directory.
-//! Each collection has a unique ID, title, and ordered list of items
-//! (cases or sequences).
+//! Collections live in `collections.json` inside the data directory.
+//! Every collection carries a unique ID, a title, and an ordered list of
+//! items (cases or sequences).
 
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 use uuid::Uuid;
 
-/// A named collection of cases and/or sequences.
+/// A named collection of cases, sequences, or both.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Collection {
     pub id: String,
@@ -19,7 +19,7 @@ pub struct Collection {
     pub created_date: String,
 }
 
-/// An item in a collection: either a single case or a named sequence.
+/// An entry in a collection: a single case or a named sequence.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum CollectionItem {
@@ -29,21 +29,21 @@ pub enum CollectionItem {
     Sequence { title: String },
 }
 
-/// Top-level wrapper for the collections.json file.
+/// Top-level container serialized to collections.json.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CollectionsData {
     pub collections: Vec<Collection>,
 }
 
-/// Returns the path to `collections.json` in the given data directory.
+/// Path to `collections.json` inside the given data directory.
 pub fn collections_path(data_dir: &Path) -> PathBuf {
     data_dir.join("collections.json")
 }
 
-/// Load collections from disk.
+/// Read collections from disk.
 ///
-/// If the `collections.json` file is missing or contains invalid JSON,
-/// an empty `CollectionsData` object is returned.
+/// Returns an empty `CollectionsData` when `collections.json` is missing
+/// or holds invalid JSON.
 pub fn load_collections(data_dir: &Path) -> CollectionsData {
     let path = collections_path(data_dir);
     if path.exists() {
@@ -64,11 +64,11 @@ pub fn load_collections(data_dir: &Path) -> CollectionsData {
     }
 }
 
-/// Persist all collections to disk as pretty-printed JSON.
+/// Write all collections to disk as pretty-printed JSON.
 ///
 /// # Errors
 ///
-/// Returns an `AppError` if serialization or file writing fails.
+/// Returns an `AppError` when serialization or writing the file fails.
 pub fn save_collections(data_dir: &Path, data: &CollectionsData) -> Result<(), crate::error::AppError> {
     let json = serde_json::to_string_pretty(data)
         .map_err(|e| format!("Failed to serialize collections: {}", e))?;
@@ -77,12 +77,12 @@ pub fn save_collections(data_dir: &Path, data: &CollectionsData) -> Result<(), c
     Ok(())
 }
 
-/// Generate a unique random ID using UUID v4.
+/// Generate a random unique ID with UUID v4.
 pub fn generate_id() -> String {
     Uuid::new_v4().to_string()
 }
 
-/// Generate an ISO 8601 UTC timestamp string from the current time.
+/// Build an ISO 8601 UTC timestamp from the current time.
 pub fn now_iso8601() -> String {
     let secs = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
@@ -209,7 +209,7 @@ mod tests {
     #[test]
     fn test_generate_id_format() {
         let id = generate_id();
-        // UUID v4: 32 hex digits + 4 hyphens = 36 chars, 5 groups (8-4-4-4-12)
+        // UUID v4: 32 hex digits and 4 hyphens make 36 chars in 5 groups (8-4-4-4-12)
         assert_eq!(id.len(), 36, "UUID should be 36 chars, got: {id}");
         assert!(
             id.chars().all(|c| c.is_ascii_hexdigit() || c == '-'),
@@ -227,7 +227,7 @@ mod tests {
     #[test]
     fn test_now_iso8601_format() {
         let ts = now_iso8601();
-        // Should match YYYY-MM-DDTHH:MM:SSZ
+        // Must match YYYY-MM-DDTHH:MM:SSZ
         assert_eq!(ts.len(), 20);
         assert!(ts.ends_with('Z'));
         assert_eq!(&ts[4..5], "-");

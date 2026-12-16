@@ -1,8 +1,8 @@
-//! Commands for managing and backing up game saves.
+//! Commands for backing up and managing game saves.
 //!
-//! Since the AAO player runs in a WebView and uses `localStorage` for saves,
-//! this module provides a way to back up those saves to the local disk and
-//! restore them, as well as use them during case export.
+//! The AAO player runs in a WebView and keeps saves in `localStorage`. This
+//! module backs those saves up to local disk, restores them, and supplies
+//! them during case export.
 
 use std::fs;
 use tauri::State;
@@ -22,10 +22,10 @@ fn read_saves_backup(data_dir: &std::path::Path) -> Result<Option<serde_json::Va
     Ok(Some(value))
 }
 
-/// Back up game saves to a JSON file in the app's data directory.
+/// Back up game saves to a JSON file in the app data directory.
 ///
-/// This is typically called from the frontend after it extracts saves from
-/// the WebView's `localStorage` via a bridge.
+/// The frontend usually calls this after extracting saves from the WebView's
+/// `localStorage` through a bridge.
 #[tauri::command]
 pub fn backup_saves(
     paths: State<'_, AppPaths>,
@@ -40,11 +40,11 @@ pub fn backup_saves(
     Ok(())
 }
 
-/// Read the backed-up game saves from the data directory.
+/// Read the game saves backup from the data directory.
 ///
 /// # Returns
 ///
-/// The saves JSON object, or `None` if no backup exists.
+/// The saves JSON object, or `None` when there's no backup.
 #[tauri::command]
 pub fn load_saves_backup(
     paths: State<'_, AppPaths>,
@@ -52,8 +52,9 @@ pub fn load_saves_backup(
     read_saves_backup(&paths.data_dir)
 }
 
-/// Read saves from the backup file, filtered by case IDs.
-/// Returns the saves for only the requested cases, or None if no backup or no matching saves.
+/// Read saves from the backup, filtered to the given case IDs.
+/// Returns saves for only the requested cases, or None when there's no backup
+/// or no matching saves.
 #[tauri::command]
 pub fn read_saves_for_export(
     paths: State<'_, AppPaths>,
@@ -76,15 +77,15 @@ pub fn read_saves_for_export(
     Ok(Some(serde_json::Value::Object(filtered)))
 }
 
-/// Find the most recent game save across a list of case IDs.
+/// Find the newest game save across a set of case IDs.
 ///
 /// # Arguments
 ///
-/// * `case_ids` - A list of case IDs to search through.
+/// * `case_ids` - Case IDs to search.
 ///
 /// # Returns
 ///
-/// A JSON object containing `partId`, `saveDate`, and `saveString`, or `None`.
+/// A JSON object with `partId`, `saveDate`, and `saveString`, or `None`.
 #[tauri::command]
 pub fn find_latest_save(
     paths: State<'_, AppPaths>,

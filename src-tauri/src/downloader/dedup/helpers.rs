@@ -6,14 +6,14 @@ use xxhash_rust::xxh3::xxh3_64;
 
 use crate::error::AppError;
 
-/// Compute xxh3_64 hash of a file's contents.
+/// Compute the xxh3_64 hash of a file's contents.
 pub fn hash_file(path: &Path) -> Result<u64, AppError> {
     let bytes =
         fs::read(path).map_err(|e| format!("Failed to read {}: {}", path.display(), e))?;
     Ok(xxh3_64(&bytes))
 }
 
-/// Normalize file extension for comparison.
+/// Normalize a file extension for comparison.
 pub fn normalize_ext(ext: &str) -> String {
     let lower = ext.to_lowercase();
     match lower.as_str() {
@@ -24,7 +24,7 @@ pub fn normalize_ext(ext: &str) -> String {
     }
 }
 
-/// Recursively walk a JSON value and replace all string occurrences of `old` with `new`.
+/// Walk a JSON value recursively, replacing every string equal to `old` with `new`.
 pub fn rewrite_value_recursive(value: &mut Value, old: &str, new: &str) {
     match value {
         Value::String(s) if s == old => {

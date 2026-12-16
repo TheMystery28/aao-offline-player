@@ -1,34 +1,34 @@
 "use strict";
 /*
-Ace Attorney Online - Object model manipulation.
-The object model is an object which describes a structure as well as default values for scalar fields.
-It also provides functionalities to manage arrays of objects with unique IDs.
+Ace Attorney Online - Object model helpers.
+An object model describes a structure and supplies default values for scalar fields.
+It also provides helpers for managing arrays of objects with unique IDs.
 
-An object model can be read as follows, property by property :
-- If the model property has a scalar value, the real object property must have a scalar value of same type, the value from the model being the default.
-- If the model property has an object value, the real object property must have an object or null value, null being the default. If non-null, the object uses the model property value as model.
-- If the model property has an array value, the real object property must have an array value, empty array being the default. All elements of that array use the model property's first and only element as model.
+Each property of an object model follows these rules:
+- A scalar model property requires a scalar value of the same type on the real object; the model value is the default.
+- An object model property requires an object or null on the real object, with null as the default. A non-null object uses the model's property value as its model.
+- An array model property requires an array on the real object, with an empty array as the default. Every element of that array uses the model property's first and only element as its model.
 
-In the object model, if a property is named "id" and set with a null value, it will be filled with a unique numeric identifier when generating elements in an array.
+In an object model, a property named "id" with a null value gets a unique numeric identifier when elements are generated in an array.
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'objects_model',
 	dependencies : ['objects'],
 	init : function() {}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 
-// Determine first index. Normally, 0, but 1 if in case of 0 dummy element at start.
+// Find the first index, normally 0 but 1 when a dummy 0 element sits at the start.
 function getArrayFirstIndex(array)
 {
 	return (array[0] === 0) ? 1 : 0;
 }
 
-// Build a hash map of id -> index for an array with id-bearing objects.
-// Stored as array.__id_index for O(1) lookups.
+// Build a map from id to index for an array whose objects carry ids.
+// Kept on array.__id_index so lookups stay O(1).
 function buildIdIndex(array)
 {
 	var map = {};
@@ -44,8 +44,8 @@ function buildIdIndex(array)
 	return map;
 }
 
-// Invalidate the id index after array mutations (insert, delete, move).
-// The index will be lazily rebuilt on the next getIndexById call.
+// Discard the id index after array mutations (insert, delete, move).
+// The next getIndexById call rebuilds it lazily.
 function invalidateIdIndex(array)
 {
 	if(array)
@@ -58,26 +58,26 @@ function getDefaultValueFromModel(modelProperty)
 {
 	if(modelProperty == null || is_scalar(modelProperty))
 	{
-		// If row model property is scalar or null, use it as default value.
+		// A scalar or null row model property is used as the default value.
 		return modelProperty;
 	}
 	else if(Array.isArray(modelProperty))
 	{
-		// If row model property is an array, set an empty array in the new object.
+		// An array row model property becomes an empty array in the new object.
 		return [];
 	}
 	else
 	{
-		// Row model property is an object : set it to null by default.
+		// An object row model property defaults to null.
 		return null;
 	}
 }
 
-//EXPORTED VARIABLES
+// Exported variables
 
-//EXPORTED FUNCTIONS
+// Exported functions
 
-// Get an unused unique ID in an array of objects.
+// Return an unused unique ID for an array of objects.
 function getNewId(array)
 {
 	var first_index = getArrayFirstIndex(array);
@@ -91,9 +91,9 @@ function getNewId(array)
 	return max_id + 1;
 }
 
-// Get the index in array of the element that possesses a given ID
-// Uses a lazily-built hash map for O(1) lookups instead of O(n) scanning.
-// Returns -1 if object not found
+// Return the index of the array element with the given ID.
+// Uses a lazily built map for O(1) lookups instead of O(n) scanning.
+// Returns -1 when no object matches.
 function getIndexById(array, id)
 {
 	if(isNaN(id) || !array)
@@ -101,7 +101,7 @@ function getIndexById(array, id)
 		return -1;
 	}
 
-	// Use or build the id-to-index hash map
+	// Reuse the id-to-index map or build it.
 	var index = array.__id_index;
 	if(!index)
 	{
@@ -112,7 +112,7 @@ function getIndexById(array, id)
 	return result !== undefined ? result : -1;
 }
 
-// Get the element from an array having a given ID
+// Return the array element with the given ID.
 function getById(array, id)
 {
 	if(isNaN(id) || !array)
@@ -123,12 +123,12 @@ function getById(array, id)
 	return array[getIndexById(array, id)];
 }
 
-// Generate a new object from a given model
+// Create a new object from a model.
 function getObjectFromModel(objectModel)
 {
 	var newElement = {};
 	
-	// Go through all model properties.
+	// Visit every model property.
 	for(var propertyName in objectModel)
 	{
 		var modelProperty = objectModel[propertyName];
@@ -139,78 +139,78 @@ function getObjectFromModel(objectModel)
 }
 
 /* Extend a source object according to its object model.
- * This means that every property defined in the object model is present in the returned object, using default value is it was undefined on the source object.
+ * Every property defined in the object model ends up present on the source object, using the model's default value when a property was undefined.
  */
 function extendObjectWithModel(sourceObject, objectModel)
 {
-	// Go through all model properties.
+	// Visit every model property.
 	for(var propertyName in objectModel)
 	{
 		var modelProperty = objectModel[propertyName];
 		
 		if(propertyName in sourceObject)
 		{
-			// If property already exists in the source object, process the extension recursively on it.
+			// When the property already exists, extend its value recursively.
 			var objectProperty = sourceObject[propertyName];
 			
 			if(Array.isArray(objectProperty))
 			{
-				// If property is an array, recursively apply to each array element using the corresponding row model.
+				// For an array property, recurse into each element with the corresponding row model.
 				for(var i = getArrayFirstIndex(objectProperty); i < objectProperty.length; i++)
 				{
-					// Row model is always the entry at index 0 of the model array.
+					// The first entry of a model array is always its row model.
 					extendObjectWithModel(objectProperty[i], modelProperty[0]);
 				}
 			}
 			else if(objectProperty != null && !is_scalar(objectProperty))
 			{
-				// If property is a non-null, non-array object, recursively apply on it.
+				// For a non-null, non-array object, extend it recursively.
 				extendObjectWithModel(objectProperty, modelProperty);
 			}
 		}
 		else
 		{
-			// If property is not defined in the source object, define it using default value from the model.
+			// Define a missing property from the model's default value.
 			sourceObject[propertyName] = getDefaultValueFromModel(modelProperty);
 		}
 	}
 }
 
-/* Reduce a source object so that it only contains properties which differ from its object model.
- * This means that restoring the source object in full can be performed with the extendObjectWithModel function.
+/* Reduce a source object to only the properties that differ from its object model.
+ * The full object can then be restored with the extendObjectWithModel function.
  */
 function reduceObjectFromModel(sourceObject, objectModel)
 {
-	// Go through all model properties.
+	// Visit every model property.
 	for(var propertyName in objectModel)
 	{
 		var modelProperty = objectModel[propertyName];
 		
 		if(propertyName in sourceObject)
 		{
-			// If property exists in the source object...
+			// When the property exists in the source object...
 			var objectProperty = sourceObject[propertyName];
 			
 			if(Array.isArray(objectProperty))
 			{
-				// If property is an array, recursively apply to each array element using the corresponding row model.
+				// For an array property, reduce each element with the corresponding row model.
 				for(var i = getArrayFirstIndex(objectProperty); i < objectProperty.length; i++)
 				{
-					// Row model is always the entry at index 0 of the model array.
+					// A model array's row model is always its first entry.
 					reduceObjectFromModel(objectProperty[i], modelProperty[0]);
 				}
 			}
 			else if(objectProperty != null && !is_scalar(objectProperty))
 			{
-				// If property is a non-null, non-array object, recursively apply on it.
+				// For a non-null, non-array object, reduce it recursively.
 				reduceObjectFromModel(objectProperty, modelProperty);
 			}
 			else
 			{
-				// If property is a scalar value, compare with model.
+				// Compare a scalar property with the model.
 				if(objectProperty === modelProperty)
 				{
-					// If property is the same as on model, remove it.
+					// Remove the property when it matches the model.
 					delete sourceObject[propertyName];
 				}
 			}
@@ -218,53 +218,53 @@ function reduceObjectFromModel(sourceObject, objectModel)
 	}
 }
 
-// Insert a new row in an array according to a row model.
-// A default row can be generated from the model, or an original can be provided.
+// Insert a new row into an array using a row model.
+// The row can be generated from the model or cloned from an existing original.
 function insertNewRowFromModel(index, array, rowModel, original)
 {
 	var newElement;
 	if(original)
 	{
-		// If original row is provided, clone it.
+		// Clone the provided original row.
 		newElement = objClone(original);
 	}
 	else
 	{
-		// Else, generate a new row from the object model.
+		// Otherwise generate a row from the object model.
 		newElement = getObjectFromModel(rowModel);
 	}
 	
-	// Assign new unique id if necessary, by checking if the id field in the model is supposed to be auto-generated.
+	// Assign a new unique id when the model's id field is set to auto-generate.
 	if(('id' in rowModel) && rowModel.id === null)
 	{
 		newElement.id = getNewId(array);
 	}
 	
-	// Insert new child.
+	// Insert the new child.
 	if(!index && index !== 0)
 	{
-		//If index is undefined, insert at end.
+		// Without an index, append the row.
 		array.push(newElement);
 	}
 	else
 	{
-		// Otherwise, use given position.
+		// Otherwise insert at the given position.
 		array.splice(index, 0, newElement);
 	}
 
-	// Invalidate the id index since array positions have changed.
+	// Discard the id index because array positions changed.
 	invalidateIdIndex(array);
 
 	return newElement;
 }
 
-/* Fetch a part of the object according to a path, and the corresponding object model.
- * A path is an array of path elements to follow in order, starting from the root object, to reach the designated object.
- * Each path element can be :
- * - A string : the name of the target property in the object designated by previous path elements.
- * - An integer : the index of the target element in the array designated by previous path elements.
- * - An object : a more complex matching rule.
- * Currently, only ID matching rule is supported : if the object has an 'id' property, the element with that ID is searched in the array designated by previous path elements.
+/* Fetch part of an object and its model by following a path.
+ * A path is an array of path elements followed in order from the root object to reach the target object.
+ * Each path element can be:
+ * - A string: the name of the target property on the object reached by the previous elements.
+ * - An integer: the index of the target element in the array reached by the previous elements.
+ * - An object: a more complex matching rule.
+ * Currently only the ID matching rule is supported: when the object has an 'id' property, the array reached by the previous elements is searched for the element with that ID.
  */
 function getSubObjectAndModel(path, rootObject, rootModel) {
 	var current_object = rootObject;
@@ -275,22 +275,22 @@ function getSubObjectAndModel(path, rootObject, rootModel) {
 		switch(typeof path_element)
 		{
 			case 'string':
-				// If string index, browsing an object. Fetch corresponding property.
+				// A string index walks an object, so fetch the named property.
 				current_object = current_object[path_element];
 				current_model = current_model[path_element];
 				break;
 			case 'number':
-				// If numeric index, browsing an array. Fetch the corresponding element.
+				// A numeric index walks an array, so fetch the element at that position.
 				current_object = current_object[path_element];
-				current_model = current_model[0]; // Array row model is always the first and only row.
+				current_model = current_model[0]; // An array's row model is always its first and only entry.
 				break;
 			case 'object':
-				// Matching rule.
+				// Handle a matching rule.
 				if('id' in path_element)
 				{
-					// If ID matching rule, browsing an array. Fetch element with given ID.
+					// The ID rule walks an array, so fetch the element with that ID.
 					current_object = getById(current_object, path_element.id);
-					current_model = current_model[0]; // Array row model is always the first and only row.
+					current_model = current_model[0]; // A model array's row model is always its first and only entry.
 				}
 				break;
 		}
@@ -302,15 +302,15 @@ function getSubObjectAndModel(path, rootObject, rootModel) {
 	};
 }
 
-// Insert new row in the array at a given path.
-// A default row can be generated from the model, or an original to copy can be provided.
+// Insert a new row into the array at a given path.
+// The row comes from the model or from an original to copy.
 function createNewRowAt(arrayPath, index, rootObject, rootModel, original)
 {
 	var array_data = getSubObjectAndModel(arrayPath, rootObject, rootModel);
 	
-	// Row model is the first row for the array object model.
+	// The first row of the array object model is the row model.
 	return insertNewRowFromModel(index, array_data.object, array_data.model[0], original);
 }
 
-//END OF MODULE
+// End of module
 Modules.complete('objects_model');

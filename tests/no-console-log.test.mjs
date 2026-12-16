@@ -4,7 +4,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Scope: launcher only. engine/ is the upstream AAO player copy — out of scope.
+// Scoped to the launcher. engine/ holds the upstream AAO player copy and stays out of scope.
 const SRC_DIR = fileURLToPath(new URL("../src/", import.meta.url));
 const LOG_RE = /console\.log\s*\(/;
 

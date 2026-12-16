@@ -1,10 +1,10 @@
 "use strict";
 /*
-Ace Attorney Online - Global functions used by several modules of the display engine
+Ace Attorney Online - Shared helpers for the display engine modules
 
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'display_engine_globals',
 	dependencies : ['style_loader', 'events', 'objects'],
@@ -12,30 +12,30 @@ Modules.load(new Object({
 
 }));
 
-//INDEPENDENT INSTRUCTIONS
-// Enforced latency in rendering to leave time for redraws/reflows to the browser rendering engine. (in ms)
-// Reduced from 50ms to 16ms (~1 frame at 60fps) for smoother transitions.
+// Module internals
+// Enforced rendering latency, in milliseconds, leaving time for the browser to redraw and reflow.
+// Lowered from 50ms to 16ms (~1 frame at 60fps) for smoother transitions.
 var RENDER_LATENCY = 16;
 
-//EXPORTED VARIABLES
+// Exported variables
 
-//EXPORTED FUNCTIONS
+// Exported functions
 
 /*
-The callback buffer allows buffering several callbacks during the execution flow, in order to run them all in batch.
-The purpose is to reduce the number of interruptions by JS events and timers, and with it the number of redraws/reflows, avoiding flickering.
+The callback buffer gathers callbacks raised during one execution flow so they can run in a single batch.
+The goal is to cut down interruptions from JS events and timers, and with them the number of redraws and reflows, avoiding flicker.
 
-The method "trigger" adds a callback function waiting for a notification of completion.
-It takes as argument the callback function to run in the end, and returns the "fake" callback function to use to notify of the completion of the source event.
+"trigger" registers a callback that waits for a completion notification.
+It takes the callback to run at the end and returns the "fake" callback to call when the source event completes.
 Typical use : img.addEventListener('load', buffer.trigger(function() { ... }), false);
 
-The method "call" adds a callback function that is waiting only for the completion of other source events.
-It takes as argument the callback function to run, and does not return anything.
+"call" registers a callback that waits only for the other source events to complete.
+It takes the callback to run and returns nothing.
 
-The method "timer" adds a callback function that is waiting only for the completion of other source events, and will fire only after a given time.
-All callbacks registered with the same time value will be executed as a single batch.
+"timer" registers a callback that waits for the other source events to complete and fires only after a given delay.
+Callbacks registered with the same time value run together as a single batch.
 
-The method "callWithLatency" is a shorthand for "timer" with the default rendering latency.
+"callWithLatency" is shorthand for "timer" using the default rendering latency.
 */
 function CallbackBuffer() {
 	this.callbacks = [];
@@ -46,19 +46,19 @@ function CallbackBuffer() {
 	this.checkAndrun = (function() {
 		if(this.numberOfPendingTriggers <= 0)
 		{
-			// Execute all normal callbacks.
+			// Run every normal callback.
 			var callback;
 			while(callback = this.callbacks.shift())
 			{
 				callback();
 			}
 			
-			// Schedule execution of all timed callbacks.
+			// Schedule the timed callbacks.
 			for(var time in this.timedCallbacks)
 			{
-				// For each target time...
+				// For each target time:
 				window.setTimeout((function(callbacks){
-					// Execute all callbacks for that time as a batch.
+					// Run the callbacks for that time in one batch.
 					var callback;
 					while(callback = callbacks.shift())
 					{
@@ -66,7 +66,7 @@ function CallbackBuffer() {
 					}
 				}).bind(undefined, this.timedCallbacks[time]), time);
 			}
-			// All callbacks scheduled : clear this object's internal state.
+			// Once all callbacks are scheduled, reset the buffer's internal state.
 			this.timedCallbacks = {};
 			
 			this.numberOfPendingTriggers = 0;
@@ -87,7 +87,7 @@ function CallbackBuffer() {
 		this.callbacks.push(callback);
 		this.numberOfPendingTriggers++;
 		
-		// If there is at least one trigger, the timeout is useless - execution will only take place after all triggers.
+		// With at least one pending trigger, the timeout does nothing; execution waits for all triggers.
 		if(this.pendingTimeout)
 		{
 			window.clearTimeout(this.pendingTimeout);
@@ -100,8 +100,8 @@ function CallbackBuffer() {
 	this.call = function(callback) {
 		this.callbacks.push(callback);
 		
-		// If there is no pending trigger, do not call immediately (leave time to buffer other tasks in the same execution flow)
-		// but make sure that this will be called at the end of the execution flow.
+		// With no pending trigger, wait rather than calling now, leaving room to buffer other tasks in this flow
+		// and make sure the buffer runs at the end of the flow.
 		if(!this.pendingTimeout && this.numberOfPendingTriggers <= 0)
 		{
 			this.pendingTimeout = window.setTimeout(this.checkAndrun, 0);
@@ -109,15 +109,15 @@ function CallbackBuffer() {
 	};
 	
 	this.timer = function(callback, time) {
-		// Store the timed callback in the buffer.
+		// Add the timed callback to the buffer.
 		if(!(time in this.timedCallbacks))
 		{
 			this.timedCallbacks[time] = [];
 		}
 		this.timedCallbacks[time].push(callback);
 		
-		// If there is no pending trigger, do not call immediately (leave time to buffer other tasks in the same execution flow)
-		// but make sure that this will be called at the end of the execution flow.
+		// When no trigger is pending, wait instead of calling now so more tasks can join this flow
+		// and make sure this runs when the flow ends.
 		if(!this.pendingTimeout && this.numberOfPendingTriggers <= 0)
 		{
 			this.pendingTimeout = window.setTimeout(this.checkAndrun, 0);
@@ -131,7 +131,7 @@ function CallbackBuffer() {
 	return this;
 }
 
-// Generate a javascript Image element, making sure the animation restarts if any, and callback
+// Create a JavaScript Image element, restarting any animation, and run the callback
 function generateImageElement(uri, callback, callback_buffer)
 {
 	function handleLoadError(image, loadCompleteTrigger)
@@ -139,7 +139,7 @@ function generateImageElement(uri, callback, callback_buffer)
 		console.log(image.src, 'failed to load');
 		//debugger;
 		
-		// Force dimensions to be non-null, since place rendering relies on bg dimensions
+		// Give the image non-null dimensions because place rendering depends on its background dimensions
 		image.width = 256;
 		image.height = 192;
 		
@@ -167,20 +167,20 @@ function generateImageElement(uri, callback, callback_buffer)
 	
 	if(uri == '')
 	{
-		// Avoid launching a request to the current page, or being stuck by https://bugzilla.mozilla.org/show_bug.cgi?id=599975
+		// Avoid a request to the current page, or hitting https://bugzilla.mozilla.org/show_bug.cgi?id=599975
 		
-		// Defer load error handling : callback should not be called during the execution of the current flow.
+		// Defer load error handling so the callback doesn't run during the current flow.
 		window.setTimeout(handleLoadError.bind(undefined, img, loadCompleteTrigger), 0);
 		return img;
 	}
 	
 	registerEventHandler(img, 'load', function()
 	{
-		// Reset animation : Webkit seems to restart only when resetting an object, not when creating a new one...
-		unregisterEvent(img, 'load'); // Avoid loop of load events...
+		// Reset the animation: Webkit seems to restart it only when an object is reset, not when a new one is created...
+		unregisterEvent(img, 'load'); // Prevent a loop of load events...
 		window.setTimeout(function()
 		{
-			img.src = uri; // Reassign uri after a null timeout : webkit sometimes doesn't react if it's done inline
+			img.src = uri; // Reassign uri after a zero timeout; Webkit sometimes ignores an inline assignment
 			
 			if(loadCompleteTrigger)
 			{
@@ -194,12 +194,12 @@ function generateImageElement(uri, callback, callback_buffer)
 	return img;
 }
 
-// Generate a graphic element from its descriptor
+// Create a graphic element from its descriptor
 function generateGraphicElement(graphic_descriptor, callback, callback_buffer)
 {
 	if('uri' in graphic_descriptor)
 	{
-		//if this describes an image file, load it
+		// An image descriptor loads the file
 		var element = document.createElement('div');
 		
 		var inner_element = document.createElement('div');
@@ -210,7 +210,7 @@ function generateGraphicElement(graphic_descriptor, callback, callback_buffer)
 		
 		var img = generateImageElement(uri, function(img)
 		{
-			// Set parent element's size
+			// Match the parent element's size to the image
 			element.style.height = img.height + 'px';
 			element.style.width = img.width + 'px';
 			inner_element.style.height = img.height + 'px';
@@ -229,24 +229,24 @@ function generateGraphicElement(graphic_descriptor, callback, callback_buffer)
 	}
 	else
 	{
-		// TODO : handle non-picture elements some day ?
+		// TODO : support non-picture elements someday?
 		console.warn('generateGraphicElement: non-picture element not supported', graphic_descriptor);
 	}
 }
 
-// Update a graphic element using a descriptor
+// Update a graphic element from a descriptor
 function updateGraphicElement(element, graphic_descriptor, callback, callback_buffer)
 {
 	var inner_element = element.firstChild;
 
 	if('uri' in graphic_descriptor)
 	{
-		// Skip reload if the URI hasn't changed — avoids re-fetching the same sprite
+		// Skip reloading when the URI is unchanged, avoiding a re-fetch of the same sprite
 		var current_img = inner_element ? inner_element.lastChild : null;
 		if(current_img && current_img.src && current_img.src.indexOf(graphic_descriptor.uri) !== -1
 			&& graphic_descriptor.uri !== '')
 		{
-			// URI matches — skip image reload, just call back
+			// The URI matches, so skip the reload and just call back
 			if(callback_buffer && callback)
 			{
 				callback_buffer.call(callback.bind(undefined, current_img, element));
@@ -260,7 +260,7 @@ function updateGraphicElement(element, graphic_descriptor, callback, callback_bu
 
 		var new_img = generateImageElement(graphic_descriptor.uri, function(img)
 		{
-			// Set parent element's size
+			// Match the parent element's size to the image
 			element.style.height = img.height + 'px';
 			element.style.width = img.width + 'px';
 			inner_element.style.height = img.height + 'px';
@@ -268,7 +268,7 @@ function updateGraphicElement(element, graphic_descriptor, callback, callback_bu
 			element.setAttribute('data-height', img.height);
 			element.setAttribute('data-width', img.width);
 
-			inner_element.replaceChild(img, inner_element.firstChild); // Replace the image.
+			inner_element.replaceChild(img, inner_element.firstChild); // Swap in the new image.
 
 			if(callback)
 			{
@@ -278,7 +278,7 @@ function updateGraphicElement(element, graphic_descriptor, callback, callback_bu
 	}
 	else
 	{
-		// TODO : handle non-picture elements some day ?
+		// TODO : support non-picture elements someday?
 		console.warn('updateGraphicElement: non-picture element not supported', graphic_descriptor);
 	}
 }
@@ -309,7 +309,7 @@ function setEffectToGraphicElement(element, effect_name, enabled)
 	}
 }
 
-// Set the position of a graphic element on the scene
+// Position a graphic element on the scene
 function setGraphicElementPosition(element, position, container)
 {
 	var inner_element = element.firstChild;
@@ -329,25 +329,25 @@ function setGraphicElementPosition(element, position, container)
 			break;
 	}
 	
-	// Vertically align on the bottom
+	// Align vertically along the bottom
 	element.style.bottom = 0;
 	
-	// TODO : really handle vertical align as well some day ?
+	// TODO : fully handle vertical alignment someday?
 }
 
 /*
- * Update the CSS transition property of a node according to the transition descriptors held by the node.
+ * Update a node's CSS transition property from the transition descriptors stored on the node.
  */
 function updateTransitionProperty(node)
 {
 	var property_values = [];
 	
-	// Loop through all transitioned properties.
+	// Walk through every transitioned property.
 	for(var prop in node.current_transitions)
 	{
 		if(node.current_transitions[prop].length > 0)
 		{
-			// Apply the first transition in the list for this property.
+			// Use the first transition in the list for this property.
 			var transition_desc = node.current_transitions[prop][0];
 			property_values.push(transition_desc.property + ' ' + transition_desc.duration + 's ' + transition_desc.timing_fct);
 		}
@@ -356,31 +356,31 @@ function updateTransitionProperty(node)
 }
 
 /*
- * Cancel a transition on a node, given its transition descriptor.
+ * Cancel a node's transition from its transition descriptor.
  */
 function cancelTransition(node, transition_desc)
 {
 	var t_index = node.current_transitions[transition_desc.property].indexOf(transition_desc);
 	if(t_index != -1)
 	{
-		// If transition is still defined on the node, remove it and update the property.
+		// If the node still has this transition, remove it and refresh the property.
 		node.current_transitions[transition_desc.property].splice(t_index, 1);
 		updateTransitionProperty(node);
 	}
 }
 
 /*
- * Sets a transition onto a node : adds the transition descriptor to the node, and if necessary registers a call to cancel it later on.
+ * Add a transition to a node: store its descriptor and, when needed, schedule its cancellation.
  */
 function setTransition(node, property, only_once, duration, timing_fct)
 {
 	if(!node)
 	{
-		//if node has been deleted while transitioning, do not crash
+		// Bail out if the node was deleted during the transition
 		return;
 	}
 	
-	// Ensure that the node has an array storing the current transitions.
+	// Make sure the node has an array for its current transitions.
 	if(!node.current_transitions)
 	{
 		node.current_transitions = {};
@@ -390,25 +390,25 @@ function setTransition(node, property, only_once, duration, timing_fct)
 		node.current_transitions[property] = [];
 	}
 	
-	// Create new transition descriptor
+	// Build the transition descriptor
 	var new_transition = {
 		property: property,
 		duration: duration,
 		timing_fct: timing_fct || 'linear'
 	};
 	
-	// Add transition to the head of the list, and update the property.
+	// Put the transition at the front of the list and refresh the property.
 	node.current_transitions[property].unshift(new_transition);
 	updateTransitionProperty(node);
 	
 	if(only_once)
 	{
-		// If transition is enabled only once, register event to remove it when over.
+		// For a one-time transition, schedule its removal when it ends.
 		window.setTimeout(cancelTransition.bind(undefined, node, new_transition), duration * 1000);
 	}
 	
 	return new_transition;
 }
 
-//END OF MODULE
+// End of module
 Modules.complete('display_engine_globals');

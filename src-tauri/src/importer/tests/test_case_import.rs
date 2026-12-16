@@ -15,7 +15,7 @@ fn test_import_aaocase_zip_basic() {
     assert_eq!(manifest.language, "en");
     assert_eq!(manifest.assets.total_downloaded, 2);
 
-    // Verify files extracted
+    // Check that the files were extracted
     let case_dir = engine.path().join("case/77777");
     assert!(case_dir.join("manifest.json").exists());
     assert!(case_dir.join("trial_info.json").exists());
@@ -23,7 +23,7 @@ fn test_import_aaocase_zip_basic() {
     assert!(case_dir.join("assets/bg.png").exists());
     assert!(case_dir.join("assets/music.mp3").exists());
 
-    // Verify asset content
+    // Check the asset content
     let bg = fs::read_to_string(case_dir.join("assets/bg.png")).unwrap();
     assert_eq!(bg, "fake png data");
 }
@@ -35,10 +35,10 @@ fn test_import_aaocase_zip_duplicate_rejected() {
 
     let zip_path = create_test_aaocase(tmp.path(), 88888);
 
-    // First import succeeds
+    // The first import should succeed
     import_aaocase_zip(&zip_path, engine.path(), None, None).unwrap();
 
-    // Second import should fail
+    // A second import should fail
     let result = import_aaocase_zip(&zip_path, engine.path(), None, None);
     assert!(result.is_err());
     assert!(result.unwrap_err().to_string().contains("already exists"));
@@ -49,7 +49,7 @@ fn test_import_aaocase_zip_invalid_file() {
     let tmp = tempfile::tempdir().unwrap();
     let engine = tempfile::tempdir().unwrap();
 
-    // Write a non-ZIP file
+    // Write something that isn't a ZIP
     let bad_path = tmp.path().join("bad.aaocase");
     fs::write(&bad_path, "this is not a zip file").unwrap();
 
@@ -65,7 +65,7 @@ fn test_import_aaocase_zip_missing_manifest() {
     let tmp = tempfile::tempdir().unwrap();
     let engine = tempfile::tempdir().unwrap();
 
-    // Create ZIP without manifest.json
+    // Build a ZIP with no manifest.json
     let zip_path = tmp.path().join("no_manifest.aaocase");
     let file = fs::File::create(&zip_path).unwrap();
     let mut zip = zip::ZipWriter::new(file);
@@ -79,13 +79,13 @@ fn test_import_aaocase_zip_missing_manifest() {
     assert!(result.unwrap_err().to_string().contains("manifest.json"));
 }
 
-/// Regression: single-case ZIP import still works after multi-case support was added.
+/// Regression: single-case ZIP import keeps working alongside multi-case support.
 #[test]
 fn test_import_single_case_still_works_after_multi_support() {
     let tmp = tempfile::tempdir().unwrap();
     let engine = tempfile::tempdir().unwrap();
 
-    // Create a classic single-case ZIP (no sequence.json)
+    // Build a classic single-case ZIP with no sequence.json
     let zip_path = create_test_aaocase(tmp.path(), 11111);
     let manifest = import_aaocase_zip(&zip_path, engine.path(), None, None).unwrap().manifest;
 
@@ -97,7 +97,7 @@ fn test_import_single_case_still_works_after_multi_support() {
     assert!(case_dir.join("assets/bg.png").exists());
 }
 
-/// Single-case ZIP import preserves failed_assets field in manifest roundtrip.
+/// Single-case ZIP import keeps the failed_assets field through the manifest roundtrip.
 #[test]
 fn test_import_single_case_backward_compat_with_failed_assets() {
     use std::io::Write;
@@ -111,7 +111,7 @@ fn test_import_single_case_backward_compat_with_failed_assets() {
     let options = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Stored);
 
-    // manifest.json with failed_assets
+    // manifest.json carrying failed_assets
     let manifest = serde_json::json!({
         "case_id": 88001,
         "title": "Failed Assets Test",
@@ -141,16 +141,16 @@ fn test_import_single_case_backward_compat_with_failed_assets() {
     zip.start_file("manifest.json", options).unwrap();
     zip.write_all(serde_json::to_string_pretty(&manifest).unwrap().as_bytes()).unwrap();
 
-    // trial_info.json
+    // Add trial_info.json
     let info = serde_json::json!({"id": 88001, "title": "Failed Assets Test", "author": "Tester", "language": "en", "format": "Def6", "last_edit_date": 0, "sequence": null});
     zip.start_file("trial_info.json", options).unwrap();
     zip.write_all(serde_json::to_string(&info).unwrap().as_bytes()).unwrap();
 
-    // trial_data.json
+    // Add trial_data.json
     zip.start_file("trial_data.json", options).unwrap();
     zip.write_all(b"{}").unwrap();
 
-    // asset
+    // Add an asset
     zip.start_file("assets/bg.png", options).unwrap();
     zip.write_all(b"fake png").unwrap();
 
@@ -163,14 +163,14 @@ fn test_import_single_case_backward_compat_with_failed_assets() {
     assert_eq!(imported.failed_assets[0].error, "HTTP 404");
 }
 
-/// Test multi-case ZIP import.
+/// Multi-case ZIP import.
 #[test]
 fn test_import_multi_case_zip() {
     let engine_export = tempfile::tempdir().unwrap();
     let engine_import = tempfile::tempdir().unwrap();
     let tmp = tempfile::tempdir().unwrap();
 
-    // Set up two cases
+    // Set up two cases for export
     for &case_id in &[69063u32, 69064] {
         let case_dir = engine_export.path().join("case").join(case_id.to_string());
         fs::create_dir_all(case_dir.join("assets")).unwrap();
@@ -201,7 +201,7 @@ fn test_import_multi_case_zip() {
         fs::write(case_dir.join("assets").join("img.png"), "fake image").unwrap();
     }
 
-    // Export sequence
+    // Export the sequence
     let seq_list = serde_json::json!([
         {"id": 69063, "title": "Investigation"},
         {"id": 69064, "title": "Trial"}
@@ -218,15 +218,16 @@ fn test_import_multi_case_zip() {
         true,
     ).unwrap();
 
-    // Import into fresh engine dir
+    // Import into a fresh engine dir
     let manifest = import_aaocase_zip(&export_path, engine_import.path(), None, None).unwrap().manifest;
     assert_eq!(manifest.case_id, 69063); // First case's manifest
 
-    // Both cases should be imported
+    // Both cases should be present
     assert!(engine_import.path().join("case/69063/manifest.json").exists());
     assert!(engine_import.path().join("case/69064/manifest.json").exists());
-    // Assets may be at case-specific paths or promoted to defaults/shared/ by universal dedup.
-    // Check that at least one copy of the asset exists on disk (either case-specific or shared).
+    // Assets may sit at case-specific paths or have been promoted to defaults/shared/
+    // by universal dedup. Check that at least one copy exists on disk, whether
+    // case-specific or shared.
     let case1_asset = engine_import.path().join("case/69063/assets/img.png");
     let case2_asset = engine_import.path().join("case/69064/assets/img.png");
     let shared_exists = engine_import.path().join("defaults/shared").is_dir();
@@ -236,14 +237,14 @@ fn test_import_multi_case_zip() {
     );
 }
 
-/// Test multi-case import skips existing cases.
+/// Multi-case import skips cases that already exist.
 #[test]
 fn test_import_multi_case_skips_existing() {
     let engine_export = tempfile::tempdir().unwrap();
     let engine_import = tempfile::tempdir().unwrap();
     let tmp = tempfile::tempdir().unwrap();
 
-    // Set up two cases for export
+    // Set up two cases to export
     for &case_id in &[69063u32, 69064] {
         let case_dir = engine_export.path().join("case").join(case_id.to_string());
         fs::create_dir_all(case_dir.join("assets")).unwrap();
@@ -269,12 +270,12 @@ fn test_import_multi_case_skips_existing() {
         fs::write(case_dir.join("trial_data.json"), "{}").unwrap();
     }
 
-    // Export sequence
+    // Export the sequence
     let seq_list = serde_json::json!([{"id": 69063, "title": "P1"}, {"id": 69064, "title": "P2"}]);
     let export_path = tmp.path().join("seq.aaocase");
     export_sequence(&[69063, 69064], "Seq", &seq_list, engine_export.path(), &export_path, None, None, true).unwrap();
 
-    // Pre-install case 69063 in import engine
+    // Pre-install case 69063 in the import engine
     let pre_case_dir = engine_import.path().join("case/69063");
     fs::create_dir_all(&pre_case_dir).unwrap();
     let pre_manifest = CaseManifest {
@@ -293,17 +294,17 @@ fn test_import_multi_case_skips_existing() {
     };
     write_manifest(&pre_manifest, &pre_case_dir).unwrap();
 
-    // Import -- should skip 69063 and import 69064
+    // Import: it should skip 69063 and bring in 69064
     let manifest = import_aaocase_zip(&export_path, engine_import.path(), None, None).unwrap().manifest;
-    // First manifest should be the pre-existing one
+    // The first manifest should be the pre-existing one
     assert_eq!(manifest.case_id, 69063);
-    assert_eq!(manifest.title, "Already Here"); // wasn't overwritten
+    assert_eq!(manifest.title, "Already Here"); // Left untouched
 
-    // 69064 should be imported
+    // Case 69064 should be imported
     assert!(engine_import.path().join("case/69064/manifest.json").exists());
 }
 
-/// Importing a multi-case ZIP where sequence.json has an empty list should return an error.
+/// A multi-case ZIP whose sequence.json has an empty list should error out.
 #[test]
 fn test_import_multi_case_empty_sequence_list() {
     use std::io::Write;
@@ -311,7 +312,7 @@ fn test_import_multi_case_empty_sequence_list() {
     let tmp = tempfile::tempdir().unwrap();
     let engine = tempfile::tempdir().unwrap();
 
-    // Create a ZIP with sequence.json containing empty list
+    // Build a ZIP whose sequence.json has an empty list
     let zip_path = tmp.path().join("empty_list.aaocase");
     let file = fs::File::create(&zip_path).unwrap();
     let mut zip = zip::ZipWriter::new(file);
@@ -333,7 +334,7 @@ fn test_import_multi_case_empty_sequence_list() {
     );
 }
 
-/// Regression: import_aaocase_zip without saves.json returns a valid manifest.
+/// Regression: import_aaocase_zip still returns a valid manifest without saves.json.
 #[test]
 fn test_import_aaocase_without_saves_returns_manifest() {
     let tmp = tempfile::tempdir().unwrap();
@@ -343,13 +344,13 @@ fn test_import_aaocase_without_saves_returns_manifest() {
     let manifest = import_aaocase_zip(&zip_path, engine.path(), None, None).unwrap().manifest;
     assert_eq!(manifest.case_id, 77004);
     assert_eq!(manifest.title, "ZIP Test Case");
-    // Verify case files were properly installed
+    // Check that the case files were installed properly
     let case_dir = engine.path().join("case/77004");
     assert!(case_dir.join("manifest.json").exists());
     assert!(case_dir.join("trial_data.json").exists());
 }
 
-/// Import a ZIP with saves.json -- result should include saves.
+/// Importing a ZIP with saves.json should return those saves.
 #[test]
 fn test_import_aaocase_with_saves() {
     use std::io::Write;
@@ -357,13 +358,13 @@ fn test_import_aaocase_with_saves() {
     let tmp = tempfile::tempdir().unwrap();
     let engine = tempfile::tempdir().unwrap();
 
-    // Build a ZIP manually with saves.json
+    // Build a ZIP by hand that includes saves.json
     let zip_path = tmp.path().join("with_saves.aaocase");
     let file = fs::File::create(&zip_path).unwrap();
     let mut zip = zip::ZipWriter::new(file);
     let options = zip::write::SimpleFileOptions::default();
 
-    // manifest.json
+    // Add manifest.json
     let manifest = serde_json::json!({
         "case_id": 78002,
         "title": "Import Saves Test",
@@ -379,15 +380,15 @@ fn test_import_aaocase_with_saves() {
     zip.start_file("manifest.json", options).unwrap();
     zip.write_all(serde_json::to_string(&manifest).unwrap().as_bytes()).unwrap();
 
-    // trial_info.json
+    // Add trial_info.json
     zip.start_file("trial_info.json", options).unwrap();
     zip.write_all(br#"{"id":78002}"#).unwrap();
 
-    // trial_data.json
+    // Add trial_data.json
     zip.start_file("trial_data.json", options).unwrap();
     zip.write_all(br#"{"frames":[0]}"#).unwrap();
 
-    // saves.json
+    // Add saves.json
     let saves = serde_json::json!({
         "78002": {
             "1710000000000": "{\"frame\":3}",
@@ -399,7 +400,7 @@ fn test_import_aaocase_with_saves() {
 
     zip.finish().unwrap();
 
-    // Import
+    // Import it
     let result = import_aaocase_zip(&zip_path, engine.path(), None, None).unwrap();
     assert_eq!(result.manifest.case_id, 78002);
     assert!(result.saves.is_some(), "Import result should contain saves");
@@ -410,7 +411,7 @@ fn test_import_aaocase_with_saves() {
     assert_eq!(case_saves.len(), 2, "Should have 2 save entries");
 }
 
-/// Import a ZIP without saves.json -- saves should be None.
+/// Importing a ZIP without saves.json leaves saves as None.
 #[test]
 fn test_import_aaocase_without_saves_returns_none() {
     let tmp = tempfile::tempdir().unwrap();
@@ -422,7 +423,7 @@ fn test_import_aaocase_without_saves_returns_none() {
     assert!(result.saves.is_none(), "Import without saves.json should have saves=None");
 }
 
-/// Full roundtrip: export with saves -> import -> saves preserved.
+/// Full roundtrip: export with saves, import, and check that saves survive.
 #[test]
 fn test_export_import_saves_roundtrip() {
     let engine1 = tempfile::tempdir().unwrap();
@@ -456,11 +457,11 @@ fn test_export_import_saves_roundtrip() {
         }
     });
 
-    // Export with saves
+    // Export with saves included
     let zip_path = tmp.path().join("saves_roundtrip.aaocase");
     export_aaocase(78004, engine1.path(), &zip_path, None, Some(&saves), true).unwrap();
 
-    // Import
+    // Import it back
     let result = import_aaocase_zip(&zip_path, engine2.path(), None, None).unwrap();
     assert_eq!(result.manifest.case_id, 78004);
     assert!(result.saves.is_some(), "Saves should survive roundtrip");
@@ -472,9 +473,9 @@ fn test_export_import_saves_roundtrip() {
     assert!(case_saves.contains_key("1710005000000"));
 }
 
-// ── Regression tests for zipped aaoffline import ────────────────────────
+// ── Regressions for importing zipped aaoffline cases ────────────────────────
 
-/// Regression: standard .aaocase ZIP import must still work unchanged.
+/// Regression: standard .aaocase ZIP import keeps working as before.
 #[test]
 fn test_regression_aaocase_import_still_works() {
     let tmp = tempfile::tempdir().unwrap();
@@ -489,7 +490,7 @@ fn test_regression_aaocase_import_still_works() {
     assert!(engine.path().join("case/90001/assets/bg.png").exists());
 }
 
-/// Regression: invalid ZIP still returns a clear error.
+/// Regression: an invalid ZIP still reports a clear error.
 #[test]
 fn test_regression_invalid_zip_still_errors() {
     let tmp = tempfile::tempdir().unwrap();
@@ -502,7 +503,7 @@ fn test_regression_invalid_zip_still_errors() {
     assert!(result.is_err());
 }
 
-/// Regression: ZIP without manifest.json still errors from import_aaocase_zip.
+/// Regression: a ZIP without manifest.json still makes import_aaocase_zip fail.
 #[test]
 fn test_regression_zip_without_manifest_errors() {
     use std::io::Write;

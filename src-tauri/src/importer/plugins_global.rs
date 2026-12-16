@@ -1,8 +1,8 @@
-//! Logic for managing AAO player plugins at the global level.
+//! Managing AAO player plugins at the global level.
 //!
-//! This module handles the global plugin manifest, migrations from older
-//! plugin systems, and the resolution of which plugins and parameters
-//! apply to a specific case based on cascading overrides.
+//! This module owns the global plugin manifest, migrations from older plugin
+//! systems, and the resolution of which plugins and parameters apply to a
+//! specific case through cascading overrides.
 
 use std::fs;
 use std::path::Path;
@@ -10,14 +10,14 @@ use std::path::Path;
 use crate::downloader::manifest::read_manifest;
 use crate::error::AppError;
 
-// Cross-module calls (extract_plugin_descriptors, etc.)
+// Helpers imported from sibling modules (extract_plugin_descriptors, etc.)
 use super::*;
 
-/// Retrieve all globally registered plugins from `manifest.json`.
+/// Read every globally registered plugin from `manifest.json`.
 ///
 /// # Returns
 ///
-/// A JSON object containing the `scripts` list and `plugins` configuration.
+/// A JSON object with the `scripts` list and the `plugins` configuration.
 pub fn list_global_plugins(engine_dir: &Path) -> Result<serde_json::Value, AppError> {
     let manifest_path = engine_dir.join("plugins").join("manifest.json");
     if !manifest_path.exists() {
@@ -29,14 +29,14 @@ pub fn list_global_plugins(engine_dir: &Path) -> Result<serde_json::Value, AppEr
         .map_err(|e| AppError::Other(format!("Failed to parse global plugin manifest: {}", e)))
 }
 
-/// Toggle a plugin's activation state for a specific scope.
+/// Toggle whether a plugin is active for a specific scope.
 ///
 /// # Arguments
 ///
-/// * `filename` - The plugin's JS filename.
-/// * `scope_type` - One of "case", "sequence", "collection", or "global".
-/// * `scope_key` - Identifier for the scope (e.g., case ID or sequence title).
-/// * `enabled` - The new state.
+/// * `filename` - JS filename of the plugin.
+/// * `scope_type` - Either "case", "sequence", "collection", or "global".
+/// * `scope_key` - Scope identifier (e.g., case ID or sequence title).
+/// * `enabled` - The new activation state.
 pub fn toggle_plugin_for_scope(
     filename: &str,
     scope_type: &str,
@@ -72,7 +72,7 @@ pub fn toggle_plugin_for_scope(
                     Err(_) => return Err(format!("Invalid case ID: {}", scope_key).into()),
                 };
 
-                // Add to the target field
+                // Put the key in the target field
                 let arr = scope.entry(field.to_string())
                     .or_insert(serde_json::json!([]));
                 if let Some(a) = arr.as_array_mut() {
@@ -81,7 +81,7 @@ pub fn toggle_plugin_for_scope(
                     }
                 }
 
-                // Remove from the anti-field
+                // Take the key out of the opposite field
                 if let Some(anti) = scope.get_mut(anti_field).and_then(|a| a.as_array_mut()) {
                     anti.retain(|v| *v != case_val);
                 }
@@ -118,15 +118,15 @@ pub fn toggle_plugin_for_scope(
         Ok(())
     })?;
 
-    // Check auto-scope promotion after scope change
+    // Check for auto-scope promotion after the scope change
     check_auto_promote(filename, engine_dir);
-    // Remove redundant case/sequence entries covered by broader scopes
+    // Drop redundant case or sequence entries that broader scopes already cover
     super::plugins_case::consolidate_scopes(filename, engine_dir);
 
     Ok(())
 }
 
-/// Migrate a global plugin manifest from old format to new unified format.
+/// Convert the global plugin manifest from the old format to the unified format.
 /// Old: { "scripts": [...], "disabled": [...] }
 /// New: { "scripts": [...], "plugins": { "file.js": { "scope": {...}, "params": {...}, "origin": "global" } } }
 pub fn migrate_global_manifest(engine_dir: &Path) -> Result<(), AppError> {
@@ -140,7 +140,7 @@ pub fn migrate_global_manifest(engine_dir: &Path) -> Result<(), AppError> {
     let mut val: serde_json::Value = serde_json::from_str(&text)
         .map_err(|e| format!("Failed to parse global manifest: {}", e))?;
 
-    // If already has plugins key with proper format, just ensure new fields exist
+    // If the plugins key is already there, just fill in any missing fields
     if val.get("plugins").is_some() {
         let mut changed = false;
         if let Some(plugins) = val.get_mut("plugins").and_then(|p| p.as_object_mut()) {
@@ -158,14 +158,14 @@ pub fn migrate_global_manifest(engine_dir: &Path) -> Result<(), AppError> {
                         scope.insert("enabled_for_collections".to_string(), serde_json::json!([]));
                         changed = true;
                     }
-                    // Clean old fields
+                    // Drop fields left over from the old format
                     if scope.remove("case_ids").is_some() { changed = true; }
                     if scope.remove("sequence_titles").is_some() { changed = true; }
                     if scope.remove("collection_ids").is_some() { changed = true; }
                 }
             }
         }
-        // Remove old disabled array
+        // Drop the old disabled array
         if val.get("disabled").is_some() {
             val.as_object_mut().unwrap().remove("disabled");
             changed = true;
@@ -179,7 +179,7 @@ pub fn migrate_global_manifest(engine_dir: &Path) -> Result<(), AppError> {
         return Ok(());
     }
 
-    // Old format: build plugins from scripts + disabled
+    // Old format: build the plugins map from scripts and disabled
     let scripts = val.get("scripts")
         .and_then(|s| s.as_array())
         .cloned()
@@ -212,24 +212,24 @@ pub fn migrate_global_manifest(engine_dir: &Path) -> Result<(), AppError> {
     Ok(())
 }
 
-/// Resolve which plugins should load for a given case.
-/// Reads global manifest, collections, and case manifest to determine scope matches.
-/// Merges params cascade: plugin defaults → global → collection → sequence → case.
-/// Writes `case/{id}/resolved_plugins.json`.
-/// Migrate case-local plugins to the global pool.
-/// Scans all `case/*/plugins/` directories, copies JS + assets to `plugins/`,
-/// updates global manifest with `origin: "case"` and `enabled_for: [case_id]`,
-/// then deletes the case-local `plugins/` directories.
-/// Idempotent: does nothing if no case-local plugins exist.
-/// Error-tolerant: logs and skips individual failures.
-/// Returns the count of migrated plugin scripts.
+/// Work out which plugins should load for a case.
+/// Reads the global manifest, collections, and case manifest to match scopes.
+/// Merges params in cascade order: plugin defaults → global → collection → sequence → case.
+/// Writes the result to `case/{id}/resolved_plugins.json`.
+/// Move case-local plugins into the global pool.
+/// Scans every `case/*/plugins/` directory, copies JS and assets into `plugins/`,
+/// updates the global manifest with `origin: "case"` and `enabled_for: [case_id]`,
+/// then removes the case-local `plugins/` directories.
+/// Idempotent: does nothing when no case-local plugins exist.
+/// Tolerates errors: logs each failure and skips it.
+/// Returns how many plugin scripts were migrated.
 pub fn migrate_case_plugins_to_global(data_dir: &Path) -> Result<usize, AppError> {
     let cases_dir = data_dir.join("case");
     if !cases_dir.is_dir() {
         return Ok(0);
     }
 
-    // Quick check: are there any case/*/plugins/ dirs?
+    // Quick check for any case/*/plugins/ directories
     let mut has_case_plugins = false;
     if let Ok(entries) = fs::read_dir(&cases_dir) {
         for entry in entries.flatten() {
@@ -271,7 +271,7 @@ pub fn migrate_case_plugins_to_global(data_dir: &Path) -> Result<usize, AppError
 
         log::info!("[MIGRATE] Found case-local plugins in case {}", case_id);
 
-        // Read the case-local manifest
+        // Read the manifest next to the case
         let scripts: Vec<String> = match fs::read_to_string(&local_manifest_path) {
             Ok(text) => {
                 match serde_json::from_str::<serde_json::Value>(&text) {
@@ -291,7 +291,7 @@ pub fn migrate_case_plugins_to_global(data_dir: &Path) -> Result<usize, AppError
             }
         };
 
-        // Copy each script to global plugins/
+        // Copy every script into global plugins/
         for script in &scripts {
             let src = local_plugins_dir.join(script);
             let dest = global_plugins_dir.join(script);
@@ -302,11 +302,11 @@ pub fn migrate_case_plugins_to_global(data_dir: &Path) -> Result<usize, AppError
                 }
             }
 
-            // Read code for descriptors
+            // Read the code to pull descriptors
             let code = fs::read_to_string(&dest).unwrap_or_default();
             let descriptors = extract_plugin_descriptors(&code);
 
-            // Update global manifest with scope
+            // Record the scope in the global manifest
             if let Err(e) = upsert_plugin_manifest(data_dir, script, "case", &[case_id], descriptors) {
                 log::warn!("[MIGRATE] Failed to update manifest for {}: {}", script, e);
                 continue;
@@ -314,7 +314,7 @@ pub fn migrate_case_plugins_to_global(data_dir: &Path) -> Result<usize, AppError
             migrated_count += 1;
         }
 
-        // Copy assets/ if present
+        // Copy assets/ when it exists
         let local_assets = local_plugins_dir.join("assets");
         if local_assets.is_dir() {
             let global_assets = global_plugins_dir.join("assets");
@@ -332,14 +332,14 @@ pub fn migrate_case_plugins_to_global(data_dir: &Path) -> Result<usize, AppError
             }
         }
 
-        // Delete the case-local plugins/ directory
+        // Remove the case-local plugins/ directory
         if let Err(e) = fs::remove_dir_all(&local_plugins_dir) {
             log::warn!("[MIGRATE] Failed to delete case/{}/plugins/: {}", case_id, e);
         } else {
             log::info!("[MIGRATE] Migrated {} scripts from case {} to global", scripts.len(), case_id);
         }
 
-        // Update case manifest: has_plugins = false (now global)
+        // Update the case manifest: has_plugins = false, since plugins are global now
         if let Ok(mut cm) = read_manifest(&case_dir) {
             cm.has_plugins = false;
             let _ = crate::downloader::manifest::write_manifest(&cm, &case_dir);
@@ -353,12 +353,12 @@ pub fn migrate_case_plugins_to_global(data_dir: &Path) -> Result<usize, AppError
     Ok(migrated_count)
 }
 
-/// Remove a plugin from the global manifest (scripts array + plugins object).
-/// Does NOT delete the JS file or assets — the caller handles that.
+/// Remove a plugin from the global manifest (the scripts array and the plugins map).
+/// Leaves the JS file and assets alone; the caller handles those.
 pub fn remove_global_plugin_from_manifest(filename: &str, engine_dir: &Path) -> Result<(), AppError> {
     let manifest_path = engine_dir.join("plugins").join("manifest.json");
     if !manifest_path.exists() {
-        return Ok(()); // Nothing to remove
+        return Ok(()); // There's nothing to remove
     }
     shared::with_global_manifest(engine_dir, |val| {
         if let Some(arr) = val.get_mut("scripts").and_then(|s| s.as_array_mut()) {
@@ -371,23 +371,23 @@ pub fn remove_global_plugin_from_manifest(filename: &str, engine_dir: &Path) -> 
     })
 }
 
-/// Determines which plugins and parameters should load for a given case.
+/// Decide which plugins and parameters load for a given case.
 ///
-/// This function:
-/// 1. Migrates old plugin formats if necessary.
-/// 2. Scans the global manifest for matching scopes.
-/// 3. Resolves cascading parameter overrides (default → collection → sequence → case).
-/// 4. Writes the result to `case/{id}/resolved_plugins.json` for the engine.
+/// The steps:
+/// 1. Migrate old plugin formats when needed.
+/// 2. Scan the global manifest for matching scopes.
+/// 3. Resolve cascading parameter overrides (default → collection → sequence → case).
+/// 4. Write the result to `case/{id}/resolved_plugins.json` for the engine.
 pub fn resolve_plugins_for_case(case_id: u32, data_dir: &Path) -> Result<serde_json::Value, AppError> {
     let global_manifest_path = data_dir.join("plugins").join("manifest.json");
 
-    // Migrate case-local plugins to global on first resolve
+    // On first resolve, migrate any case-local plugins into the global pool
     let _ = migrate_case_plugins_to_global(data_dir);
 
-    // Migrate old global manifest format if needed
+    // Convert an old global manifest format when needed
     migrate_global_manifest(data_dir)?;
 
-    // Read global manifest
+    // Load the global manifest
     if !global_manifest_path.exists() {
         let resolved = serde_json::json!({ "active": [], "available": [] });
         let case_dir = data_dir.join("case").join(case_id.to_string());
@@ -432,7 +432,7 @@ pub fn resolve_plugins_for_case(case_id: u32, data_dir: &Path) -> Result<serde_j
         if is_active {
             let plugin_cfg = plugins_config.get(script_name);
 
-            // Read case context for param cascade
+            // Gather the case context for the param cascade
             let case_dir = data_dir.join("case").join(case_id.to_string());
             let case_sequence_title: Option<String> = read_manifest(&case_dir).ok()
                 .and_then(|m| m.sequence.and_then(|s| s.get("title").and_then(|t| t.as_str().map(|s| s.to_string()))));
@@ -479,8 +479,8 @@ pub fn resolve_plugins_for_case(case_id: u32, data_dir: &Path) -> Result<serde_j
     Ok(resolved)
 }
 
-/// Resolve cascading params for a single plugin.
-/// Merge order: params.default → by_collection → by_sequence → by_case
+/// Resolve cascading params for one plugin.
+/// Merging runs in this order: params.default → by_collection → by_sequence → by_case
 fn resolve_param_cascade(
     plugin_cfg: Option<&serde_json::Value>,
     case_id: u32,
@@ -494,14 +494,14 @@ fn resolve_param_cascade(
 
     let mut result = serde_json::Map::new();
 
-    // 1. Global defaults
+    // 1. Apply global defaults
     if let Some(defaults) = params.get("default").and_then(|d| d.as_object()) {
         for (k, v) in defaults {
             result.insert(k.clone(), v.clone());
         }
     }
 
-    // 2. Collection overrides
+    // 2. Apply collection overrides
     if let Some(by_col) = params.get("by_collection").and_then(|bc| bc.as_object()) {
         for col_id in collection_ids {
             if let Some(overrides) = by_col.get(col_id).and_then(|o| o.as_object()) {
@@ -513,7 +513,7 @@ fn resolve_param_cascade(
         }
     }
 
-    // 3. Sequence overrides
+    // 3. Apply sequence overrides
     if let Some(seq_title) = sequence_title {
         if let Some(by_seq) = params.get("by_sequence").and_then(|bs| bs.as_object()) {
             if let Some(overrides) = by_seq.get(seq_title).and_then(|o| o.as_object()) {
@@ -524,7 +524,7 @@ fn resolve_param_cascade(
         }
     }
 
-    // 4. Case overrides
+    // 4. Apply case overrides
     let case_key = case_id.to_string();
     if let Some(by_case) = params.get("by_case").and_then(|bc| bc.as_object()) {
         if let Some(overrides) = by_case.get(&case_key).and_then(|o| o.as_object()) {
@@ -537,7 +537,7 @@ fn resolve_param_cascade(
     serde_json::Value::Object(result)
 }
 
-/// Merge plugin param overrides from an imported plugin_params.json into the global manifest.
+/// Merge param overrides from an imported plugin_params.json into the global manifest.
 pub(super) fn merge_plugin_param_overrides(overrides: &serde_json::Value, engine_dir: &Path) {
     let manifest_path = engine_dir.join("plugins").join("manifest.json");
     let mut manifest = if manifest_path.exists() {

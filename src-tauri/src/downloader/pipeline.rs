@@ -1,12 +1,12 @@
-//! High-level download pipeline for cases and sequences.
+//! The high-level download pipeline for cases and sequences.
 //!
-//! This module coordinates the multi-step process of downloading a case:
-//! 1. Fetch case metadata from AAO.
-//! 2. Save metadata files locally.
-//! 3. Extract and classify all required assets.
-//! 4. Download assets in parallel (with de-duplication).
-//! 5. Rewrite asset URLs in the case data to point to local files.
-//! 6. Generate and save the case manifest.
+//! This module runs the steps of downloading a case in order:
+//! 1. Fetch the case metadata from AAO.
+//! 2. Save the metadata files locally.
+//! 3. Extract and classify every required asset.
+//! 4. Download the assets in parallel (with de-duplication).
+//! 5. Rewrite asset URLs in the case data to point at local files.
+//! 6. Build and save the case manifest.
 
 use std::collections::HashSet;
 use std::fs;
@@ -20,17 +20,17 @@ use super::{AssetRef, SitePaths, AAONLINE_BASE};
 use super::asset_downloader::DownloadEvent;
 use super::manifest::CaseManifest;
 
-/// Assets extracted, deduplicated, classified, and filtered — ready for download.
+/// Assets that have been extracted, deduplicated, classified, and filtered, ready to download.
 pub struct PreparedAssets {
     pub to_download: Vec<AssetRef>,
-    pub cached_defaults: Vec<(String, String)>, // (url, local_path)
+    pub cached_defaults: Vec<(String, String)>, // (url, local_path) pairs
     pub case_specific_count: usize,
     pub shared_count: usize,
 }
 
-/// Extract all assets from trial data, including default sprites and places,
-/// with deduplication. Returns the raw list before classification.
-/// Shared by all download commands.
+/// Extract every asset from the trial data, default sprites and places
+/// included, with duplicates removed. Returns the raw list before
+/// classification, shared by all download commands.
 pub fn extract_all_assets(
     trial_data: &serde_json::Value,
     site_paths: &SitePaths,
@@ -68,11 +68,11 @@ pub fn extract_all_assets(
     assets
 }
 
-/// Extract, deduplicate, and classify all assets required for a case.
+/// Extract, deduplicate, and classify all assets a case needs.
 ///
-/// This function identifies every image, audio file, and script asset needed
-/// by the case, classifies them into case-specific or shared/defaults,
-/// and checks which ones are already present in the local cache.
+/// Finds every image, audio file, and script asset the case uses, sorts them
+/// into case-specific or shared/defaults, and checks which ones are already
+/// in the local cache.
 pub fn extract_and_prepare_assets(
     trial_data: &serde_json::Value,
     site_paths: &SitePaths,
@@ -109,16 +109,16 @@ pub fn extract_and_prepare_assets(
     }
 }
 
-/// Save trial_info.json to a case directory.
-/// Writes the raw JSON string from the site verbatim (already valid JSON —
-/// no reparse, no pretty-print).
+/// Save trial_info.json into a case directory.
+/// Writes the site's raw JSON string verbatim (it's already valid JSON, so
+/// no reparse and no pretty-print).
 pub fn save_trial_info(case_dir: &Path, info_json: &str) -> Result<(), AppError> {
     fs::write(case_dir.join("trial_info.json"), info_json)
         .map_err(|e| format!("Failed to write trial_info.json: {}", e))?;
     Ok(())
 }
 
-/// Write trial_data.json as compact JSON from an already-parsed Value.
+/// Write trial_data.json as compact JSON from an already parsed Value.
 pub fn write_trial_data(case_dir: &Path, trial_data: &serde_json::Value) -> Result<(), AppError> {
     let json = serde_json::to_string(trial_data)
         .map_err(|e| format!("Failed to serialize trial_data: {}", e))?;
@@ -127,24 +127,24 @@ pub fn write_trial_data(case_dir: &Path, trial_data: &serde_json::Value) -> Resu
     Ok(())
 }
 
-/// Executes the full download pipeline for a single case.
+/// Run the full download pipeline for one case.
 ///
-/// This is the primary function for downloading a case from scratch. It handles
-/// fetching, downloading, de-duplication, and final manifest generation.
+/// This is the main function for downloading a case from scratch. It handles
+/// fetching, downloading, de-duplication, and building the final manifest.
 ///
 /// # Arguments
 ///
-/// * `case_id` - The AAO case ID to download.
-/// * `client` - Shared HTTP client.
-/// * `site_paths` - Site configuration (asset directory structure).
-/// * `on_event` - Channel for streaming progress updates to the UI.
-/// * `concurrency` - Number of simultaneous asset downloads allowed.
-/// * `cancellation` - Generation-counter handle; the operation checks `snapshot` per asset.
-/// * `snapshot` - Generation captured at operation start; a mismatch means cancelled.
+/// * `case_id` - AAO case ID to download.
+/// * `client` - The shared HTTP client.
+/// * `site_paths` - Site config, including the asset directory layout.
+/// * `on_event` - Channel that streams progress updates to the UI.
+/// * `concurrency` - How many asset downloads may run at once.
+/// * `cancellation` - Generation-counter handle; each asset checks `snapshot`.
+/// * `snapshot` - Generation captured when the operation started; a mismatch means cancelled.
 ///
 /// # Returns
 ///
-/// The `CaseManifest` for the successfully downloaded case.
+/// The `CaseManifest` for the case that finished downloading.
 pub(crate) async fn download_single_case(
     case_id: u32,
     client: &reqwest::Client,
@@ -157,29 +157,29 @@ pub(crate) async fn download_single_case(
     cancellation: &super::cancel::Cancellation,
     snapshot: u64,
 ) -> Result<CaseManifest, AppError> {
-    // 1. Fetch case data (may reuse the frontend pre-check payload)
+    // 1. Fetch case data (may reuse the payload from the frontend pre-check)
     let fetched = super::fetch_cache::fetch_case_cached(client, case_id).await?;
     let case_info = fetched.case_info;
     let trial_data = fetched.trial_data;
     let info_json = fetched.info_json;
 
-    // 2. Save trial_info.json
+    // 2. Write trial_info.json
     let case_dir = data_dir.join("case").join(case_id.to_string());
     fs::create_dir_all(&case_dir)
         .map_err(|e| format!("Failed to create case directory: {}", e))?;
     save_trial_info(&case_dir, &info_json)?;
 
-    // 3. Extract and prepare assets
+    // 3. Extract and prepare the assets
     let prepared = extract_and_prepare_assets(&trial_data, site_paths, engine_dir, data_dir);
     let mut to_download = prepared.to_download;
 
-    // 4. aaonline reachability check
+    // 4. Check whether aaonline is reachable
     let aaonline_up = super::case_fetcher::is_aaonline_reachable(client).await;
     if !aaonline_up {
         to_download.retain(|a| !a.url.starts_with(AAONLINE_BASE));
     }
 
-    // 5. Download assets
+    // 5. Download the assets
     let case_dir_buf = PathBuf::from(&case_dir);
     let data_dir_buf = PathBuf::from(data_dir);
     let result = super::asset_downloader::download_assets(
@@ -195,12 +195,12 @@ pub(crate) async fn download_single_case(
     )
     .await?;
 
-    // 6. Rewrite external URLs in trial_data (already parsed) and save compact
+    // 6. Rewrite external URLs in trial_data (already parsed) and save it compact
     let mut data_value = trial_data;
     super::asset_resolver::rewrite_external_urls(&mut data_value, case_id, &result.downloaded);
     write_trial_data(&case_dir, &data_value)?;
 
-    // 7. Build and save manifest
+    // 7. Build and save the manifest
     let mut manifest = super::manifest::build_manifest(
         &case_info,
         &result.downloaded,
@@ -214,7 +214,7 @@ pub(crate) async fn download_single_case(
     manifest.assets.total_downloaded = manifest.asset_map.len();
     super::manifest::write_manifest(&manifest, &case_dir)?;
 
-    // 8. Register downloaded assets in dedup index
+    // 8. Register the downloaded assets in the dedup index
     if let Some(ref index) = dedup_index {
         for asset in &result.downloaded {
             if !asset.local_path.is_empty() && asset.content_hash != 0 {
@@ -228,7 +228,7 @@ pub(crate) async fn download_single_case(
         }
     }
 
-    // 9. Post-download finalization (only when inline dedup wasn't available)
+    // 9. Post-download finalization, only when inline dedup wasn't available
     if dedup_index.is_none() {
         let _ = on_event.send(DownloadEvent::Progress {
             completed: 0,

@@ -1,7 +1,7 @@
 "use strict";
 /**
- * Minimal test harness for AAO engine regression tests.
- * ES2017 max — no external dependencies.
+ * Small test harness for the AAO engine regression tests.
+ * Sticks to ES2017 and has no external dependencies.
  */
 var TestHarness = (function() {
 	var results = [];
@@ -81,7 +81,7 @@ var TestHarness = (function() {
 				}
 			}
 
-			// Render results to the page if a container exists
+			// Write the results into the page when a container is present
 			var container = document.getElementById('test-results');
 			if (container) {
 				var summary = document.createElement('h2');
@@ -89,7 +89,7 @@ var TestHarness = (function() {
 				summary.style.color = failed > 0 ? '#cc0000' : '#00aa00';
 				container.appendChild(summary);
 
-				// Group by suite
+				// Group the rows by suite
 				var suites = {};
 				for (var k = 0; k < results.length; k++) {
 					var r = results[k];

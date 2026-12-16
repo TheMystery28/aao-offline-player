@@ -10,28 +10,28 @@ use crate::error::AppError;
 use super::helpers::{hash_file, normalize_ext};
 use crate::downloader::paths::normalize_path;
 
-/// Primary index: relative_path → (file_size, xxh3_hash)
+/// Primary table: relative_path → (file_size, xxh3_hash)
 const HASH_BY_PATH: TableDefinition<&str, (u64, u64)> =
     TableDefinition::new("hash_by_path");
 
-/// Secondary lookup: "{hash}" → relative_path (multimap)
-/// Keyed by content hash for direct O(log n) lookups without per-candidate comparison.
+/// Secondary lookup table: "{hash}" → relative_path (a multimap).
+/// Keyed by content hash so a lookup is O(log n) with no per-candidate comparisons.
 const PATHS_BY_HASH: MultimapTableDefinition<&str, &str> =
     MultimapTableDefinition::new("paths_by_hash");
 
-/// Persistent dedup index backed by redb.
-/// Stores xxh3 hashes of default/shared assets for O(log n) duplicate lookups
-/// without re-reading files from disk.
+/// Persistent dedup index stored in redb.
+/// Holds xxh3 hashes of default and shared assets for O(log n) duplicate
+/// lookups without re-reading files from disk.
 pub struct DedupIndex {
     db: Database,
 }
 
 impl DedupIndex {
-    /// Open or create the index database at `data_dir/dedup_index.redb`.
-    /// If the db file is corrupt, deletes and recreates it.
-    /// A second in-process open fails with an error — redb allows only one
-    /// `Database` instance per file per process, and deleting the file here
-    /// would corrupt the already-mapped instance.
+    /// Open the index database at `data_dir/dedup_index.redb`, creating it if needed.
+    /// A corrupt db file gets deleted and recreated.
+    /// A second open in the same process returns an error: redb allows only one
+    /// `Database` instance per file per process, so deleting the file here
+    /// would corrupt the instance that's already mapped.
     pub fn open(data_dir: &Path) -> Result<Self, AppError> {
         let db_path = data_dir.join("dedup_index.redb");
         match Database::create(&db_path) {
@@ -41,7 +41,7 @@ impl DedupIndex {
                 db_path.display()
             ))),
             Err(_) => {
-                // Corrupt db (not already-open) — delete and retry
+                // Corrupt db (not an already-open one): delete it and retry
                 let _ = fs::remove_file(&db_path);
                 let db = Database::create(&db_path)
                     .map_err(|e| format!("Failed to create dedup index: {}", e))?;
@@ -50,8 +50,8 @@ impl DedupIndex {
         }
     }
 
-    /// Register a file in the index.
-    /// Inserts into both hash_by_path and paths_by_hash in one transaction.
+    /// Add a file to the index.
+    /// Inserts into hash_by_path and paths_by_hash in a single transaction.
     pub fn register(&self, relative_path: &str, size: u64, hash: u64) -> Result<(), AppError> {
         let relative_path = normalize_path(relative_path);
         let hash_key = format!("{}", hash);
@@ -73,8 +73,8 @@ impl DedupIndex {
         Ok(())
     }
 
-    /// Register multiple files in the index in a single transaction.
-    /// More efficient than calling register() per file.
+    /// Register several files in the index within one transaction.
+    /// Faster than calling register() once per file.
     pub fn register_batch(&self, entries: &[(&str, u64, u64)]) -> Result<(), AppError> {
         if entries.is_empty() {
             return Ok(());
@@ -94,8 +94,8 @@ impl DedupIndex {
         Ok(())
     }
 
-    /// Remove a file from the index.
-    /// Reads old entry to get hash for the secondary key, then removes from both tables.
+    /// Drop a file from the index.
+    /// Reads the old entry for its hash, then removes it from both tables.
     pub fn unregister(&self, relative_path: &str) -> Result<(), AppError> {
         let relative_path = normalize_path(relative_path);
         let old_entry = {
@@ -120,12 +120,13 @@ impl DedupIndex {
         Ok(())
     }
 
-    /// Find any file in the index matching the given content hash.
-    /// Prefers defaults/ matches over case/ matches. Returns None if no match.
-    /// If `exclude` is provided, skip that exact path (used to avoid self-matches).
+    /// Find any file in the index with the given content hash.
+    /// Prefers defaults/ matches over case/ ones, and returns None when nothing matches.
+    /// When `exclude` is given, that exact path is skipped (to avoid self-matches).
     ///
-    /// Wrapped in catch_unwind: redb may panic on corrupt data (types.rs unwrap on
-    /// UTF-8 decode). Dedup is a cache — a read failure means "no match", not fatal.
+    /// Wrapped in catch_unwind because redb may panic on corrupt data (types.rs
+    /// unwrap on UTF-8 decode). Dedup is a cache, so a read failure just means
+    /// "no match"; it isn't fatal.
     pub fn find_by_hash(&self, hash: u64, exclude: Option<&str>) -> Option<String> {
         let exclude_owned = exclude.map(|s| s.to_string());
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -154,9 +155,9 @@ impl DedupIndex {
         .unwrap_or(None)
     }
 
-    /// Scan a directory and register all files not already in the db.
-    /// Used on first run or when the index is out of date.
-    /// Returns the count of newly registered files.
+    /// Scan a directory and register files that aren't in the db yet.
+    /// Runs on first run or whenever the index is out of date.
+    /// Returns how many files were newly registered.
     pub fn scan_and_register(&self, data_dir: &Path, prefix: &str) -> Result<usize, AppError> {
         let dir = data_dir.join(prefix);
         if !dir.is_dir() {
@@ -193,7 +194,7 @@ impl DedupIndex {
                     .and_then(|n| n.to_str())
                     .is_some_and(|n| n.ends_with(".part"))
                 {
-                    continue; // crash leftovers are not assets
+                    continue; // Crash leftovers aren't assets
                 }
                 let relative = match path.strip_prefix(base_dir) {
                     Ok(r) => normalize_path(&r.to_string_lossy()),
@@ -212,12 +213,12 @@ impl DedupIndex {
                     continue;
                 }
 
-                // If the file is a VFS pointer, hash the target (not the 50-byte pointer text)
+                // For a VFS pointer, hash its target rather than the 50-byte pointer text
                 let (actual_path, actual_size) = if let Some(target_rel) = crate::downloader::vfs::read_vfs_pointer(&path) {
                     let target = base_dir.join(&target_rel);
                     match target.metadata() {
                         Ok(m) if m.len() > 0 => (target, m.len()),
-                        _ => continue, // Broken pointer — skip
+                        _ => continue, // Broken pointer: skip
                     }
                 } else {
                     let size = match path.metadata() {
@@ -236,8 +237,8 @@ impl DedupIndex {
         Ok(())
     }
 
-    /// Scan all case asset directories and register files not already indexed.
-    /// Keys: `case/{id}/assets/{filename}`. Used for migrating pre-existing downloads.
+    /// Scan every case asset directory and register files that aren't indexed yet.
+    /// Keys look like `case/{id}/assets/{filename}`; this migrates pre-existing downloads.
     pub fn scan_and_register_cases(&self, data_dir: &Path) -> Result<usize, AppError> {
         let cases_dir = data_dir.join("case");
         if !cases_dir.is_dir() {
@@ -266,7 +267,7 @@ impl DedupIndex {
                 Err(_) => continue,
             };
 
-            // Batch: collect all existing keys in one read transaction
+            // Batch: gather existing keys in one read transaction
             let file_entries: Vec<_> = files.flatten()
                 .filter(|e| e.path().is_file())
                 .filter(|e| {
@@ -295,7 +296,7 @@ impl DedupIndex {
                 }
             };
 
-            // Collect new entries to register
+            // Gather the new entries to register
             let mut pending: Vec<(String, u64, u64)> = Vec::new();
             for file_entry in &file_entries {
                 let path = file_entry.path();
@@ -318,7 +319,7 @@ impl DedupIndex {
                 pending.push((reg_key, size, hash));
             }
 
-            // Single batch write per case
+            // One batch write per case
             if !pending.is_empty() {
                 let batch: Vec<(&str, u64, u64)> = pending.iter()
                     .map(|(k, s, h)| (k.as_str(), *s, *h))
@@ -330,11 +331,11 @@ impl DedupIndex {
         Ok(count)
     }
 
-    /// Remove all entries whose path starts with the given prefix.
-    /// Uses B-tree sorted range scan. Returns count of removed entries.
+    /// Remove every entry whose path starts with the given prefix.
+    /// Uses a sorted B-tree range scan and returns how many entries were removed.
     pub fn unregister_prefix(&self, prefix: &str) -> Result<usize, AppError> {
-        // Collect entries to remove (read transaction).
-        // Wrapped in catch_unwind: redb may panic on corrupt data.
+        // Gather the entries to remove in a read transaction.
+        // Wrapped in catch_unwind because redb may panic on corrupt data.
         let prefix_owned = prefix.to_string();
         let to_remove: Vec<(String, u64)> = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let txn = self.db.begin_read().ok()?;
@@ -360,7 +361,7 @@ impl DedupIndex {
             return Ok(0);
         }
 
-        // Remove in a write transaction
+        // Remove them in a write transaction
         let txn = self.db.begin_write()
             .map_err(|e| format!("Failed to begin write: {}", e))?;
         {
@@ -378,10 +379,10 @@ impl DedupIndex {
         Ok(to_remove.len())
     }
 
-    /// Query all case asset entries from the index.
-    /// Returns `(case_id, filename, size, ext, hash)` for all `case/*/assets/*` entries.
+    /// Query every case asset entry in the index.
+    /// Gives back `(case_id, filename, size, ext, hash)` for every `case/*/assets/*` entry.
     ///
-    /// Wrapped in catch_unwind: redb may panic on corrupt data.
+    /// Wrapped in catch_unwind because redb may panic on corrupt data.
     pub fn query_case_assets(&self) -> Result<Vec<(u32, String, u64, String, u64)>, AppError> {
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let txn = self.db.begin_read().ok()?;

@@ -71,7 +71,7 @@ jobs:
         with:
           name: release-windows
           path: AAO-Offline-Player-Windows-portable.zip
-          compression-level: 0 # File is already a ZIP. Prevent redundant compression cycles.
+          compression-level: 0 # The file is already a ZIP, so skip another compression pass.
 
   linux:
     runs-on: ubuntu-22.04
@@ -116,7 +116,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          # Prevent Linux/Android NPM cache collision
+          # Keep the Linux and Android NPM caches from colliding
           cache-dependency-path: package-lock.json 
 
       - name: Install npm dependencies
@@ -146,7 +146,7 @@ jobs:
           path: |
             AAO-Offline-Player_amd64.deb
             AAO-Offline-Player_amd64.AppImage
-          compression-level: 0 # Files are inherently compressed binaries.
+          compression-level: 0 # These files are already compressed binaries.
 
   android:
     runs-on: ubuntu-latest

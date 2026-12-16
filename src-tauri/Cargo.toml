@@ -5,12 +5,12 @@ description = "AAO Offline Player — download and play Ace Attorney Online case
 authors = ["TheMystery28"]
 edition = "2021"
 
-# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+# For more keys and their definitions, see https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [lib]
-# The `_lib` suffix may seem redundant but it is necessary
-# to make the lib name unique and wouldn't conflict with the bin name.
-# This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
+# The `_lib` suffix looks redundant, but it keeps the lib name unique so it
+# won't collide with the bin name.
+# This appears to matter only on Windows; see https://github.com/rust-lang/cargo/issues/8519
 name = "aao_offline_player_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 

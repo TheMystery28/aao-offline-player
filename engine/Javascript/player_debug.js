@@ -1,10 +1,10 @@
 "use strict";
 /*
-Ace Attorney Online - Player live debugger
+Ace Attorney Online - Live debugger for the player
 
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'player_debug',
 	dependencies : ['trial', 'trial_data', 'form_elements', 'events', 'page_loaded', 'nodes'],
@@ -12,7 +12,7 @@ Modules.load(new Object({
 	{
 		if(trial_information && trial_information.can_write && 'debug' in _GET)
 		{
-			// Debugger is only activable for trial authors
+			// Only trial authors can enable the debugger
 			debug_enabled = true;
 			
 			debug_status = document.getElementById('debug_status');
@@ -25,7 +25,7 @@ Modules.load(new Object({
 			var player_debug = document.getElementById('player_debug');
 			player_debug.hidden = false;
 			
-			// Panel to check and edit player status
+			// Panel for inspecting and editing player status
 			debug_status.frame_id = createFormElement('natural');
 			registerEventHandler(debug_status.frame_id, 'change', function() {
 				var new_value = this.getValue();
@@ -46,7 +46,7 @@ Modules.load(new Object({
 			}, false);
 			debug_status.appendChild(createLabel(debug_status.frame_index, 'frame_index'));
 			
-			// Button to add a variable
+			// Button for adding a variable
 			var debug_add_var = document.getElementById('debug_add_var');
 			registerEventHandler(debug_add_var, 'click', function(){
 				var var_name;
@@ -57,7 +57,7 @@ Modules.load(new Object({
 				}
 			}, false);
 			
-			// Button to show a frame in the debugger
+			// Button for watching a frame in the debugger
 			var debug_show_frame = document.getElementById('debug_show_frame');
 			registerEventHandler(debug_show_frame, 'click', function(){
 				var frame_id;
@@ -68,14 +68,14 @@ Modules.load(new Object({
 				}
 			}, false);
 			
-			// Refresh the debuggers that actually have something to display at startup
+			// Refresh the debugger sections that have something to show at startup
 			debugRefreshCourtRecords();
 			debugRefreshScenes();
 		}
 	}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 var debug_enabled;
 var debug_status;
 var debug_vars;
@@ -155,7 +155,7 @@ function debugRefreshScenes()
 			
 			var scene_section = document.createElement('section');
 			
-			// Scene title and visibility control
+			// Scene title and visibility checkbox
 			var scene_title = document.createElement('h4');
 			var scene_hidden = createFormElement('checkbox');
 			scene_hidden.setValue(!scene.hidden);
@@ -165,7 +165,7 @@ function debugRefreshScenes()
 			scene_title.appendChild(createLabel(scene_hidden, null, scene.name));
 			scene_section.appendChild(scene_title);
 			
-			// Dialogues
+			// Dialogue sections
 			for(var j = 0; j < scene.dialogues.length; j++)
 			{
 				var dialogue = scene.dialogues[j];
@@ -217,11 +217,11 @@ function debugRefreshFrames()
 	}
 }
 
-//EXPORTED VARIABLES
+// Exported variables
 
 
-//EXPORTED FUNCTIONS
+// Exported functions
 
 
-//END OF MODULE
+// End of module
 Modules.complete('player_debug');

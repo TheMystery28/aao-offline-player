@@ -1,10 +1,10 @@
 "use strict";
 /*
-Ace Attorney Online - Input Controls Registry
+Ace Attorney Online - Input controls registry
 
-Centralized registry where all control sources (config, engine modules,
-plugins) register their bindings. The settings panel reads from this
-to auto-generate the controls table.
+One registry where every control source (config, engine modules, plugins)
+adds its bindings. The settings panel reads it to generate the controls
+table automatically.
 
 Entry format:
   { action, label, keyboard, gamepad, source, order }
@@ -12,10 +12,10 @@ Entry format:
 Sources: 'config' (auto-synced from EngineConfig), 'engine' (hardcoded
 in modules), 'plugin:<name>' (registered by plugins).
 
-ES2017 max — no import/export, no ES2018+ features.
+Targets ES2017: no import/export and no ES2018+ features.
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'input_registry',
 	dependencies : ['engine_events', 'engine_config'],
@@ -25,14 +25,14 @@ Modules.load(new Object({
 	}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 
 var InputRegistry = (function() {
 	var _entries = [];
 	var _orderCounter = 0;
 	var _updatePending = false;
 
-	// Action name → readable display label (for config-driven entries)
+	// Action name → readable label shown for config-driven entries
 	var ACTION_LABELS = {
 		'proceed': 'proceed',
 		'back': 'back statement',
@@ -42,7 +42,7 @@ var InputRegistry = (function() {
 		'present': 'present evidence'
 	};
 
-	// Gamepad button index → readable name (W3C standard mapping)
+	// Gamepad button index → readable name using the W3C standard mapping
 	var GAMEPAD_NAMES = {
 		0: 'A', 1: 'B', 2: 'X', 3: 'Y',
 		4: 'LB', 5: 'RB', 6: 'LT', 7: 'RT',
@@ -50,7 +50,7 @@ var InputRegistry = (function() {
 		12: 'D-Up', 13: 'D-Down', 14: 'D-Left', 15: 'D-Right', 16: 'Xbox'
 	};
 
-	// CR keybindings that are non-functional — skip from config display
+	// Court record keybindings that do nothing, skipped from the config display
 	var HIDDEN_CONFIG_ACTIONS = [
 		'courtRecordToggle', 'courtRecordEvidence', 'courtRecordProfiles',
 		'crCheck', 'crNavigateUp', 'crNavigateDown', 'crNavigateLeft',
@@ -68,7 +68,7 @@ var InputRegistry = (function() {
 	}
 
 	function syncFromConfig() {
-		// Remove existing config-driven entries
+		// Drop existing config-driven entries
 		for (var i = _entries.length - 1; i >= 0; i--) {
 			if (_entries[i].source === 'config') _entries.splice(i, 1);
 		}
@@ -111,7 +111,7 @@ var InputRegistry = (function() {
 		_init: function() {
 			syncFromConfig();
 
-			// Re-sync when config changes
+			// Re-sync whenever config changes
 			EngineEvents.on('config:changed', function(data) {
 				if (!data.path || data.path.indexOf('controls') === 0) {
 					syncFromConfig();
@@ -120,12 +120,12 @@ var InputRegistry = (function() {
 		},
 
 		/**
-		 * Register a control binding entry.
+		 * Add a control binding entry.
 		 * @param {Object} entry - { action, label, keyboard, gamepad, source }
 		 */
 		register: function(entry) {
 			entry.order = _orderCounter++;
-			// Replace existing entry with same action+source
+			// Replace an existing entry with the same action and source
 			for (var i = 0; i < _entries.length; i++) {
 				if (_entries[i].action === entry.action && _entries[i].source === entry.source) {
 					_entries[i] = entry;
@@ -138,7 +138,7 @@ var InputRegistry = (function() {
 		},
 
 		/**
-		 * Remove a specific entry by action and source.
+		 * Remove one entry identified by its action and source.
 		 */
 		unregister: function(action, source) {
 			for (var i = _entries.length - 1; i >= 0; i--) {
@@ -150,7 +150,7 @@ var InputRegistry = (function() {
 		},
 
 		/**
-		 * Remove all entries from a given source (e.g. 'plugin:myPlugin').
+		 * Remove every entry that belongs to a source, such as 'plugin:myPlugin'.
 		 */
 		unregisterBySource: function(source) {
 			var changed = false;
@@ -164,7 +164,7 @@ var InputRegistry = (function() {
 		},
 
 		/**
-		 * Get all entries, sorted: config first, then engine, then plugins.
+		 * Return all entries sorted with config first, engine second, and plugins last.
 		 * @returns {Array}
 		 */
 		getAll: function() {
@@ -177,7 +177,7 @@ var InputRegistry = (function() {
 		},
 
 		/**
-		 * Get the human-readable name for a gamepad button index.
+		 * Return the readable name of a gamepad button index.
 		 * @param {number} index
 		 * @returns {string}
 		 */
@@ -186,7 +186,7 @@ var InputRegistry = (function() {
 		},
 
 		/**
-		 * Get the ACTION_LABELS map (for external use if needed).
+		 * Return the ACTION_LABELS map for outside callers that need it.
 		 */
 		getActionLabels: function() {
 			return ACTION_LABELS;
@@ -194,11 +194,11 @@ var InputRegistry = (function() {
 	};
 })();
 
-//EXPORTED VARIABLES
+// Exported variables
 
 
-//EXPORTED FUNCTIONS
+// Exported functions
 
 
-//END OF MODULE
+// End of module
 Modules.complete('input_registry');

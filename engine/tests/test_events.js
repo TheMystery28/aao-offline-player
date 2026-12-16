@@ -1,11 +1,11 @@
 "use strict";
 /**
- * Event system regression tests (EXHAUSTIVE).
+ * Exhaustive regression tests for the event system.
  */
 function testEvents() {
 	TestHarness.suite('Events');
 
-	// Function existence
+	// Check that the event helpers exist
 	TestHarness.assertType(registerEventHandler, 'function', 'registerEventHandler is a function');
 	TestHarness.assertType(unregisterEventHandler, 'function', 'unregisterEventHandler is a function');
 	TestHarness.assertType(unregisterEvent, 'function', 'unregisterEvent is a function');
@@ -14,7 +14,7 @@ function testEvents() {
 	TestHarness.assertType(hasDefaultFocusEvent, 'function', 'hasDefaultFocusEvent is a function');
 	TestHarness.assertType(getFocusParent, 'function', 'getFocusParent is a function');
 
-	// Register handler on element → trigger fires it with correct event object
+	// Registering a handler on an element lets trigger fire it with the right event object
 	var testDiv = document.createElement('div');
 	var handlerCalled = false;
 	var receivedEvent = null;
@@ -26,7 +26,7 @@ function testEvents() {
 	TestHarness.assert(handlerCalled, 'Register handler → trigger fires it');
 	TestHarness.assert(receivedEvent instanceof Event, 'Trigger passes correct event object');
 
-	// Register handler → unregister by index → trigger does NOT fire it
+	// After unregistering by index, trigger must NOT call the handler
 	var testDiv2 = document.createElement('div');
 	var callCount = 0;
 	var idx = registerEventHandler(testDiv2, 'testev', function() { callCount++; }, false);
@@ -34,7 +34,7 @@ function testEvents() {
 	triggerEvent(testDiv2, 'testev');
 	TestHarness.assertEqual(callCount, 0, 'Unregistered handler does not fire on trigger');
 
-	// Register multiple handlers on same event → trigger fires all in order
+	// Several handlers on one event all run in registration order when triggered
 	var testDiv3 = document.createElement('div');
 	var order = [];
 	registerEventHandler(testDiv3, 'multi', function() { order.push(1); }, false);
@@ -42,7 +42,7 @@ function testEvents() {
 	triggerEvent(testDiv3, 'multi');
 	TestHarness.assert(order.length === 2 && order[0] === 1 && order[1] === 2, 'Multiple handlers fire in registration order');
 
-	// unregisterEvent removes ALL handlers for that event name
+	// unregisterEvent clears ALL handlers for that event name
 	var testDiv4 = document.createElement('div');
 	var multiCallCount = 0;
 	registerEventHandler(testDiv4, 'bulkev', function() { multiCallCount++; }, false);
@@ -51,7 +51,7 @@ function testEvents() {
 	triggerEvent(testDiv4, 'bulkev');
 	TestHarness.assertEqual(multiCallCount, 0, 'unregisterEvent removes ALL handlers for event');
 
-	// unregisterAllEvents removes handlers for ALL events on element
+	// unregisterAllEvents clears handlers for ALL events on the element
 	var testDiv5 = document.createElement('div');
 	var allCount = 0;
 	registerEventHandler(testDiv5, 'ev1', function() { allCount++; }, false);
@@ -61,7 +61,7 @@ function testEvents() {
 	triggerEvent(testDiv5, 'ev2');
 	TestHarness.assertEqual(allCount, 0, 'unregisterAllEvents removes handlers for ALL events');
 
-	// triggerEvent on element with no handlers does not crash
+	// triggerEvent on an element with no handlers doesn't throw
 	var testDiv6 = document.createElement('div');
 	var noCrash = true;
 	try {
@@ -71,7 +71,7 @@ function testEvents() {
 	}
 	TestHarness.assert(noCrash, 'triggerEvent on element with no handlers does not crash');
 
-	// triggerEvent skips null entries (left by unregister)
+	// triggerEvent skips the null entries that unregister leaves behind
 	var testDiv7 = document.createElement('div');
 	var skipCount = 0;
 	var idx0 = registerEventHandler(testDiv7, 'skiptest', function() { skipCount++; }, false);
@@ -80,7 +80,7 @@ function testEvents() {
 	triggerEvent(testDiv7, 'skiptest');
 	TestHarness.assertEqual(skipCount, 1, 'triggerEvent skips null entries left by unregister');
 
-	// hasDefaultFocusEvent tests
+	// Tests for hasDefaultFocusEvent
 	var selectEl = document.createElement('select');
 	var inputEl = document.createElement('input');
 	var buttonEl = document.createElement('button');
@@ -99,7 +99,7 @@ function testEvents() {
 	TestHarness.assert(!hasDefaultFocusEvent(plainDiv), 'hasDefaultFocusEvent returns false for <div>');
 	TestHarness.assert(!hasDefaultFocusEvent(spanEl), 'hasDefaultFocusEvent returns false for <span>');
 
-	// Webkit mousedown focus fix is registered on document
+	// The Webkit mousedown focus fix is attached to document
 	TestHarness.assert(
 		document.event_handlers && document.event_handlers['mousedown'],
 		'Webkit mousedown focus fix is registered on document'

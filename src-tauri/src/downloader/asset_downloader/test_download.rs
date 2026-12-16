@@ -4,8 +4,8 @@ use reqwest::Client;
 use std::io::{Read, Write};
 
 
-// --- DownloadEvent serialization regression tests ---
-// These ensure adding new variants doesn't break existing serialization.
+// --- Regression tests for DownloadEvent serialization ---
+// These make sure a new variant can't quietly change the existing wire format.
 
 #[test]
 fn test_download_event_started_serialization() {
@@ -72,7 +72,7 @@ fn test_download_event_sequence_progress_serialization() {
     assert_eq!(json["data"]["part_title"], "Trial Day 1");
 }
 
-/// All DownloadEvent variants must serialize with an "event" field.
+/// Every DownloadEvent variant serializes with an "event" field.
 #[test]
 fn test_download_event_all_variants_have_event_field() {
     let variants: Vec<DownloadEvent> = vec![
@@ -97,7 +97,7 @@ fn test_download_event_all_variants_have_event_field() {
     }
 }
 
-/// Started with total=0 should serialize correctly.
+/// Started with total=0 serializes as expected.
 #[test]
 fn test_download_event_started_zero_total() {
     let event = DownloadEvent::Started { total: 0 };
@@ -107,7 +107,7 @@ fn test_download_event_started_zero_total() {
 }
 
 // ============================================================
-// Phase 1: Core Reliability Tests
+// Phase 1: core reliability tests
 // ============================================================
 
 #[test]
@@ -119,7 +119,7 @@ fn test_per_asset_timeout_constant() {
 
 #[test]
 fn test_retryable_errors_include_transient() {
-    // These should be retried
+    // These errors should trigger a retry
     let transient = vec!["HTTP 429", "HTTP 503", "HTTP 502", "timeout: foo", "connection error", "reset by peer", "closed"];
     for err in &transient {
         let is_retryable = err.contains("429")
@@ -135,7 +135,7 @@ fn test_retryable_errors_include_transient() {
 
 #[test]
 fn test_retryable_errors_exclude_permanent() {
-    // These should NOT be retried (permanent failures)
+    // These should NOT be retried; they're permanent failures
     let permanent = vec!["HTTP 301 redirect to: example.com", "HTTP 302 redirect to: example.com", "HTTP 404", "HTTP 403"];
     for err in &permanent {
         let is_retryable = err.contains("429")
@@ -183,7 +183,7 @@ fn test_content_length_mismatch_detected() {
 #[test]
 fn test_content_length_absent_is_ok() {
     let expected: Option<u64> = None;
-    // When Content-Length is absent, we accept any size
+    // Without a Content-Length header, any size is accepted
     assert!(expected.is_none(), "Absent Content-Length should not cause rejection");
 }
 
@@ -197,7 +197,7 @@ fn test_content_length_match_is_ok() {
 }
 
 // ============================================================
-// Wiremock integration tests
+// Integration tests against wiremock
 // ============================================================
 
 use wiremock::{MockServer, Mock, ResponseTemplate};
@@ -215,7 +215,7 @@ fn test_log(dir: &std::path::Path) -> DownloadLog {
     DownloadLog::new(&dir.join("test_log.txt")).unwrap()
 }
 
-// --- Retry logic ---
+// --- Retry behaviour ---
 
 #[tokio::test]
 async fn test_mock_retry_on_503_succeeds() {
@@ -223,12 +223,12 @@ async fn test_mock_retry_on_503_succeeds() {
     let dir = tempfile::tempdir().unwrap();
     let log = test_log(dir.path());
 
-    // First request: 503
+    // First request returns 503
     Mock::given(method("GET")).and(path("/asset.png"))
         .respond_with(ResponseTemplate::new(503))
         .up_to_n_times(1)
         .mount(&mock_server).await;
-    // Second request: 200
+    // Second request returns 200
     Mock::given(method("GET")).and(path("/asset.png"))
         .respond_with(ResponseTemplate::new(200).set_body_bytes(vec![1, 2, 3]))
         .mount(&mock_server).await;
@@ -268,7 +268,7 @@ async fn test_mock_retry_exhausted_returns_error() {
     let dir = tempfile::tempdir().unwrap();
     let log = test_log(dir.path());
 
-    // All 3 retries fail with 503
+    // Every attempt returns 503
     Mock::given(method("GET")).and(path("/always_fail.png"))
         .respond_with(ResponseTemplate::new(503))
         .mount(&mock_server).await;
@@ -282,7 +282,7 @@ async fn test_mock_retry_exhausted_returns_error() {
     assert!(result.unwrap_err().to_string().contains("503"));
 }
 
-// --- Content validation ---
+// --- Response content validation ---
 
 #[tokio::test]
 async fn test_mock_html_rejected_for_sprite() {
@@ -317,7 +317,7 @@ async fn test_mock_image_accepted() {
         .respond_with(
             ResponseTemplate::new(200)
                 .insert_header("content-type", "image/png")
-                .set_body_bytes(vec![0x89, 0x50, 0x4E, 0x47]) // PNG magic
+                .set_body_bytes(vec![0x89, 0x50, 0x4E, 0x47]) // PNG magic bytes
         )
         .mount(&mock_server).await;
 
@@ -348,7 +348,7 @@ async fn test_mock_empty_body_rejected() {
     assert!(result.unwrap_err().to_string().contains("Empty"));
 }
 
-// --- Concurrent downloads ---
+// --- Downloads running concurrently ---
 
 #[tokio::test]
 async fn test_mock_concurrent_all_succeed() {
@@ -419,7 +419,7 @@ async fn test_mock_concurrent_mixed_results() {
     assert_eq!(result.failed.len(), 1, "1 should fail");
 }
 
-// --- Download orchestration tests ---
+// --- Download orchestration ---
 
 #[tokio::test]
 async fn test_download_assets_empty_list() {
@@ -445,7 +445,7 @@ async fn test_download_assets_all_fail() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join("assets")).unwrap();
 
-    // All return 500
+    // Every request returns 500
     Mock::given(method("GET")).and(path_regex(".*"))
         .respond_with(ResponseTemplate::new(500))
         .mount(&mock_server).await;
@@ -471,7 +471,7 @@ async fn test_download_assets_all_fail() {
     assert_eq!(result.failed.len(), 3, "All 3 should fail");
 }
 
-// --- Cancel tests ---
+// --- Cancellation ---
 
 #[tokio::test]
 async fn test_cancel_flag_before_start() {
@@ -496,7 +496,7 @@ async fn test_cancel_flag_before_start() {
     let tx = tauri::ipc::Channel::new(|_| Ok(()));
     let cancellation = crate::downloader::cancel::Cancellation::new();
     let snapshot = cancellation.snapshot();
-    cancellation.cancel(); // Already cancelled before the operation starts
+    cancellation.cancel(); // Cancelled before the operation even starts
 
     let result = download_assets(
         &client, assets, &dir.path().to_path_buf(), &dir.path().to_path_buf(),
@@ -538,7 +538,7 @@ async fn test_cancel_flag_stops_midway() {
     let cancellation = crate::downloader::cancel::Cancellation::new();
     let snapshot = cancellation.snapshot();
 
-    // Cancel after 150ms (should get ~1-3 assets through with concurrency=1)
+    // Cancel after 150ms; with concurrency=1 about 1-3 assets should get through
     let cancel_clone = cancellation.share();
     tokio::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_millis(150)).await;
@@ -547,7 +547,7 @@ async fn test_cancel_flag_stops_midway() {
 
     let result = download_assets(
         &client, assets, &dir.path().to_path_buf(), &dir.path().to_path_buf(),
-        None, &tx, 1, &cancellation, snapshot, // concurrency=1 so assets are sequential
+        None, &tx, 1, &cancellation, snapshot, // concurrency=1 keeps assets sequential
     ).await.unwrap();
 
     assert!(
@@ -566,19 +566,19 @@ async fn test_cancel_flag_stops_midway() {
     );
 }
 
-// --- Log rotation ---
+// --- Rotating the log ---
 
 #[test]
 fn test_log_rotation_when_large() {
     let dir = tempfile::tempdir().unwrap();
     let log_path = dir.path().join("download_log.txt");
-    // Create a >1MB file
+    // Write a file larger than 1MB
     let big_data = vec![b'x'; 1_100_000];
     std::fs::write(&log_path, &big_data).unwrap();
     assert!(log_path.exists());
 
     let _log = DownloadLog::new(&log_path).unwrap();
-    // Old file should exist
+    // The rotated file should exist
     let old_path = dir.path().join("download_log.old.txt");
     assert!(old_path.exists(), "Old log should have been created by rotation");
     let old_size = std::fs::metadata(&old_path).unwrap().len();
@@ -596,7 +596,7 @@ fn test_no_log_rotation_when_small() {
     assert!(!old_path.exists(), "Small log should not be rotated");
 }
 
-// --- Multi-level redirect ---
+// --- Multi-level redirects ---
 
 #[tokio::test]
 async fn test_mock_redirect_chain_2_levels() {
@@ -604,7 +604,7 @@ async fn test_mock_redirect_chain_2_levels() {
     let dir = tempfile::tempdir().unwrap();
     let log = test_log(dir.path());
 
-    // A → B → C (final)
+    // A → B → C (the final URL)
     Mock::given(method("GET")).and(path("/a"))
         .respond_with(
             ResponseTemplate::new(302)
@@ -630,7 +630,7 @@ async fn test_mock_redirect_chain_2_levels() {
     assert_eq!(result.unwrap().size, 1);
 }
 
-// --- Dedup integration test ---
+// --- Dedup integration ---
 
 #[tokio::test]
 async fn test_download_dedup_skips_existing_in_index() {
@@ -641,7 +641,7 @@ async fn test_download_dedup_skips_existing_in_index() {
     let data_dir = dir.path();
     std::fs::create_dir_all(data_dir.join("assets")).unwrap();
 
-    // Content that will be downloaded
+    // Content the server will return
     let content = vec![10, 20, 30, 40, 50];
     let content_hash = xxhash_rust::xxh3::xxh3_64(&content);
     let content_size = content.len() as u64;
@@ -650,7 +650,7 @@ async fn test_download_dedup_skips_existing_in_index() {
         .respond_with(ResponseTemplate::new(200).set_body_bytes(content.clone()))
         .mount(&mock_server).await;
 
-    // Pre-register a file in the index with the same hash
+    // Register an existing file with the same hash
     let existing_path = "defaults/images/bg/room.png";
     std::fs::create_dir_all(data_dir.join("defaults/images/bg")).unwrap();
     std::fs::write(data_dir.join(existing_path), &content).unwrap();
@@ -678,15 +678,15 @@ async fn test_download_dedup_skips_existing_in_index() {
 
     assert_eq!(result.downloaded.len(), 1);
     let asset = &result.downloaded[0];
-    // Should point to the existing defaults/ path, not a newly saved file
+    // Should point at the existing defaults/ path, not a fresh save
     assert_eq!(asset.local_path, existing_path, "Should reuse existing path from index");
-    // The just-saved file should have been deleted
-    // (it was saved to assets/{hash}.png then removed after dedup check)
+    // The file just saved should have been removed
+    // (saved as assets/{hash}.png, then deleted after the dedup check)
 }
 
-/// Regression: canonical defaults (defaults/sounds/, defaults/images/, etc.) must NOT
-/// be deleted by dedup even when a match exists in defaults/shared/.
-/// The engine references these by fixed path (external: false in trial_data).
+/// Regression: dedup must NOT delete canonical defaults (defaults/sounds/,
+/// defaults/images/, etc.) even when a match exists in defaults/shared/.
+/// The engine references them by fixed path (external: false in trial_data).
 #[tokio::test]
 async fn test_download_dedup_preserves_canonical_defaults() {
     use crate::downloader::dedup::DedupIndex;
@@ -695,7 +695,7 @@ async fn test_download_dedup_preserves_canonical_defaults() {
     let dir = tempfile::tempdir().unwrap();
     let data_dir = dir.path();
 
-    // Content that will be downloaded as a canonical default sound
+    // Content for the canonical default sound
     let content = vec![0xAA; 100];
     let content_hash = xxhash_rust::xxh3::xxh3_64(&content);
 
@@ -703,7 +703,7 @@ async fn test_download_dedup_preserves_canonical_defaults() {
         .respond_with(ResponseTemplate::new(200).set_body_bytes(content.clone()))
         .mount(&mock_server).await;
 
-    // Pre-register the SAME content at a defaults/shared/ path (simulating a previous case's dedup)
+    // Register the SAME content under defaults/shared/ (as an earlier case's dedup would)
     let shared_path = "defaults/shared/abcd/abcd1234.mp3";
     std::fs::create_dir_all(data_dir.join("defaults/shared/abcd")).unwrap();
     std::fs::write(data_dir.join(shared_path), &content).unwrap();
@@ -711,7 +711,7 @@ async fn test_download_dedup_preserves_canonical_defaults() {
     let index = DedupIndex::open(data_dir).unwrap();
     index.register(shared_path, content.len() as u64, content_hash).unwrap();
 
-    // Download the sound as a canonical default (defaults/sounds/Objection Phoenix.mp3)
+    // Download the sound into a canonical default path (defaults/sounds/Objection Phoenix.mp3)
     let assets = vec![AssetRef {
         url: format!("{}/sound.mp3", mock_server.uri()),
         asset_type: "sound".to_string(),
@@ -719,7 +719,7 @@ async fn test_download_dedup_preserves_canonical_defaults() {
         local_path: "defaults/sounds/Objection Phoenix.mp3".to_string(),
     }];
 
-    // Create target dir so download can write
+    // Create the target directory so the download can write there
     std::fs::create_dir_all(data_dir.join("defaults/sounds")).unwrap();
 
     let client = test_client();
@@ -736,19 +736,19 @@ async fn test_download_dedup_preserves_canonical_defaults() {
     assert_eq!(result.downloaded.len(), 1);
     let asset = &result.downloaded[0];
 
-    // The canonical path must be kept — engine looks for it by fixed path
+    // The canonical path must stay: the engine looks for it by fixed path
     assert_eq!(
         asset.local_path, "defaults/sounds/Objection Phoenix.mp3",
         "Canonical default must NOT be redirected to shared"
     );
 
-    // The file must actually exist at the canonical path
+    // The file itself must exist at the canonical path
     assert!(
         data_dir.join("defaults/sounds/Objection Phoenix.mp3").is_file(),
         "Canonical default file must exist on disk"
     );
 
-    // The shared copy should be replaced with a VFS pointer to the canonical
+    // The shared copy should now be a VFS pointer to the canonical file
     let shared_full = data_dir.join(shared_path);
     assert!(
         shared_full.is_file(),
@@ -766,8 +766,8 @@ async fn test_download_dedup_preserves_canonical_defaults() {
     );
 }
 
-/// Regression: case-specific assets (assets/...) should still be deduped normally
-/// against existing defaults/ entries — only canonical defaults are protected.
+/// Regression: case-specific assets (assets/...) still dedup normally
+/// against existing defaults/ entries; only canonical defaults are protected.
 #[tokio::test]
 async fn test_download_dedup_still_works_for_case_assets() {
     use crate::downloader::dedup::DedupIndex;
@@ -783,7 +783,7 @@ async fn test_download_dedup_still_works_for_case_assets() {
         .respond_with(ResponseTemplate::new(200).set_body_bytes(content.clone()))
         .mount(&mock_server).await;
 
-    // Pre-register at a canonical defaults/ path
+    // Register a canonical defaults/ path first
     let canonical = "defaults/images/chars/Apollo/1.gif";
     std::fs::create_dir_all(data_dir.join("defaults/images/chars/Apollo")).unwrap();
     std::fs::write(data_dir.join(canonical), &content).unwrap();
@@ -791,12 +791,12 @@ async fn test_download_dedup_still_works_for_case_assets() {
     let index = DedupIndex::open(data_dir).unwrap();
     index.register(canonical, content.len() as u64, content_hash).unwrap();
 
-    // Download as a case-specific external asset (no local_path → goes to assets/)
+    // Download as a case-specific external asset (empty local_path puts it under assets/)
     let assets = vec![AssetRef {
         url: format!("{}/sprite.gif", mock_server.uri()),
         asset_type: "sprite".to_string(),
         is_default: false,
-        local_path: String::new(), // External asset
+        local_path: String::new(), // External asset, no local_path
     }];
 
     std::fs::create_dir_all(data_dir.join("assets")).unwrap();
@@ -815,14 +815,14 @@ async fn test_download_dedup_still_works_for_case_assets() {
     assert_eq!(result.downloaded.len(), 1);
     let asset = &result.downloaded[0];
 
-    // Case asset should be deduped to the existing canonical default
+    // The case asset should dedup to the existing canonical default
     assert_eq!(
         asset.local_path, canonical,
         "Case-specific asset should dedup to existing canonical default"
     );
 }
 
-/// Verify the IMGUR_REMOVED_HASH constant matches the actual imgur removed.png fixture.
+/// Check that IMGUR_REMOVED_HASH matches the real imgur removed.png fixture.
 #[test]
 fn test_imgur_removed_hash_constant() {
     let bytes = include_bytes!("../testdata/imgur_removed.png");
@@ -831,7 +831,7 @@ fn test_imgur_removed_hash_constant() {
     assert_eq!(hash, 0x38da9bd2e10a4bc8, "IMGUR_REMOVED_HASH must match imgur_removed.png");
 }
 
-// --- Streaming download pins + tests ---
+// --- Streaming download pins and tests ---
 
 #[tokio::test]
 async fn test_download_streams_large_file() {
@@ -857,9 +857,9 @@ async fn test_download_streams_large_file() {
     assert_eq!(std::fs::read(&saved).unwrap(), body);
 }
 
-/// A raw TCP server that declares Content-Length: 1000 but sends only 500
-/// bytes and closes — the connection is cut mid-body, which hyper surfaces
-/// as a stream error. The downloader must error out and leave no files behind.
+/// A raw TCP server that sends a Content-Length of 1000 but only 500 bytes
+/// before closing: the connection dies mid-body, which hyper reports as a
+/// stream error. The downloader has to fail and leave no files behind.
 #[tokio::test]
 async fn test_download_truncated_body_cleans_part_file() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -870,11 +870,11 @@ async fn test_download_truncated_body_cleans_part_file() {
         for stream in listener.incoming() {
             let Ok(mut stream) = stream else { break };
             let mut buf = [0u8; 2048];
-            let _ = stream.read(&mut buf); // read the request head
+            let _ = stream.read(&mut buf); // Read the request head
             let head = "HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\nContent-Length: 1000\r\nConnection: close\r\n\r\n";
             let _ = stream.write_all(head.as_bytes());
-            let _ = stream.write_all(&body); // 500 of the declared 1000
-            // dropping the stream closes the connection mid-body
+            let _ = stream.write_all(&body); // 500 bytes of the declared 1000
+            // Dropping the stream closes the connection mid-body
         }
     });
 
@@ -911,16 +911,16 @@ fn test_body_too_large_guard() {
 #[tokio::test]
 async fn test_skip_existing_large_file_returns_zero_hash() {
     let server = MockServer::start().await;
-    let body = vec![0xEEu8; 16 * 1024 * 1024]; // > SKIP_HASH_LIMIT
+    let body = vec![0xEEu8; 16 * 1024 * 1024]; // Over SKIP_HASH_LIMIT
     Mock::given(method("GET"))
         .respond_with(ResponseTemplate::new(200).set_body_raw(body.clone(), "audio/mpeg"))
         .mount(&server).await;
 
     let client = test_client();
     let dir = tempfile::tempdir().unwrap();
-    // Pre-create the destination with the same content — the download is skipped.
-    // An internal-style local_path controls the exact destination (external
-    // assets get hashed filenames and would never match a pre-created file).
+    // Pre-create the destination with the same content so the download is skipped.
+    // An internal-style local_path pins the exact destination (external
+    // assets get hashed filenames and never match a pre-created file).
     let assets_dir = dir.path().join("assets");
     std::fs::create_dir_all(&assets_dir).unwrap();
     std::fs::write(assets_dir.join("track-hash.mp3"), &body).unwrap();
@@ -965,7 +965,7 @@ async fn test_download_http_status_typed_error() {
         &client, &url, &dir.path().to_path_buf(), "missing.png", &log, "sprite",
     ).await.unwrap_err();
 
-    // The message must be exactly "HTTP 404" (frontend string-matches "404")
+    // The message has to be exactly "HTTP 404" (the frontend matches on "404")
     assert_eq!(err.to_string(), "HTTP 404", "message contract broken");
     assert_eq!(err.kind(), "http_status", "must be typed as http_status");
 }

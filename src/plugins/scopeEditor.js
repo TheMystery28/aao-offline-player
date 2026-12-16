@@ -1,9 +1,9 @@
 import { escapeHtml, createModal } from '../helpers.js';
 
 /**
- * Scope Editor Modal — shows all per-scope overrides for a single plugin.
- * If globally enabled: shows disabled_for exceptions.
- * If globally disabled: shows enabled_for overrides.
+ * Scope Editor Modal: shows every per-scope override for one plugin.
+ * For a globally enabled plugin it shows disabled_for exceptions.
+ * For a globally disabled plugin it shows enabled_for overrides.
  */
 export function showScopeEditorModal(ctx, pluginFilename) {
   const invoke = ctx.invoke;
@@ -47,7 +47,7 @@ export function showScopeEditorModal(ctx, pluginFilename) {
     ]).then(function (results) {
       const manifest = results[0];
       const allParams = results[1] || {};
-      const descriptors = results[2]; // null if no descriptors
+      const descriptors = results[2]; // null when no descriptors exist
       const plugins = (manifest && manifest.plugins) || {};
       const entry = plugins[pluginFilename] || {};
       const scope = entry.scope || {};
@@ -126,7 +126,7 @@ export function showScopeEditorModal(ctx, pluginFilename) {
 
       contentEl.innerHTML = "";
 
-      // Global toggle
+      // Global on/off switch
       const globalRow = document.createElement("div");
       globalRow.className = "flex-row";
       globalRow.style.cssText = "margin-bottom:0.75rem; padding-bottom:0.5rem; border-bottom:1px solid #2a2a4a;";
@@ -148,7 +148,7 @@ export function showScopeEditorModal(ctx, pluginFilename) {
       globalRow.appendChild(globalLabelEl);
       contentEl.appendChild(globalRow);
 
-      // Section label
+      // Heading for the override list
       const sectionLabel = document.createElement("div");
       sectionLabel.className = "section-label";
       if (globallyDisabled) {
@@ -158,18 +158,18 @@ export function showScopeEditorModal(ctx, pluginFilename) {
       }
       contentEl.appendChild(sectionLabel);
 
-      // Build override list
-      // In unified model, enabled_for/disabled_for are under scope
+      // Collect the overrides to display.
+      // In the unified model, enabled_for and disabled_for live under scope.
       let overrides = {};
       if (globallyDisabled) {
-        // Show what's explicitly enabled
+        // List what's explicitly enabled.
         overrides = {
           cases: scope.enabled_for || [],
           sequences: scope.enabled_for_sequences || [],
           collections: scope.enabled_for_collections || []
         };
       } else {
-        // Show what's explicitly disabled
+        // List what's explicitly disabled.
         overrides = {
           cases: scope.disabled_for || [],
           sequences: [],
@@ -239,7 +239,7 @@ export function showScopeEditorModal(ctx, pluginFilename) {
             row.appendChild(removeBtn);
             contentEl.appendChild(row);
 
-            // Inline param summary for this scope level
+            // Show a short param summary for this scope.
             let scopeParams = null;
             if (item.type === 'collection') scopeParams = allParams.by_collection && allParams.by_collection[item.key];
             else if (item.type === 'sequence') scopeParams = allParams.by_sequence && allParams.by_sequence[item.key];
@@ -260,19 +260,19 @@ export function showScopeEditorModal(ctx, pluginFilename) {
               resetBtn.title = 'Clear param overrides at this scope and all sub-scopes within it';
               (function(scopeType, scopeKey) {
                 resetBtn.addEventListener('click', function() {
-                  // Build list of all levels to clear: this level + sub-scopes
+                  // Build the list of levels to clear: this one and its sub-scopes.
                   const clearOps = [];
                   const pLevel = scopeType === 'collection' ? 'by_collection' : scopeType === 'sequence' ? 'by_sequence' : 'by_case';
                   clearOps.push({ level: pLevel, key: scopeKey });
 
-                  // Also clear sub-scope overrides
+                  // Include the sub-scope overrides as well.
                   const subs = getSubScopeOverrides(scopeType, scopeKey);
                   for (let ri = 0; ri < subs.length; ri++) {
                     const subLabel = subs[ri].label;
                     if (subLabel.indexOf('Seq: ') === 0) {
                       clearOps.push({ level: 'by_sequence', key: subLabel.substring(5) });
                     } else if (subLabel.indexOf('Case: ') === 0) {
-                      // Need the case ID, not the title — find it from cached cases
+                      // Look up the case ID from the cached cases, since titles aren't keys.
                       const subCases = getCachedCases() || [];
                       const subTitle = subLabel.substring(6);
                       for (let rci = 0; rci < subCases.length; rci++) {
@@ -301,7 +301,7 @@ export function showScopeEditorModal(ctx, pluginFilename) {
               contentEl.appendChild(summaryRow);
             }
 
-            // Sub-scope overrides (cases/sequences inside this scope with their own params)
+            // Sub-scope overrides for cases and sequences inside this scope that set their own params.
             const subOverrides = getSubScopeOverrides(item.type, item.key);
             if (subOverrides.length > 0) {
               const subList = document.createElement('div');
@@ -318,7 +318,7 @@ export function showScopeEditorModal(ctx, pluginFilename) {
         }
       }
 
-      // Inline default params display
+      // Show the plugin's default params inline.
       const defaultParams = allParams['default'] || {};
       const defaultSection = document.createElement('div');
       defaultSection.style.cssText = 'margin-top:0.5rem; padding-top:0.4rem; border-top:1px solid #2a2a4a;';
@@ -365,7 +365,7 @@ export function showScopeEditorModal(ctx, pluginFilename) {
       }
       contentEl.appendChild(defaultSection);
 
-      // Add override button + inline picker
+      // Add the override button and its inline picker.
       const addBtnLabel = globallyDisabled ? "+ Enable for Scope" : "+ Add Exception";
       const addBtn = document.createElement("button");
       addBtn.className = "small-btn";
@@ -394,7 +394,7 @@ export function showScopeEditorModal(ctx, pluginFilename) {
       function buildPicker(currentOverrides, isGloballyDisabled) {
         pickerContainer.innerHTML = "";
 
-        // Use cached data (already populated by loadLibrary)
+        // Use cached data, which loadLibrary already populated.
         const cases = getCachedCases() || [];
         const cols = getCachedCollections() || [];
 

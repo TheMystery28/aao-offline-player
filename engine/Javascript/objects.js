@@ -1,25 +1,25 @@
 "use strict";
 /*
-Ace Attorney Online - Generic object manipulation
+Ace Attorney Online - Generic object utilities
 
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'objects',
 	dependencies : [],
 	init : function() {}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 
 
-//EXPORTED VARIABLES
+// Exported variables
 
-//Deep copy of objects
-//Thanks to http://blog.imaginea.com/deep-copy-in-javascript/
+// Deep-clone objects
+// Based on http://blog.imaginea.com/deep-copy-in-javascript/
 var ObjectHandler = {
-	//public method
+	// Public method
 	getCloneOfObject: function(oldObject,level) 
 	{
 		var tempClone;
@@ -35,7 +35,7 @@ var ObjectHandler = {
 		}
 		else if(typeof(oldObject) == "object" && oldObject.length != undefined)
 		{
-			//array
+			// Array
 			tempClone = new Array();
 			for(var i = 0; i < oldObject.length; ++i)
 			{
@@ -44,7 +44,7 @@ var ObjectHandler = {
 		}
 		else if(typeof(oldObject) == "object")
 		{
-			//object
+			// Object
 			tempClone = new Object();
 			for(var i in oldObject)
 			{
@@ -53,7 +53,7 @@ var ObjectHandler = {
 		}
 		else
 		{
-			//plain
+			// Plain value
 			//print ("Level=" + level + " Plain=" + oldObject);
 			tempClone = oldObject;
 		}
@@ -62,13 +62,13 @@ var ObjectHandler = {
 	}
 };
 
-//EXPORTED FUNCTIONS
+// Exported functions
 function objClone(what) 
 {
 	return ObjectHandler.getCloneOfObject(what);
 }
 
-//Object comparison. 
+// Compare two objects.
 function objCompare(obj1, obj2, strict)
 {
 	function size(obj)
@@ -87,8 +87,8 @@ function objCompare(obj1, obj2, strict)
 		return true;
 	}
 	else if(
-		(strict && typeof obj1 != typeof obj2) || // In strict mode, check exact type
-		(!strict && is_scalar(obj1) != is_scalar(obj2)) // In non-strict, check that they are both scalar or non-scalar
+		(strict && typeof obj1 != typeof obj2) || // Strict mode: require matching types
+		(!strict && is_scalar(obj1) != is_scalar(obj2)) // Non-strict mode: require both values to be scalar or both non-scalar
 	)
 	{
 		return false;
@@ -131,9 +131,9 @@ function objCompare(obj1, obj2, strict)
 }
 
 function is_scalar (mixed_var) {
-    // From http://phpjs.org/functions/is_scalar
+    // Taken from http://phpjs.org/functions/is_scalar
     return (/boolean|number|string/).test(typeof mixed_var);
 }
 
-//END OF MODULE
+// End of module
 Modules.complete('objects');

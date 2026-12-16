@@ -1,7 +1,7 @@
 @charset "UTF-8";
 
 :root {
-	/* ---- Layout Dimensions ---- */
+	/* ---- Layout sizing ---- */
 	--screen-width: 256px;
 	--screen-height: 192px;
 	--screen-scale: 1;
@@ -27,18 +27,18 @@
 	--buttonbar-height: 18px;
 	--buttonbar-height-thin: 16px;
 
-	/* ---- Spacing ---- */
+	/* ---- Spacing values ---- */
 	--content-padding: 0.7em;
 	--panel-padding: 5px;
 	--card-margin: 5px;
 
-	/* ---- Border Radii ---- */
+	/* ---- Corner radii ---- */
 	--radius-sm: 2px;
 	--radius-md: 4px;
 	--radius-lg: 0.7em;
 	--radius-button-bar: 15px;
 
-	/* ---- Typography ---- */
+	/* ---- Typography settings ---- */
 	--font-family-heading: Georgia, serif;
 	--font-family-body: sans-serif;
 	--font-family-dialogue: aaDialogueText, sans-serif;
@@ -50,11 +50,11 @@
 	--font-size-evidence-name: 11px;
 	--font-size-evidence-desc: 13px;
 
-	/* ---- Transitions ---- */
+	/* ---- Transition timing ---- */
 	--transition-fast: 0.2s;
 	--transition-lifebar: 0.2s;
 
-	/* ---- Colors: Light Theme ---- */
+	/* ---- Light theme colors ---- */
 	--color-bg-page: #999;
 	--color-bg-content: #625949;
 	--color-bg-section: #F0F0F0;
@@ -86,7 +86,7 @@
 
 	--color-bg-loading-mask: #666;
 
-	/* Game screen button colors (pwstyle) */
+	/* Button colors for the game screen (pwstyle) */
 	--color-bg-game-button: rgb(89,15,0);
 	--color-bg-game-button-active: #AE7315;
 	--color-bg-game-bar: #DFDFDF;
@@ -129,8 +129,8 @@
 	--color-cr-focus-shadow: 0 0 6px 2px rgba(255, 214, 82, 0.5);
 }
 
-/* Portrait mode overrides — centralized custom property changes */
-/* (--cr-width and --settings-width removed; layout now uses flex) */
+/* Portrait mode overrides: custom property changes in one place */
+/* (--cr-width and --settings-width are gone; the layout now uses flex) */
 
 body
 {
@@ -142,7 +142,7 @@ body
 	overflow: hidden;
 }
 
-/* Mobile (touchscreen): full width + hide scrollbar (touch scroll still works) */
+/* Touchscreens: use full width and hide the scrollbar (touch scrolling still works) */
 @media (pointer: coarse) {
 	body {
 		max-width: 100vw !important;
@@ -180,7 +180,7 @@ body > #content > section
 }
 
 
-/* Stacked layout mode — applied by JS when panels wrap (stack/narrow tier) */
+/* Stacked layout mode, applied by JS when panels wrap (stack/narrow tier) */
 body > #content.layout-stack {
 	overflow: auto;
 }
@@ -213,16 +213,16 @@ body > #content > section.layout-stack #screens {
 	width: auto;
 }
 
-/* When examination mode is active, #screen-examination extends ~32px below
-   the normal #screens flow height (16px top + 16px bottom padding on #examination).
-   Add matching bottom padding so panels below don't get overlapped.
-   Transform on #screens scales this padding proportionally.
-   The JS margin compensation accounts for this via totalPreZoomH. */
+/* In examination mode, #screen-examination extends ~32px below the normal
+   #screens flow height (16px top + 16px bottom padding on #examination).
+   Add the same bottom padding so panels below aren't overlapped.
+   The transform on #screens scales this padding proportionally.
+   JS margin compensation accounts for it through totalPreZoomH. */
 #screens:has(#screen-bottom.examination) {
 	padding-bottom: 32px;
 }
 
-/* The screen container should shift when in portrait mode to allow full screen */
+/* In portrait mode, shift the screen container to free up the full screen */
 @media (orientation: portrait) and (hover: none) {
 	body > #content > section
 	{
@@ -231,7 +231,7 @@ body > #content > section.layout-stack #screens {
 	}
 }
 
-/* Override to allow evenly spaced sections when playing */
+/* Override to space sections evenly during playback */
 #content > section::after
 {
 	content: none;
@@ -239,7 +239,7 @@ body > #content > section.layout-stack #screens {
 
 
 /* -------------
- * SCREENS SECTION
+ * SCREEN AREA
  * ------------- */
  
 #screens
@@ -260,14 +260,14 @@ body > #content > section.layout-stack #screens {
 	image-rendering: -moz-crisp-edges;
 }
 
-/* Additional magnification for mobile devices in portrait orientation.
+/* Extra magnification for mobile devices in portrait orientation.
    JS caps --mobile-screen-scale-capped so the scaled width (including
    box-shadow bleed) never exceeds the viewport on narrow phones. */
 @media (orientation: portrait) and (hover: none) {
 	#screens
 	{
-		/* Center against viewport, not parent — bypasses any WebView/safe-area
-		   offsets on ancestor elements that CSS can't override. */
+		/* Center against the viewport, not the parent, so WebView and safe-area
+		   offsets on ancestor elements that CSS can't override are bypassed. */
 		position: relative;
 		left: 50vw;
 		transform: translateX(-50%) scale(var(--mobile-screen-scale-capped, var(--mobile-screen-scale, 1.4)));
@@ -364,7 +364,7 @@ body > #content > section.layout-stack #screens {
 
 [id|=screen] :focus { outline:none; }
 
-/* Generic screen buttons */
+/* Standard screen buttons */
 
 [id|=screen] a {
 	cursor: pointer;
@@ -409,7 +409,7 @@ body > #content > section.layout-stack #screens {
 	margin: auto;
 }
 
-/* Button bars */
+/* Button bar layout */
 [id|=screen] .buttonbar-top {
 	position:absolute;
 	top:0; right:0; left:0;
@@ -473,7 +473,7 @@ body > #content > section.layout-stack #screens {
 	border-left:1px solid;
 }
 
-/* Bottom screen items */
+/* Bottom screen controls */
 
 #screen-bottom .bs-button,
 #screen-bottom #options,
@@ -483,7 +483,7 @@ body > #content > section.layout-stack #screens {
 #screen-bottom + #screen-examination,
 #screen-bottom + #screen-examination .bs-button,
 #screen-bottom #locks {
-	visibility: hidden; /* Hidden unless the screen specifically has a class that displays them */
+	visibility: hidden; /* Hidden unless a class on the screen explicitly shows them */
 }
 
 #screens.start #screen-bottom > *:not(#start)
@@ -491,7 +491,7 @@ body > #content > section.layout-stack #screens {
 	visibility: hidden;
 }
 
-/* Psyche locks button */
+/* Placement of the Psyche locks button */
 #locks
 {
 	position: absolute;
@@ -508,7 +508,7 @@ body > #content > section.layout-stack #screens {
 	margin: auto;
 }
 
-/* Options and inputs */
+/* Placement of options and inputs */
 #options,
 #options-investigation,
 #inputs {
@@ -543,14 +543,14 @@ body > #content > section.layout-stack #screens {
 	margin-top:5px; 
 }
 
-/* Keyboard/gamepad navigation highlight */
+/* Highlight for keyboard and gamepad navigation */
 #options a.option-nav-highlight,
 #options-investigation a.option-nav-highlight {
 	outline:2px solid var(--color-focus-highlight);
 	outline-offset:-2px;
 }
 
-/* TODO: add handling for that later, maybe
+/* TODO: maybe add handling for that later
 #options a.done::before {
 	display:block;
 	position:absolute;
@@ -576,14 +576,14 @@ body > #content > section.layout-stack #screens {
 #options-investigation-talk    { top:92px; left:8px; }
 #options-investigation-present { top:92px; left:136px; }
 
-/* CR element display */
+/* Display area for court record elements */
 #evidence-display {
 	position: absolute;
 	top: 29px;
 	z-index: 3;
 }
 
-/* Bottom screen items visibility */
+/* Visibility rules for bottom screen controls */
 
 #screens.start #start,
 #screens.start #screen-loading,
@@ -623,7 +623,7 @@ body > #content > section.layout-stack #screens {
 	visibility: visible;
 }
 
-/* Pointing area/object panel */
+/* Pointing area and object panel */
 
 #screen-examination
 {
@@ -684,11 +684,11 @@ body > #content > section.layout-stack #screens {
 
 #examination #examination_imgmap_handler
 {
-	opacity: 0; /* Map handler is transparent */
+	opacity: 0; /* Keep the map handler transparent */
 }
 
 /* -------------
- * COURT RECORDS
+ * COURT RECORD AREA
  * ------------- */
 
 #courtrecord #cr_evidence,
@@ -728,9 +728,9 @@ body > #content > section.layout-stack #screens {
 	}
 }
 
-/* Panel arrangement variants (controlled by ThemeManager via layout.panelArrangement) */
-/* Row arrangements: explicit order on ALL 3 items (unset order defaults to 0) */
-/* 1-2-3 = default DOM order, no class needed */
+/* Panel arrangement variants, controlled by ThemeManager through layout.panelArrangement */
+/* Row arrangements: set an explicit order on all 3 items (an unset order defaults to 0) */
+/* 1-2-3 matches the default DOM order, so no class is needed */
 section.arrangement-1-3-2 #screens { order: 1; }
 section.arrangement-1-3-2 #courtrecord { order: 3; }
 section.arrangement-1-3-2 #player-parametres { order: 2; }
@@ -751,7 +751,7 @@ section.arrangement-3-2-1 #screens { order: 3; }
 section.arrangement-3-2-1 #courtrecord { order: 2; }
 section.arrangement-3-2-1 #player-parametres { order: 1; }
 
-/* Mixed arrangements: top row + bottom full-width panel */
+/* Mixed arrangements: one top row with a full-width panel below */
 section.arrangement-12-3 #screens { order: 1; }
 section.arrangement-12-3 #courtrecord { order: 2; }
 section.arrangement-12-3 #player-parametres {
@@ -776,7 +776,7 @@ section.arrangement-31-2 #courtrecord {
 	order: 3; flex: none; width: 100%; max-height: 40vh; overflow-y: auto;
 }
 
-/* Screen-top arrangements: screen full-row top, panels row below */
+/* Screen-top arrangements: full-row screen on top, panel row below */
 section.arrangement-1-23 #screens { order: 1; flex-basis: 100%; }
 section.arrangement-1-23 #courtrecord { order: 2; }
 section.arrangement-1-23 #player-parametres { order: 3; }
@@ -786,7 +786,7 @@ section.arrangement-1-32 #courtrecord { order: 3; }
 section.arrangement-1-32 #player-parametres { order: 2; }
 
 
-/* Tabbed zone for medium-width layout */
+/* Tabbed zone for medium-width layouts */
 .tabbed-zone-bar {
 	display: none;
 	flex-shrink: 0;
@@ -843,7 +843,7 @@ section.arrangement-1-32 #player-parametres { order: 2; }
 	background-image: linear-gradient(to bottom, var(--color-bg-cr-header) 0%,var(--color-bg-cr-header) 48%,#959595 52%,var(--color-bg-cr-header-dark) 55%,var(--color-bg-cr-header-dark) 64%,var(--color-border-cr-header) 67%,#595959 70%,#595959 100%);
 }
 
-/* Portrait mode: #courtrecord uses flex: none at full width (see portrait override above) */
+/* Portrait mode: #courtrecord uses flex: none and full width (see the portrait override above) */
 
 .courtrecord-header h1 {
 	position:absolute;
@@ -935,7 +935,7 @@ a.courtrecord-switchview:active {
 	background-color: var(--color-bg-evidence-card);
 }
 
-/* Court record keyboard/gamepad navigation highlight */
+/* Keyboard and gamepad navigation highlight for court record cards */
 .evidence-list .evidence_display.cr-nav-highlight {
 	outline: 2px solid var(--color-focus-highlight);
 	outline-offset: -2px;
@@ -969,7 +969,7 @@ a.courtrecord-switchview:active {
 	z-index: 3;
 }
 
-/* When expand mode is on, suppress the hover float behavior */
+/* Expand mode turns off the hover float behavior */
 .expand-descriptions .evidence-list .evidence_display:hover .details,
 .expand-descriptions .evidence-list .evidence_display:active .details
 {
@@ -1025,10 +1025,10 @@ a.courtrecord-switchview:active {
 	box-shadow: 0 0 7px 3px var(--color-select-active);
 }
 
-/* CR element check panel */
+/* Court record element check panel */
 #cr_item_check
 {
-	display: none; /* hidden by default */
+	display: none; /* Hidden by default */
 	
 	position: absolute;
 	top: 0;
@@ -1134,10 +1134,10 @@ a.courtrecord-switchview:active {
 
 #content.cr-check #cr_item_check
 {
-	display: block; /* Shown when in check mode */
+	display: block; /* Shown in check mode */
 }
 
-/* The left bar is moved up on mobile, for better evidence view */
+/* On mobile, move the left bar up to give evidence more room */
 @media (orientation: portrait) and (hover: none) {
 	#screen-cr-item-check
 	{
@@ -1163,7 +1163,7 @@ a.courtrecord-switchview:active {
 }
 
 /* -------------
- * PLAYER SETTINGS
+ * PLAYER SETTINGS PANEL
  * ------------- */
  
 #player-parametres {
@@ -1295,7 +1295,7 @@ a.courtrecord-switchview:active {
 }
 
 /* -------------
- * LAYOUT PICKER
+ * LAYOUT SELECTOR
  * ------------- */
 
 .layout-picker-wrapper {
@@ -1360,13 +1360,13 @@ a.courtrecord-switchview:active {
 	box-shadow: 0 0 6px 2px rgba(255, 214, 82, 0.5);
 }
 
-/* Block colors */
+/* Colors for layout blocks */
 .layout-thumb .block-s { background: #333; }
 .layout-thumb .block-e { background: #6a4; }
 .layout-thumb .block-p { background: #b84; }
 .layout-thumb .block-t { background: #58a; }
 
-/* Row layout: 3 vertical strips side by side */
+/* Row layout: three vertical strips side by side */
 .layout-thumb.row-layout .block,
 .layout-thumb.tab-layout .block {
 	flex: 1;
@@ -1374,7 +1374,7 @@ a.courtrecord-switchview:active {
 	min-width: 0;
 }
 
-/* Mixed layout: 2 blocks top row, 1 full-width bottom */
+/* Mixed layout: two blocks on top, one full-width block below */
 .layout-thumb.mixed-layout .block-top {
 	flex: 1;
 	height: 60%;
@@ -1385,7 +1385,7 @@ a.courtrecord-switchview:active {
 	height: calc(40% - 1px);
 }
 
-/* Screen-top layout: 1 block top centered, 2 blocks bottom row */
+/* Screen-top layout: one centered block above a row of two blocks */
 .layout-thumb.top-layout .block-top {
 	width: 60%;
 	height: 55%;
@@ -1402,7 +1402,7 @@ a.courtrecord-switchview:active {
 }
 
 /* -------------
- * ACCESSIBILITY
+ * ACCESSIBILITY SETTINGS
  * ------------- */
 
 body.reduce-motion *,
@@ -1420,7 +1420,7 @@ body.no-flash .flashing {
 	animation: none !important;
 }
 
-/* Font scale and line spacing (set via --font-scale and --line-spacing CSS vars) */
+/* Font scale and line spacing, controlled by the --font-scale and --line-spacing CSS variables */
 .textbox .dialogue {
 	font-size: calc(var(--font-size-dialogue) * var(--font-scale, 1));
 	line-height: var(--line-spacing, normal);

@@ -1,22 +1,22 @@
-/// Typed path constructors for asset index paths.
-/// Single source of truth — avoids format!() path strings scattered across the codebase.
+/// Typed constructors for asset index paths.
+/// The one place these paths get built, so format!() path strings don't spread across the codebase.
 
-/// Case-specific asset path: `case/{id}/assets/{filename}`
+/// Path for a case-specific asset: `case/{id}/assets/{filename}`
 pub fn case_asset(case_id: u32, filename: &str) -> String {
     format!("case/{}/assets/{}", case_id, filename)
 }
 
-/// Case-relative path: `case/{id}/{relative}` (for assets/, plugins/, etc.)
+/// Path relative to a case: `case/{id}/{relative}` (for assets/, plugins/, etc.)
 pub fn case_relative(case_id: u32, relative: &str) -> String {
     format!("case/{}/{}", case_id, relative)
 }
 
-/// Case prefix for bulk operations: `case/{id}/`
+/// Prefix covering a whole case for bulk operations: `case/{id}/`
 pub fn case_prefix(case_id: u32) -> String {
     format!("case/{}/", case_id)
 }
 
-/// Promoted shared asset path: `defaults/shared/{hash_hex[0..4]}/{hash_hex}.{ext}`
+/// Path for a promoted shared asset: `defaults/shared/{hash_hex[0..4]}/{hash_hex}.{ext}`
 pub fn shared_asset(content_hash: u64, ext: &str) -> String {
     let hash_hex = format!("{:016x}", content_hash);
     let subdir = &hash_hex[0..4];
@@ -27,7 +27,7 @@ pub fn shared_asset(content_hash: u64, ext: &str) -> String {
     }
 }
 
-/// Flat shared asset path (legacy optimize format): `defaults/shared/{hash_hex}.{ext}`
+/// Flat shared asset path used by the legacy optimize format: `defaults/shared/{hash_hex}.{ext}`
 pub fn shared_asset_flat(content_hash: u64, ext: &str) -> String {
     format!("defaults/shared/{:016x}.{}", content_hash, ext)
 }

@@ -1,27 +1,27 @@
 "use strict";
 /*
-Ace Attorney Online - Language management module
+Ace Attorney Online - Language loader and translator
 
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'language',
 	dependencies : ['nodes'],
 	init : function() {}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 
 
 
-//EXPORTED VARIABLES
+// Exported variables
 var lang = new Object();
 
 var Languages = {
-	request_list : new Object(), //request status of language files : undefined; 1 (being loaded); 2 (loaded)
-	trigger_list : new Object(), //callback functions for language completion
-	languages : ['en'], // Languages from which to load all strings (first is main; following used as fallback)
+	request_list : new Object(), // Request status of each language file: undefined, 1 (loading), 2 (loaded)
+	trigger_list : new Object(), // Callbacks waiting for a language to finish loading
+	languages : ['en'], // Languages to try for strings, main first and the rest as fallbacks
 	
 	setMainLanguage : function(language)
 	{
@@ -30,28 +30,28 @@ var Languages = {
 	
 	request : function(name, callback)
 	{
-		if(this.request_list[name] == 2) //language already loaded : run callback
+		if(this.request_list[name] == 2) // Language already loaded, so run the callback
 		{
 			callback();
 		}
 		else
 		{
-			if(!this.request_list[name]) //new language : mark it and start loading
+			if(!this.request_list[name]) // New language: mark it as loading and fetch it
 			{
 				this.request_list[name] = 1;
 				this.trigger_list[name] = new Array();
 				
 				includeLanguage(name, this.languages);
 			}
-			this.trigger_list[name].push(callback); //insert new callback
+			this.trigger_list[name].push(callback); // Queue the new callback
 		}
 	},
 	
 	complete : function(name)
 	{
-		this.request_list[name] = 2; //mark as loaded
+		this.request_list[name] = 2; // Mark the language as loaded
 		
-		//run all callbacks
+		// Run every queued callback
 		for(var i = 0; i < this.trigger_list[name].length; i++)
 		{
 			this.trigger_list[name][i]();
@@ -60,7 +60,7 @@ var Languages = {
 	
 	requestFiles : function(names, callback)
 	{
-		// Clone the given names array to avoid any possible interference.
+		// Clone the names array so callers can't interfere with it.
 		var to_load = names.slice(0);
 		
 		for(var i = 0; i < to_load.length; i++)
@@ -81,35 +81,35 @@ var Languages = {
 	} 
 };
 
-//EXPORTED FUNCTIONS
+// Exported functions
 function includeLanguage(name, language_list)
 {
 	var file_version = getFileVersion(['lang', language_list[0], name]);
 	
 	if(file_version != null)
 	{
-		// If file exists, load it through ajax
+		// When the file exists, request it through AJAX
 		var xhr = new XMLHttpRequest();
 		xhr.onreadystatechange = function(){
 			if(xhr.readyState == 4)
 			{
 				if(xhr.status == 200)
 				{
-					// When file is loaded, merge it with current language data
+					// Once the file loads, merge its data into the current language
 					var new_lang = JSON.parse(xhr.responseText);
 					for(var key in new_lang)
 					{
 						lang[key] = new_lang[key];
 					}
 					
-					// And mark it as loaded
+					// Then mark it as loaded
 					Languages.complete(name);
 				}
 				else
 				{
 					if(language_list.length > 1)
 					{
-						// If not loaded but other languages available : fall back
+						// If loading failed and other languages remain, fall back to one
 						includeLanguage(name, language_list.slice(1));
 					}
 					else
@@ -125,11 +125,11 @@ function includeLanguage(name, language_list)
 	}
 	else
 	{
-		// Language file cannot be found in current language
+		// The file doesn't exist in this language
 		
 		if(language_list.length > 1)
 		{
-			// But other languages available : fall back
+			// Fall back when other languages remain
 			includeLanguage(name, language_list.slice(1));
 		}
 		else
@@ -139,7 +139,7 @@ function includeLanguage(name, language_list)
 	}
 }
 
-// Load a raw language string
+// Read a raw language string
 function l(str)
 {
 	if(lang[str])
@@ -153,7 +153,7 @@ function l(str)
 	}
 }
 
-// Load a language string and perform locale variable replacement
+// Load a translated string and substitute locale variables
 function lr(str, localevars)
 {
 	return l(str).replace(/<(\w+)>/g, function(match, name)
@@ -162,7 +162,7 @@ function lr(str, localevars)
 	});
 }
 
-// Translate a node and all of its children
+// Translate a node and every child element
 function translateNode(node)
 {
 	function getTranslation(node, string_name)
@@ -177,25 +177,25 @@ function translateNode(node)
 	
 	if(string_name = node.getAttribute('data-locale-content'))
 	{
-		//Translate the content of the element
+		// Translate the element's content
 		setNodeTextContents(node, getTranslation(node, string_name));
 	}
 	
 	if(string_name = node.getAttribute('data-locale-value'))
 	{
-		//Translate value of the element
+		// Translate the element's value
 		node.value = getTranslation(node, string_name);
 	}
 	
 	if(string_name = node.getAttribute('data-locale-placeholder'))
 	{
-		//Translate placeholder of the element
+		// Translate the element's placeholder
 		node.placeholder = getTranslation(node, string_name);
 	}
 	
 	if(string_name = node.getAttribute('data-locale-before'))
 	{
-		//Translate content to be included before in CSS
+		// Translate the content inserted before the element by CSS
 		node.setAttribute('data-include-before', getTranslation(node, string_name));
 	}
 	
@@ -211,5 +211,5 @@ function translateNode(node)
 	}
 }
 
-//END OF MODULE
+// End of module
 Modules.complete('language');

@@ -1,8 +1,8 @@
-//! Commands for downloading cases and assets from AAO.
+//! Commands that download cases and assets from AAO.
 //!
-//! This module handles the high-level download pipeline, including fetching
-//! case metadata, managing download sequences, and retrying failed assets.
-//! It uses a channel-based event system to stream progress updates to the frontend.
+//! Covers the high-level download pipeline: fetching case metadata, running
+//! download sequences, and retrying failed assets. Progress updates reach
+//! the frontend as events over a Tauri channel.
 
 use std::fs;
 use tauri::ipc::Channel;
@@ -13,9 +13,9 @@ use crate::downloader;
 use crate::downloader::asset_downloader::DownloadEvent;
 use crate::error::AppError;
 
-/// Cancel the current in-progress download or sequence.
+/// Cancel the download or sequence currently in progress.
 ///
-/// Sets a shared atomic flag that the download pipeline checks periodically.
+/// Sets a shared atomic flag that the download pipeline polls between steps.
 #[tauri::command]
 pub fn cancel_download(paths: State<'_, AppPaths>) -> Result<(), AppError> {
     paths.cancellation.cancel();
@@ -23,18 +23,18 @@ pub fn cancel_download(paths: State<'_, AppPaths>) -> Result<(), AppError> {
     Ok(())
 }
 
-/// Fetch case metadata and sequence information without downloading any assets.
+/// Fetch case metadata and sequence info without downloading assets.
 ///
-/// This is used by the frontend to display case details and "what's inside"
+/// The frontend uses this to show case details and a "what's inside" preview
 /// before the user commits to a full download.
 ///
 /// # Arguments
 ///
-/// * `case_id` - The AAO case ID to fetch.
+/// * `case_id` - AAO case ID to fetch.
 ///
 /// # Returns
 ///
-/// A `CaseInfo` object containing title, author, and sequence parts.
+/// A `CaseInfo` object with the title, author, and sequence parts.
 #[tauri::command]
 pub async fn fetch_case_info(
     paths: State<'_, AppPaths>,
@@ -45,19 +45,19 @@ pub async fn fetch_case_info(
     Ok(fetched.case_info)
 }
 
-/// Download a sequence of cases in order.
+/// Download a case sequence in order.
 ///
-/// Cases already present on disk are skipped. Progress events are emitted
-/// for each part of the sequence and for individual asset downloads.
+/// Cases already on disk are skipped. Progress events go out for every part
+/// in the sequence and for each asset download.
 ///
 /// # Arguments
 ///
-/// * `case_ids` - A list of AAO case IDs in the sequence.
-/// * `on_event` - A Tauri IPC channel to stream `DownloadEvent`s to the UI.
+/// * `case_ids` - AAO case IDs that make up the sequence.
+/// * `on_event` - Tauri IPC channel that streams `DownloadEvent`s to the UI.
 ///
 /// # Returns
 ///
-/// A list of `CaseManifest`s for all successfully downloaded cases in the sequence.
+/// A list of `CaseManifest`s for every case downloaded successfully in the sequence.
 #[tauri::command]
 pub async fn download_sequence(
     paths: State<'_, AppPaths>,
@@ -75,15 +75,15 @@ pub async fn download_sequence(
     let total_parts = case_ids.len();
     let mut manifests = Vec::new();
 
-    // Fetch site paths once (static config, same for all parts)
+    // Fetch site paths once; this static config applies to every part.
     let site_paths = downloader::site_paths::fetch_site_paths_cached(&client).await?;
 
-    // Open dedup index once for the whole sequence. Reopening per-part causes
-    // concurrent redb::Database instances on the same file, which corrupts mmap on Android.
+    // Open the dedup index once per sequence. Reopening it for each part creates
+    // concurrent redb::Database instances on one file, which corrupts mmap on Android.
     let dedup_index = paths.dedup_index.clone();
 
     for (idx, &case_id) in case_ids.iter().enumerate() {
-        // Check if already downloaded
+        // Skip cases that are already downloaded.
         let case_dir = data_dir.join("case").join(case_id.to_string());
         if case_dir.join("manifest.json").exists() {
             log::debug!("Sequence: part {}/{} (case {}) already downloaded, skipping", idx + 1, total_parts, case_id);
@@ -98,12 +98,12 @@ pub async fn download_sequence(
                     continue;
                 }
                 Err(_) => {
-                    // Manifest unreadable, re-download
+                    // Manifest couldn't be read, so download again.
                 }
             }
         }
 
-        // Emit sequence progress
+        // Send sequence progress.
         let _ = on_event.send(DownloadEvent::SequenceProgress {
             current_part: idx + 1,
             total_parts,
@@ -115,7 +115,7 @@ pub async fn download_sequence(
             dedup_index.as_deref(), &on_event, concurrency, &cancellation, snapshot,
         ).await?;
 
-        // Update sequence progress with actual title
+        // Update sequence progress with the case's real title.
         let _ = on_event.send(DownloadEvent::SequenceProgress {
             current_part: idx + 1,
             total_parts,
@@ -125,7 +125,7 @@ pub async fn download_sequence(
         manifests.push(manifest);
     }
 
-    // Send final finished event for the whole sequence
+    // Send the final finished event for the sequence.
     let total_downloaded: usize = manifests.iter().map(|m| m.assets.total_downloaded).sum();
     let total_bytes: u64 = manifests.iter().map(|m| m.assets.total_size_bytes).sum();
     let total_failed: usize = manifests.iter().map(|m| m.failed_assets.len()).sum();
@@ -139,19 +139,19 @@ pub async fn download_sequence(
     Ok(manifests)
 }
 
-/// Download a single case and all its required assets.
+/// Download one case along with every asset it requires.
 ///
-/// This executes the full pipeline: fetch metadata → extract asset URLs →
-/// download assets (with de-duplication) → generate manifest.
+/// Runs the whole pipeline: fetch metadata, extract asset URLs, download
+/// assets with deduplication, then write the manifest.
 ///
 /// # Arguments
 ///
-/// * `case_id` - The AAO case ID to download.
-/// * `on_event` - A Tauri IPC channel for real-time progress updates.
+/// * `case_id` - AAO case ID to download.
+/// * `on_event` - Tauri IPC channel for live progress updates.
 ///
 /// # Returns
 ///
-/// The `CaseManifest` for the newly downloaded case.
+/// The `CaseManifest` for the downloaded case.
 #[tauri::command]
 pub async fn download_case(
     paths: State<'_, AppPaths>,
@@ -175,19 +175,19 @@ pub async fn download_case(
     ).await?)
 }
 
-/// Re-attempt downloading any assets that failed during a previous download attempt.
+/// Retry assets that failed during an earlier download attempt.
 ///
-/// Reads the case's manifest to identify failed assets, then runs the download
-/// pipeline for those specific assets. If successful, the manifest is updated.
+/// Reads the case manifest to find failed assets, then runs the download
+/// pipeline for just those entries. A successful retry updates the manifest.
 ///
 /// # Arguments
 ///
-/// * `case_id` - The ID of the case to fix.
-/// * `on_event` - A Tauri IPC channel for progress updates.
+/// * `case_id` - ID of the case to repair.
+/// * `on_event` - Tauri IPC channel for progress updates.
 ///
 /// # Errors
 ///
-/// Returns an error if the case is not found or if the AAO website is unreachable.
+/// Returns an error if the case is missing or the AAO website can't be reached.
 #[tauri::command]
 pub async fn retry_failed_assets(
     paths: State<'_, AppPaths>,
@@ -214,7 +214,7 @@ pub async fn retry_failed_assets(
 
     log::info!("Retrying {} failed assets for case {}", manifest.failed_assets.len(), case_id);
 
-    // Convert failed assets back to AssetRef for re-download
+    // Convert failed assets back into AssetRef values for re-download.
     let assets_to_retry: Vec<downloader::AssetRef> = manifest
         .failed_assets
         .iter()
@@ -225,12 +225,12 @@ pub async fn retry_failed_assets(
             local_path: if f.local_path.starts_with("defaults/") {
                 f.local_path.clone()
             } else {
-                String::new() // External assets get rehashed
+                String::new() // External assets are rehashed.
             },
         })
         .collect();
 
-    // Check if aaonline.fr is reachable; if not, skip aaonline URLs to avoid noise
+    // Check aaonline.fr reachability; when it's down, skip aaonline URLs to cut noise.
     let mut assets_to_retry = assets_to_retry;
     let aaonline_up = downloader::case_fetcher::is_aaonline_reachable(&client).await;
     if !aaonline_up {
@@ -257,19 +257,19 @@ pub async fn retry_failed_assets(
     )
     .await?;
 
-    // Merge newly downloaded assets into manifest
+    // Merge newly downloaded assets into the manifest.
     for asset in &result.downloaded {
         manifest.asset_map.insert(asset.original_url.clone(), asset.local_path.clone());
     }
 
-    // Update failed list to only those that still failed
+    // Keep only the assets that failed again.
     manifest.failed_assets = result.failed;
 
-    // Update asset counts
+    // Refresh the asset counts.
     manifest.assets.total_downloaded = manifest.asset_map.len();
     manifest.assets.total_size_bytes += result.downloaded.iter().map(|a| a.size).sum::<u64>();
 
-    // Rewrite external URLs in trial_data for newly successful external downloads
+    // Rewrite trial_data URLs for external downloads that just succeeded.
     let new_externals: Vec<_> = result.downloaded.iter()
         .filter(|a| a.local_path.starts_with("assets/"))
         .cloned()
@@ -286,7 +286,7 @@ pub async fn retry_failed_assets(
         }
     }
 
-    // Save updated manifest
+    // Write the updated manifest.
     downloader::manifest::write_manifest(&manifest, &case_dir)?;
 
     log::info!(
@@ -298,20 +298,20 @@ pub async fn retry_failed_assets(
     Ok(manifest)
 }
 
-/// Update an existing case by re-fetching its data from AAO.
+/// Update an existing case by fetching its data from AAO again.
 ///
-/// This is used to sync local cases with updates made on the AAO website.
+/// Keeps local cases in sync with changes made on the AAO website.
 ///
 /// # Arguments
 ///
-/// * `case_id` - The ID of the case to update.
-/// * `redownload_assets` - If true, all assets are re-downloaded even if they exist.
-///   If false, only newly added assets in the updated trial data are downloaded.
-/// * `on_event` - A Tauri IPC channel for progress updates.
+/// * `case_id` - ID of the case to update.
+/// * `redownload_assets` - When true, every asset is downloaded again even if it
+///   exists. When false, only newly added assets in the updated trial data are downloaded.
+/// * `on_event` - Tauri IPC channel for progress updates.
 ///
 /// # Returns
 ///
-/// The updated `CaseManifest`.
+/// The case's updated `CaseManifest`.
 #[tauri::command]
 pub async fn update_case(
     paths: State<'_, AppPaths>,
@@ -332,32 +332,32 @@ pub async fn update_case(
         return Err(format!("Case {} not found", case_id).into());
     }
 
-    // Read old manifest to know what we already have
+    // Read the old manifest to see what's already on hand.
     let old_manifest = downloader::manifest::read_manifest(&case_dir)?;
 
-    // 1. Fetch site paths
+    // 1. Fetch site paths.
     log::debug!("Update: fetching site paths...");
     let site_paths = downloader::site_paths::fetch_site_paths_cached(&client).await?;
 
-    // 2. Fetch case data
-    // 2. Fetch case data — fresh, never from the cache: update exists for freshness
+    // 2. Fetch case data.
+    // Always fresh, never cached: update exists to pick up fresh data
     log::debug!("Update: fetching case {} data...", case_id);
     let (case_info, trial_data, info_json, _data_json) =
         downloader::case_fetcher::fetch_case(&client, case_id).await?;
 
-    // 3. Save updated trial_info.json
+    // 3. Save the updated trial_info.json.
     downloader::pipeline::save_trial_info(&case_dir, &info_json)?;
 
-    // 4. Extract and classify asset URLs from new trial data
+    // 4. Extract and classify asset URLs from the new trial data.
     let assets = downloader::pipeline::extract_all_assets(&trial_data, &site_paths, &engine_dir);
     let total_assets = assets.len();
     let (case_specific, shared) = downloader::asset_resolver::classify_assets(assets);
     let case_specific_count = case_specific.len();
     let shared_count = shared.len();
 
-    // 5. Filter what to download based on mode
+    // 5. Pick what to download based on the mode.
     let to_download = if redownload_assets {
-        // Full update: download all case-specific + missing defaults
+        // Full update: download all case-specific assets and missing defaults.
         let missing_defaults: Vec<_> = shared
             .into_iter()
             .filter(|a| !a.local_path.is_empty() && !downloader::vfs::asset_exists(&data_dir, &a.local_path))
@@ -366,22 +366,22 @@ pub async fn update_case(
         all.extend(missing_defaults);
         all
     } else {
-        // Script-only update: download only NEW assets not already on disk or in manifest
+        // Script-only update: fetch only new assets that aren't on disk or in the manifest.
         let mut new_assets = Vec::new();
 
         for asset in case_specific {
-            // Skip if URL is already in the old asset_map (already downloaded before)
+            // Skip URLs already present in the old asset_map, which were downloaded before.
             if old_manifest.asset_map.contains_key(&asset.url) {
                 continue;
             }
-            // For internal assets with a local_path, also check if file exists on disk
+            // Internal assets with a local_path also need a disk existence check.
             if !asset.local_path.is_empty() && downloader::vfs::asset_exists(&data_dir, &asset.local_path) {
                 continue;
             }
             new_assets.push(asset);
         }
 
-        // Shared/default: only download if missing from disk
+        // Shared defaults: download only when missing from disk.
         let missing_defaults: Vec<_> = shared
             .into_iter()
             .filter(|a| !a.local_path.is_empty() && !downloader::vfs::asset_exists(&data_dir, &a.local_path))
@@ -397,7 +397,7 @@ pub async fn update_case(
         to_download.len()
     );
 
-    // 6. Download assets
+    // 6. Download assets.
     let dedup_index = paths.dedup_index.clone();
     let result = downloader::asset_downloader::download_assets(
         &client,
@@ -412,21 +412,21 @@ pub async fn update_case(
     )
     .await?;
 
-    // 7. Build updated asset_map: start from old map, add/overwrite new downloads
+    // 7. Build the updated asset_map from the old map, adding or replacing new downloads.
     let mut asset_map = if redownload_assets {
-        // Full update: start fresh
+        // Full update: begin with an empty map.
         std::collections::HashMap::new()
     } else {
-        // Script-only: keep existing mappings
+        // Script-only: keep the existing mappings.
         old_manifest.asset_map.clone()
     };
     for asset in &result.downloaded {
         asset_map.insert(asset.original_url.clone(), asset.local_path.clone());
     }
 
-    // 8. Rewrite external URLs in trial_data (already parsed) then save compact
+    // 8. Rewrite external URLs in the already-parsed trial_data, then save it compact.
     let mut data_value = trial_data;
-    // Rewrite using ALL known asset mappings (old + new)
+    // Rewrite using every known asset mapping, old and new.
     let all_downloaded: Vec<downloader::asset_downloader::DownloadedAsset> = asset_map
         .iter()
         .filter(|(_, v)| v.starts_with("assets/"))
@@ -440,7 +440,7 @@ pub async fn update_case(
     downloader::asset_resolver::rewrite_external_urls(&mut data_value, case_id, &all_downloaded);
     downloader::pipeline::write_trial_data(&case_dir, &data_value)?;
 
-    // 9. Build and save manifest
+    // 9. Build and save the manifest.
     let total_bytes: u64 = if redownload_assets {
         result.downloaded.iter().map(|a| a.size).sum()
     } else {

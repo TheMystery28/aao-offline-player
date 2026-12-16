@@ -1,11 +1,11 @@
 "use strict";
 /**
- * Module system regression tests (EXHAUSTIVE).
+ * Exhaustive regression tests for the module system.
  */
 function testModules() {
 	TestHarness.suite('Modules');
 
-	// Core object exists
+	// The core Modules object is present
 	TestHarness.assertDefined(Modules, 'Modules global object exists');
 	TestHarness.assertType(Modules.load, 'function', 'Modules.load is a function');
 	TestHarness.assertType(Modules.complete, 'function', 'Modules.complete is a function');
@@ -15,7 +15,7 @@ function testModules() {
 	TestHarness.assertType(Modules.depending_on, 'object', 'Modules.depending_on is an object');
 	TestHarness.assertType(Modules.callbacks, 'object', 'Modules.callbacks is an object');
 
-	// Every expected module name is in request_list with status 3 (operational)
+	// Each expected module name appears in request_list with status 3 (operational)
 	var expectedModules = [
 		'nodes', 'events', 'objects', 'objects_model', 'objects_diff',
 		'trial', 'trial_data', 'trial_object_model',
@@ -42,18 +42,18 @@ function testModules() {
 		);
 	}
 
-	// Pseudo-modules
+	// Pseudo-modules report the same status
 	TestHarness.assertEqual(Modules.request_list['dom_loaded'], 3, 'dom_loaded pseudo-module is status 3');
 	TestHarness.assertEqual(Modules.request_list['page_loaded'], 3, 'page_loaded pseudo-module is status 3');
 
-	// Modules.request for an already-loaded module returns true
+	// Modules.request returns true for a module that already loaded
 	TestHarness.assertEqual(Modules.request('nodes'), true, 'Modules.request for already-loaded module returns true');
 
-	// Modules.request for an already-loaded module with callback fires callback immediately
+	// With a callback, Modules.request fires it immediately for an already-loaded module
 	var callbackFired = false;
 	Modules.request('nodes', function() { callbackFired = true; });
 	TestHarness.assert(callbackFired, 'Modules.request with callback for loaded module fires callback immediately');
 
-	// includeScript is a function
+	// includeScript is defined
 	TestHarness.assertType(includeScript, 'function', 'includeScript is a function');
 }

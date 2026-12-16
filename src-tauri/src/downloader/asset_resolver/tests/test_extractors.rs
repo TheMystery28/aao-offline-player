@@ -160,7 +160,7 @@ fn test_extract_deduplicates() {
     assert_eq!(icons.len(), 1);
 }
 
-// --- classify_assets ---
+// --- classify_assets tests ---
 
 #[test]
 fn test_classify_assets() {
@@ -212,7 +212,7 @@ fn test_filter_skips_existing_defaults() {
     assert_eq!(missing[0].local_path, "defaults/voices/voice_singleblip_2.opus");
 }
 
-// --- psyche locks ---
+// --- Psyche lock assets ---
 
 #[test]
 fn test_extract_psyche_locks() {
@@ -244,7 +244,7 @@ fn test_extract_no_psyche_locks_when_absent() {
     assert_eq!(locks.len(), 0);
 }
 
-// --- foreground objects ---
+// --- Foreground objects ---
 
 #[test]
 fn test_extract_foreground_objects() {
@@ -262,7 +262,7 @@ fn test_extract_foreground_objects() {
     assert!(fg[0].local_path.is_empty());
 }
 
-// --- sanitize_path applied to internal asset local_path ---
+// --- sanitize_path applied to the local_path of internal assets ---
 
 #[test]
 fn test_internal_music_with_colon_gets_sanitized_local_path() {
@@ -279,7 +279,7 @@ fn test_internal_music_with_colon_gets_sanitized_local_path() {
     assert!(music[0].url.contains("Investigations%20:%20Miles"));
 }
 
-// --- default sprite paths ---
+// --- Default sprite path format ---
 
 #[test]
 fn test_default_sprite_paths_correct_format() {
@@ -302,7 +302,7 @@ fn test_default_sprite_paths_correct_format() {
     assert!(still[0].is_default);
 }
 
-// --- multiple sprites from same character ---
+// --- Several sprites from the same character ---
 
 #[test]
 fn test_extract_multiple_sprites_same_character() {
@@ -323,7 +323,7 @@ fn test_extract_multiple_sprites_same_character() {
     assert!(paths.contains(&"defaults/images/chars/Phoenix/3.gif"));
 }
 
-// --- sprite extraction edge cases ---
+// --- Sprite extraction edge cases ---
 
 #[test]
 fn test_extract_sprites_skips_inconnu_base() {
@@ -454,7 +454,7 @@ fn test_extract_empty_trial_data() {
     assert_eq!(voices.len(), 9, "Should still have 3 voice IDs x 3 formats = 9 voice assets");
 }
 
-// --- phantom sprite bounds checking ---
+// --- Bounds checks on phantom sprite numbers ---
 
 #[test]
 fn test_extract_sprites_skips_out_of_range_default_sprite() {
@@ -508,7 +508,7 @@ fn test_extract_sprites_skips_unknown_base_not_in_profiles_nb() {
         default_sprites.len());
 }
 
-// --- custom sprite shadowing default sprite (same URL) ---
+// --- Custom sprite shadowing a default sprite (same URL) ---
 
 #[test]
 fn test_custom_sprite_same_url_as_default_gets_default_path() {

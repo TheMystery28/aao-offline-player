@@ -1,7 +1,7 @@
-//! Commands for managing AAO player plugins.
+//! Commands that manage AAO player plugins.
 //!
-//! Plugins are custom JavaScript files that extend the engine's functionality.
-//! They can be scoped to specific cases, collections, or applied globally.
+//! Plugins are custom JavaScript files that extend the engine. Their scope
+//! can be a specific case, a collection, or global.
 
 use std::fs;
 use tauri::State;
@@ -10,13 +10,13 @@ use crate::app_state::AppPaths;
 use crate::error::AppError;
 use crate::importer;
 
-/// Import a `.aaoplug` plugin file and associate it with specific cases.
+/// Import a `.aaoplug` file and associate it with specific cases.
 ///
 /// # Arguments
 ///
 /// * `source_path` - Path to the `.aaoplug` file.
-/// * `target_case_ids` - List of case IDs this plugin should be active for.
-/// * `origin` - The source of the plugin (e.g., "case", "global").
+/// * `target_case_ids` - Case IDs where this plugin should be active.
+/// * `origin` - Where the plugin came from, such as "case" or "global".
 #[tauri::command]
 pub async fn import_plugin(
     paths: State<'_, AppPaths>,
@@ -31,7 +31,7 @@ pub async fn import_plugin(
     Ok(importer::import_aaoplug(&path, &target_case_ids, &data_dir, &client, &origin).await?)
 }
 
-/// Import a .aaoplug ZIP as a global plugin (backward compat — delegates to import_plugin).
+/// Import a .aaoplug ZIP as a global plugin. Backward-compatible wrapper around import_plugin.
 #[tauri::command]
 pub async fn import_aaoplug_global(
     paths: State<'_, AppPaths>,
@@ -43,7 +43,7 @@ pub async fn import_aaoplug_global(
     Ok(importer::import_aaoplug(&path, &[], &data_dir, &client, "global").await?)
 }
 
-/// Attach raw plugin JS code with scoped activation.
+/// Attach raw plugin JS code with scope-based activation.
 #[tauri::command]
 pub async fn attach_plugin_code(
     paths: State<'_, AppPaths>,
@@ -58,7 +58,7 @@ pub async fn attach_plugin_code(
     Ok(importer::attach_plugin_code(&code, &filename, &target_case_ids, &data_dir, &client, &origin).await?)
 }
 
-/// Attach raw plugin code as a global plugin (backward compat — delegates to attach_plugin_code).
+/// Attach raw plugin code as a global plugin. Backward-compatible wrapper around attach_plugin_code.
 #[tauri::command]
 pub async fn attach_global_plugin_code(
     paths: State<'_, AppPaths>,
@@ -70,10 +70,9 @@ pub async fn attach_global_plugin_code(
     Ok(importer::attach_plugin_code(&code, &filename, &[], &data_dir, &client, "global").await?)
 }
 
-/// List all plugins currently active for a specific case.
+/// List every plugin active for one case.
 ///
-/// This includes both case-specific plugins and global plugins that apply
-/// to the given case.
+/// Includes case-specific plugins plus any global plugins that apply to the case.
 #[tauri::command]
 pub fn list_plugins(
     paths: State<'_, AppPaths>,
@@ -83,10 +82,10 @@ pub fn list_plugins(
     Ok(importer::list_plugins(case_id, data_dir)?)
 }
 
-/// Remove a plugin's association with a case.
+/// Unlink a plugin from a case.
 ///
-/// If no other cases or global scopes use this plugin, the plugin file
-/// and its assets are deleted from disk.
+/// When no other case or global scope uses the plugin, its file and assets
+/// are deleted from disk.
 #[tauri::command]
 pub fn remove_plugin(
     paths: State<'_, AppPaths>,
@@ -97,7 +96,7 @@ pub fn remove_plugin(
     Ok(importer::remove_plugin(case_id, &filename, data_dir)?)
 }
 
-/// Toggle a plugin for a case (backward compat — delegates to toggle_plugin_for_scope).
+/// Toggle a plugin for a case. Backward-compatible wrapper around toggle_plugin_for_scope.
 #[tauri::command]
 pub fn toggle_plugin(
     paths: State<'_, AppPaths>,
@@ -109,7 +108,7 @@ pub fn toggle_plugin(
     Ok(importer::toggle_plugin(case_id, &filename, enabled, data_dir)?)
 }
 
-/// List all plugins registered in the global plugin manifest.
+/// List every plugin registered in the global plugin manifest.
 #[tauri::command]
 pub fn list_global_plugins(
     paths: State<'_, AppPaths>,
@@ -118,9 +117,9 @@ pub fn list_global_plugins(
     Ok(importer::list_global_plugins(data_dir)?)
 }
 
-/// Remove a global plugin and all its associations from the app.
+/// Remove a global plugin and all of its associations.
 ///
-/// This deletes the plugin file, its assets, and removes it from the
+/// Deletes the plugin file and its assets, then drops the entry from the
 /// global manifest.
 #[tauri::command]
 pub fn remove_global_plugin(
@@ -135,7 +134,7 @@ pub fn remove_global_plugin(
     Ok(())
 }
 
-/// Toggle a global plugin (backward compat — sets scope.all).
+/// Toggle a global plugin. Backward-compatible wrapper that sets scope.all.
 #[tauri::command]
 pub fn toggle_global_plugin(
     paths: State<'_, AppPaths>,
@@ -146,7 +145,7 @@ pub fn toggle_global_plugin(
     Ok(importer::toggle_plugin_for_scope(&filename, "global", "", enabled, data_dir)?)
 }
 
-/// Toggle a plugin for a specific scope.
+/// Toggle a plugin within a given scope.
 #[tauri::command]
 pub fn toggle_plugin_for_scope(
     paths: State<'_, AppPaths>,
@@ -159,7 +158,7 @@ pub fn toggle_plugin_for_scope(
     Ok(importer::toggle_plugin_for_scope(&filename, &scope_type, &scope_key, enabled, data_dir)?)
 }
 
-/// Check for duplicate plugin code.
+/// Look for duplicate plugin code.
 #[tauri::command]
 pub fn check_plugin_duplicate(
     paths: State<'_, AppPaths>,
@@ -169,7 +168,7 @@ pub fn check_plugin_duplicate(
     Ok(importer::check_plugin_duplicate(&code, data_dir))
 }
 
-/// Set params for a plugin at a specific cascade level.
+/// Set plugin params at a specific cascade level.
 #[tauri::command]
 pub fn set_global_plugin_params(
     paths: State<'_, AppPaths>,
@@ -182,7 +181,7 @@ pub fn set_global_plugin_params(
     Ok(importer::set_global_plugin_params(&filename, &level, &key, &params, data_dir)?)
 }
 
-/// Get all param overrides for a plugin.
+/// Get every param override for a plugin.
 #[tauri::command]
 pub fn get_plugin_params(
     paths: State<'_, AppPaths>,
@@ -191,7 +190,7 @@ pub fn get_plugin_params(
     Ok(importer::get_plugin_params(&filename, &paths.data_dir)?)
 }
 
-/// Get param descriptors for a plugin.
+/// Get a plugin's param descriptors.
 #[tauri::command]
 pub fn get_plugin_descriptors(
     paths: State<'_, AppPaths>,
@@ -200,7 +199,7 @@ pub fn get_plugin_descriptors(
     Ok(importer::get_plugin_descriptors(&filename, &paths.data_dir)?)
 }
 
-/// Export a case's plugins as a .aaoplug file.
+/// Export a case's plugins into a .aaoplug file.
 #[tauri::command]
 pub async fn export_case_plugins(
     paths: State<'_, AppPaths>,

@@ -2,7 +2,7 @@ use super::*;
 use std::io;
 use crate::error::AppError;
 
-/// Sync wrapper for attach_plugin_code in tests.
+/// Synchronous wrapper around attach_plugin_code for tests.
 fn attach_plugin_code_sync(code: &str, filename: &str, case_ids: &[u32], engine_dir: &std::path::Path) -> Result<Vec<u32>, AppError> {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let client = reqwest::Client::new();
@@ -22,7 +22,7 @@ fn test_export_aaosave_basic() {
     let size = export_aaosave(&[50001], &saves, false, &dest, engine_dir).unwrap();
     assert!(size > 0);
 
-    // Verify ZIP contents
+    // Check what went into the ZIP
     let file = std::fs::File::open(&dest).unwrap();
     let mut archive = zip::ZipArchive::new(file).unwrap();
     assert!(archive.by_name("saves.json").is_ok());
@@ -69,7 +69,7 @@ fn test_import_aaosave_basic() {
     let dir = tempfile::tempdir().unwrap();
     let engine_dir = dir.path();
 
-    // Create a .aaosave manually
+    // Build a .aaosave by hand
     let dest = engine_dir.join("import_test.aaosave");
     let file = std::fs::File::create(&dest).unwrap();
     let mut zip = zip::ZipWriter::new(file);
@@ -95,7 +95,7 @@ fn test_import_aaosave_with_plugins() {
     let engine_dir = dir.path();
     let case_dir = create_test_case_for_save(engine_dir, 60002);
 
-    // Create .aaosave with plugins
+    // Build a .aaosave that carries plugins
     let dest = engine_dir.join("plug_import.aaosave");
     let file = std::fs::File::create(&dest).unwrap();
     let mut zip = zip::ZipWriter::new(file);
@@ -156,18 +156,18 @@ fn test_export_import_aaosave_roundtrip() {
     let dest = engine_dir.join("roundtrip.aaosave");
     export_aaosave(&[70001], &saves, true, &dest, engine_dir).unwrap();
 
-    // Import into a fresh engine dir with the same case
+    // Import into a fresh engine dir that has the same case
     let dir2 = tempfile::tempdir().unwrap();
     let engine_dir2 = dir2.path();
     create_test_case_for_save(engine_dir2, 70001);
 
     let result = import_aaosave(&dest, engine_dir2).unwrap();
 
-    // Saves preserved
+    // Saves come through intact
     assert_eq!(result.saves["70001"]["1000"], "{\"trial_id\":70001,\"frame\":5}");
     assert_eq!(result.saves["70001"]["2000"], "{\"trial_id\":70001,\"frame\":10}");
 
-    // Plugins installed
+    // Plugins get installed
     assert_eq!(result.plugins_installed, vec![70001]);
     let case_dir2 = engine_dir2.join("case/70001");
     assert!(case_dir2.join("plugins/rt.js").exists());

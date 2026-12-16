@@ -1,27 +1,27 @@
 "use strict";
 /*
-Ace Attorney Online - Psyche locks display engine
+Ace Attorney Online - Psyche lock display engine
 
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'display_engine_locks',
 	dependencies : ['display_engine_globals', 'events', 'objects'],
 	init : function() {}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 
-//EXPORTED VARIABLES
+// Exported variables
 
-//EXPORTED FUNCTIONS
+// Exported functions
 function LocksDisplay()
 {
 	var self = this;
 	
-	// DOM structure
-	self.render = document.createElement('div'); // Parent element to be included in the page
+	// DOM layout
+	self.render = document.createElement('div'); // Root element that gets added to the page
 	addClass(self.render, 'display_engine_locks');
 	
 	self.graphics_chains = document.createElement('div');
@@ -29,10 +29,10 @@ function LocksDisplay()
 	self.graphics_locks = document.createElement('div');
 	self.render.appendChild(self.graphics_locks);
 	
-	self.current_locks_dialogue_desc = null; // Descriptor for the dialogue of the current locks
-	self.displayed_locks = new Array(); // Data about the displayed locks
+	self.current_locks_dialogue_desc = null; // Dialogue descriptor for the locks on screen
+	self.displayed_locks = new Array(); // Records for the displayed locks
 	
-	// Set the locks from given data
+	// Show locks from the supplied data
 	self.showLocks = function(dialogue_descriptor, locks_to_display)
 	{
 		emptyNode(self.graphics_chains);
@@ -65,7 +65,7 @@ function LocksDisplay()
 				broken: false
 			}));
 			
-			// If lock already broken (eg when restoring state save) perform breakLock immediately
+			// If a lock is already broken (for example when restoring a save state), break it immediately
 			if(('broken' in locks_to_display[i]) && locks_to_display[i].broken)
 			{
 				self.breakLock(dialogue_descriptor, locks_to_display[i].id);
@@ -73,17 +73,17 @@ function LocksDisplay()
 		}
 	};
 	
-	// Break a lock
+	// Break one lock
 	self.breakLock = function(dialogue_descriptor, lock_id)
 	{
 		if(objCompare(self.current_locks_dialogue_desc, dialogue_descriptor))
 		{
-			// Only work if for the currently displayed locks - do nothing otherwise
+			// Act only for the locks currently on screen; do nothing otherwise
 			
 			var lock_data;
 			if(lock_id == 0)
 			{
-				// Auto mode : search for first unbroken lock
+				// Auto mode: find the first unbroken lock
 				var index = 0;
 				while(index < self.displayed_locks.length && self.displayed_locks[index].broken)
 				{
@@ -93,7 +93,7 @@ function LocksDisplay()
 			}
 			else
 			{
-				// Search for lock of given id
+				// Find the lock with the given id
 				var index = 0;
 				while(index < self.displayed_locks.length && self.displayed_locks[index].id != lock_id)
 				{
@@ -104,24 +104,24 @@ function LocksDisplay()
 			
 			if(lock_data && !lock_data.broken)
 			{
-				// Only act if lock not broken yet
+				// Act only when the lock is still unbroken
 				
-				// Generate breaking lock animation
+				// Create the breaking lock animation
 				var new_lock = generateImageElement(cfg.picture_dir + cfg.locks_subdir + lock_data.type + '_explodes.gif?id=' + lock_data.id);
 				new_lock.style.left = (lock_data.x - 256) + 'px';
 				new_lock.style.top = (lock_data.y - 192) + 'px';
 				
-				// Replace the picture
+				// Swap in the replacement image
 				self.graphics_locks.replaceChild(new_lock, lock_data.graphic_lock);
 				lock_data.graphic_lock = new_lock;
 				
-				// Note down lock as broken
+				// Record the lock as broken
 				lock_data.broken = true;
 			}
 		}
 	};
 	
-	// Hide all locks
+	// Hide every lock
 	self.hideLocks = function(animate)
 	{
 		emptyNode(self.graphics_locks);
@@ -147,13 +147,13 @@ function LocksDisplay()
 		self.current_locks_dialogue_desc = null;
 	};
 	
-	// Export and restore state of locks display engine.
+	// Export and restore the lock display state.
 	Object.defineProperty(self, 'state', {
 		get: function()
 		{
 			return {
 				current_locks_dialogue_desc: self.current_locks_dialogue_desc,
-				// Remove links to physical objects from descriptors.
+				// Strip references to physical objects from the descriptors.
 				displayed_locks: self.displayed_locks.map(function(lock_descriptor) {
 					return {
 						id: lock_descriptor.id,
@@ -172,5 +172,5 @@ function LocksDisplay()
 	});
 }
 
-//END OF MODULE
+// End of module
 Modules.complete('display_engine_locks');

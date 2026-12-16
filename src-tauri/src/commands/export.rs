@@ -1,8 +1,8 @@
-//! Commands for exporting cases and sequences to external files.
+//! Commands that export cases and sequences to external files.
 //!
-//! This module handles exporting downloaded cases as `.aaocase` ZIP files,
-//! which can be shared with other users or used as backups. It also
-//! supports exporting game saves as `.aaosave` files.
+//! Exports downloaded cases as `.aaocase` ZIP archives that can be shared
+//! with other people or kept as backups, and also exports game saves as
+//! `.aaosave` files.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -15,7 +15,7 @@ use crate::downloader::asset_downloader::DownloadEvent;
 use crate::error::AppError;
 use crate::importer;
 
-/// Resolve export destination: on Android, content:// URIs need a temp file.
+/// Resolve the export destination. On Android, content:// URIs need a temp file.
 fn resolve_export_path(dest_path: &str, data_dir: &Path) -> (PathBuf, Option<String>) {
     if dest_path.starts_with("content://") {
         let temp = data_dir.join("_export_temp.aaocase");
@@ -91,8 +91,8 @@ where
 
     let export_path_for_uri = export_path.clone();
 
-    // Collect all fallible work after Started into one Result so we can
-    // route cleanly to either Finished or Error — no ? can escape silently.
+    // Gather all fallible work after Started into one Result so it routes
+    // cleanly to either Finished or Error. No ? can escape without reporting.
     let result: Result<u64, AppError> = async {
         let size = run_blocking_export(on_event.clone(), move |progress_cb| {
             f(export_path, progress_cb)
@@ -118,21 +118,21 @@ where
             Ok(size)
         }
         Err(e) => {
-            // Unblock the frontend — JS "error" handler dismisses the spinner.
+            // Unblock the frontend; the JS "error" handler dismisses the spinner.
             let _ = on_event.send(DownloadEvent::Error { message: e.to_string() });
             Err(e)
         }
     }
 }
 
-/// Export a single case as a `.aaocase` ZIP file.
+/// Export one case as a `.aaocase` ZIP file.
 ///
 /// # Arguments
 ///
-/// * `case_id` - The ID of the case to export.
-/// * `dest_path` - Local file path where the ZIP should be saved.
-/// * `saves` - (Optional) Current game saves to include in the export.
-/// * `include_plugins` - Whether to include custom plugins in the ZIP.
+/// * `case_id` - ID of the case to export.
+/// * `dest_path` - Local path where the ZIP should be saved.
+/// * `saves` - Optional current game saves to include.
+/// * `include_plugins` - Whether custom plugins go into the ZIP.
 /// * `on_event` - Progress channel for the UI.
 #[tauri::command]
 pub async fn export_case(
@@ -164,15 +164,15 @@ pub async fn export_case(
     Ok(size)
 }
 
-/// Export a sequence of cases as a single `.aaocase` ZIP file.
+/// Export a sequence of cases as one `.aaocase` ZIP file.
 ///
 /// # Arguments
 ///
-/// * `case_ids` - List of case IDs to include.
+/// * `case_ids` - Case IDs to include.
 /// * `sequence_title` - Title for the exported sequence.
 /// * `sequence_list` - JSON metadata describing the sequence order.
-/// * `dest_path` - Output ZIP path.
-/// * `saves` - (Optional) Game saves to include.
+/// * `dest_path` - Path for the output ZIP.
+/// * `saves` - Optional game saves to include.
 #[tauri::command]
 pub async fn export_sequence(
     app: tauri::AppHandle,
@@ -204,7 +204,7 @@ pub async fn export_sequence(
     .await
 }
 
-/// Export a collection of cases as a single `.aaocase` ZIP file.
+/// Export a case collection as one `.aaocase` ZIP file.
 #[tauri::command]
 pub async fn export_collection(
     paths: State<'_, AppPaths>,
@@ -247,7 +247,7 @@ pub async fn export_collection(
     Ok(size)
 }
 
-/// Export game saves for one or more cases as a `.aaosave` file.
+/// Export game saves for one or more cases into a `.aaosave` file.
 #[tauri::command]
 pub async fn export_save(
     paths: State<'_, AppPaths>,
@@ -268,8 +268,8 @@ mod tests {
     use super::*;
     use std::sync::{Arc, Mutex};
 
-    // ─── resolve_export_path ──────────────────────────────────────────────────
-    // Pure-function regression tests written BEFORE the refactoring.
+    // --- resolve_export_path ---
+    // Pure-function regression tests, written before the refactoring.
 
     #[test]
     fn test_resolve_export_path_normal_path() {
@@ -302,11 +302,11 @@ mod tests {
         assert!(uri.is_none());
     }
 
-    // ─── run_blocking_export ─────────────────────────────────────────────────
-    // TDD tests written before the commands are rewritten to use this helper.
-    // Note: tauri::test::mock_app() requires the "test" feature which is
-    // incompatible with Windows dev builds, so run_export event-sequence tests
-    // are covered by manual UI testing (Step 8 of the implementation plan).
+    // --- run_blocking_export ---
+    // TDD tests written before the commands moved to this helper.
+    // Note: tauri::test::mock_app() needs the "test" feature, which won't build
+    // in Windows dev setups, so run_export event-sequence tests depend on manual
+    // UI testing (Step 8 of the implementation plan).
 
     #[tokio::test]
     async fn test_run_blocking_export_returns_correct_size() {
@@ -364,7 +364,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_run_blocking_export_zero_progress_ok() {
-        // Closure that never calls the progress callback must still succeed.
+        // A closure that never calls the progress callback must still succeed.
         let on_event = tauri::ipc::Channel::new(|_| Ok(()));
         let result = run_blocking_export(on_event, |_cb| Ok(0u64)).await;
         assert_eq!(result.unwrap(), 0u64);

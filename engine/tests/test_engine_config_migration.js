@@ -1,27 +1,27 @@
 "use strict";
 /**
- * EngineConfig migration and pruning tests.
- * Tests that stale localStorage keys are cleaned up on load.
+ * Tests for EngineConfig migration and pruning.
+ * Checks that stale localStorage keys get cleaned up during load.
  */
 function testEngineConfigMigration() {
 	TestHarness.suite('EngineConfig Migration');
 
-	// --- pruneToDefaults prevents stale keys from reaching config ---
+	// --- pruneToDefaults keeps stale keys out of config ---
 	(function() {
 		window.localStorage.setItem('aao_engine_config', JSON.stringify({
 			display: { nightMode: true, staleKey: 'should be removed' },
 			layout: { screenScale: 1.0, nonExistent: 42 }
 		}));
 		EngineConfig._init();
-		// Stale keys should NOT be accessible via get() — pruneToDefaults strips them
-		// before merging into config.
+		// Stale keys should NOT be accessible through get(), because pruneToDefaults
+		// strips them before merging into the config.
 		TestHarness.assert(EngineConfig.get('display.staleKey') === undefined, 'pruneToDefaults: staleKey not accessible via get()');
 		TestHarness.assert(EngineConfig.get('layout.nonExistent') === undefined, 'pruneToDefaults: nonExistent not accessible via get()');
 		window.localStorage.removeItem('aao_engine_config');
 		EngineConfig._init();
 	})();
 
-	// --- migrateStorage maps old courtRecordPosition ---
+	// --- migrateStorage maps the old courtRecordPosition key ---
 	(function() {
 		window.localStorage.setItem('aao_engine_config', JSON.stringify({
 			layout: { courtRecordPosition: 'left' }
@@ -33,7 +33,7 @@ function testEngineConfigMigration() {
 		EngineConfig._init();
 	})();
 
-	// --- migrateStorage removes settingsPosition and fullWidth ---
+	// --- migrateStorage drops settingsPosition and fullWidth ---
 	(function() {
 		window.localStorage.setItem('aao_engine_config', JSON.stringify({
 			layout: { settingsPosition: 'auto', fullWidth: true }
@@ -45,7 +45,7 @@ function testEngineConfigMigration() {
 		EngineConfig._init();
 	})();
 
-	// --- pruneToDefaults preserves valid keys that ARE in defaults ---
+	// --- pruneToDefaults keeps valid keys that ARE in defaults ---
 	(function() {
 		window.localStorage.setItem('aao_engine_config', JSON.stringify({
 			display: { nightMode: false }
@@ -56,7 +56,7 @@ function testEngineConfigMigration() {
 		EngineConfig._init();
 	})();
 
-	// --- Valid config persists across _init() reload ---
+	// --- A valid config survives an _init() reload ---
 	(function() {
 		EngineConfig.set('display.nightMode', false);
 		EngineConfig._init();
@@ -65,7 +65,7 @@ function testEngineConfigMigration() {
 		EngineConfig._init();
 	})();
 
-	// --- Default values accessible for all top-level sections ---
+	// --- Defaults are available for every top-level section ---
 	(function() {
 		TestHarness.assertType(EngineConfig.get('controls'), 'object', 'Default: controls is an object');
 		TestHarness.assertType(EngineConfig.get('display'), 'object', 'Default: display is an object');
@@ -75,7 +75,7 @@ function testEngineConfigMigration() {
 		TestHarness.assertType(EngineConfig.get('theme'), 'object', 'Default: theme is an object');
 	})();
 
-	// --- Plugin namespace: set and get ---
+	// --- Setting and getting values in the plugin namespace ---
 	(function() {
 		EngineConfig.set('plugins.myPlugin.foo', 'bar');
 		TestHarness.assertEqual(EngineConfig.get('plugins.myPlugin.foo'), 'bar', 'Plugin config: set and get works');
@@ -83,18 +83,18 @@ function testEngineConfigMigration() {
 		EngineConfig._init();
 	})();
 
-	// --- Plugin namespace: survives _init() reload ---
+	// --- Plugin namespace data survives an _init() reload ---
 	(function() {
 		EngineConfig.set('plugins.testPlugin.enabled', true);
 		EngineConfig.set('plugins.testPlugin.volume', 50);
-		EngineConfig._init(); // reload
+		EngineConfig._init(); // reload the module
 		TestHarness.assertEqual(EngineConfig.get('plugins.testPlugin.enabled'), true, 'Plugin config: enabled survives reload');
 		TestHarness.assertEqual(EngineConfig.get('plugins.testPlugin.volume'), 50, 'Plugin config: volume survives reload');
 		window.localStorage.removeItem('aao_engine_config');
 		EngineConfig._init();
 	})();
 
-	// --- Non-plugin stale keys still pruned after reload with plugin data ---
+	// --- Stale non-plugin keys are still pruned after a reload that keeps plugin data ---
 	(function() {
 		window.localStorage.setItem('aao_engine_config', JSON.stringify({
 			display: { staleAgain: 'remove me' },
@@ -107,13 +107,13 @@ function testEngineConfigMigration() {
 		EngineConfig._init();
 	})();
 
-	// --- plugins key exists in defaults ---
+	// --- The defaults include a plugins key ---
 	(function() {
 		var plugins = EngineConfig.get('plugins');
 		TestHarness.assertType(plugins, 'object', 'Default: plugins is an object');
 	})();
 
-	// Cleanup
+	// Clean up after the suite
 	window.localStorage.removeItem('aao_engine_config');
 	EngineConfig._init();
 }

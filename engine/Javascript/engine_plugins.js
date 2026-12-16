@@ -1,16 +1,16 @@
 "use strict";
 /*
-Ace Attorney Online - Plugin System
+Ace Attorney Online - Plugin system
 
 Two-phase plugin lifecycle:
-1. Plugins call EnginePlugins.register() on load — stores the descriptor
-2. After player:init fires, all registered plugins get init(config, events, api) called
+1. Plugins call EnginePlugins.register() when they load, storing the descriptor
+2. After player:init fires, every registered plugin receives init(config, events, api)
 
 Plugins use the 'plugins.' namespace for config and their plugin name for events.
-ES2017 max — no import/export, no ES2018+ features.
+Targets ES2017: no import/export and no ES2018+ features.
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'engine_plugins',
 	dependencies : ['engine_events', 'engine_config'],
@@ -20,27 +20,27 @@ Modules.load(new Object({
 	}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 
 var EnginePlugins = (function() {
 	var registry = [];
 	var isReady = false;
-	var resolvedPluginData = null; // { active: [...], available: [...] } from resolved_plugins.json
+	var resolvedPluginData = null; // { active: [...], available: [...] } loaded from resolved_plugins.json
 
 	// ============================================================
-	// SECTION: Per-Plugin Tracked API Builder
+	// SECTION: Tracked API builder for each plugin
 	// ============================================================
 
 	/**
-	 * Build a per-plugin tracked API. Each plugin gets its own instance.
-	 * Tracked operations are automatically undone on destroy:
+	 * Build a tracked API instance for one plugin.
+	 * Destroy automatically undoes tracked operations:
 	 *   - api.dom.injectCSS / injectStylesheet / onMediaQuery
 	 *   - api.sound.registerSound
 	 *   - api.input.onKeyDown / onKeyUp / registerAction
 	 *   - api.timers.setInterval / setTimeout / requestAnimationFrame
 	 *   - events.on (auto-namespaced via buildTrackedEvents)
 	 *
-	 * NOT auto-tracked (requires manual destroy() if needed):
+	 * Not tracked automatically (call destroy() yourself if needed):
 	 *   - Raw DOM manipulation (appendChild, innerHTML, style changes)
 	 *   - Restoring original sounds replaced by registerSound
 	 *   - window.addEventListener or other globals not called through the API
@@ -57,7 +57,7 @@ var EnginePlugins = (function() {
 		var _eventNs = 'plugin:' + pluginName;
 
 		var api = {
-			// --- DOM manipulation ---
+			// --- DOM helpers ---
 			dom: {
 				query: function(sel) { return document.querySelector(sel); },
 				queryAll: function(sel) { return document.querySelectorAll(sel); },
@@ -114,7 +114,7 @@ var EnginePlugins = (function() {
 				}
 			},
 
-			// --- Player state & control ---
+			// --- Player state and controls ---
 			player: {
 				readFrame: function(idx) { if (typeof readFrame === 'function') readFrame(idx); },
 				proceed: function() { if (typeof proceed === 'function') proceed('click'); },
@@ -126,7 +126,7 @@ var EnginePlugins = (function() {
 				getTrialInfo: function() { return typeof trial_information !== 'undefined' ? trial_information : null; }
 			},
 
-			// --- Sound (tracked: registerSound/unloadSound) ---
+			// --- Sound (registerSound/unloadSound are tracked) ---
 			sound: {
 				playMusic: typeof playMusic === 'function' ? playMusic : function() {},
 				stopMusic: typeof stopMusic === 'function' ? stopMusic : function() {},
@@ -156,7 +156,7 @@ var EnginePlugins = (function() {
 				}
 			},
 
-			// --- Court record ---
+			// --- Court record access ---
 			courtRecord: {
 				setHidden: typeof setCrElementHidden === 'function' ? setCrElementHidden : function() {},
 				refresh: typeof refreshCrElements === 'function' ? refreshCrElements : function() {},
@@ -165,7 +165,7 @@ var EnginePlugins = (function() {
 				}
 			},
 
-			// --- Custom input actions (tracked) ---
+			// --- Custom input actions (auto-tracked) ---
 			input: {
 				registerAction: function(actionName, handler) {
 					var wrapper = function(data) {
@@ -198,8 +198,8 @@ var EnginePlugins = (function() {
 					}
 				},
 				/**
-				 * Register a control binding in the InputRegistry for display
-				 * in the settings panel. Tracked — auto-removed on plugin destroy.
+				 * Add a control binding to InputRegistry so it appears
+				 * in the settings panel. Tracked, so it is removed on plugin destroy.
 				 * @param {Object} entry - { action, label, keyboard, gamepad }
 				 */
 				registerBinding: function(entry) {
@@ -211,7 +211,7 @@ var EnginePlugins = (function() {
 				}
 			},
 
-			// --- Timers (tracked) ---
+			// --- Timers (auto-tracked) ---
 			timers: {
 				setInterval: function(fn, delay) {
 					var id = setInterval(fn, delay);
@@ -253,7 +253,7 @@ var EnginePlugins = (function() {
 				}
 			},
 
-			// --- Plugin settings ---
+			// --- Plugin settings UI ---
 			settings: {
 				addSection: function(title, controls) {
 					var container = document.getElementById('player-parametres');
@@ -348,13 +348,13 @@ var EnginePlugins = (function() {
 				}
 			},
 
-			// --- Built-in control module management (tracked) ---
+			// --- Built-in control module controls (tracked) ---
 			controls: {
 				/**
-				 * Disable a built-in control module. The module stops processing input.
+				 * Disable a built-in control module so it stops handling input.
 				 * Modules: 'keyboard_controls', 'gamepad_controls', 'option_navigator', 'courtrecord_navigator'
-				 * Optional source: 'keyboard' or 'gamepad' for per-source control.
-				 * Tracked — automatically re-enabled when the plugin is destroyed.
+				 * Optional source: 'keyboard' or 'gamepad' limits the disable to one source.
+				 * Tracked, so it re-enables automatically when the plugin is destroyed.
 				 */
 				disable: function(moduleName, source) {
 					InputManager.disableModule(moduleName, source);
@@ -375,7 +375,7 @@ var EnginePlugins = (function() {
 				}
 			},
 
-			// --- Display engine access ---
+			// --- Display engine accessors ---
 			display: {
 				getTopScreen: function() { return typeof top_screen !== 'undefined' ? top_screen : null; },
 				getBottomScreen: function() { return typeof bottom_screen !== 'undefined' ? bottom_screen : null; },
@@ -383,7 +383,7 @@ var EnginePlugins = (function() {
 			}
 		};
 
-		// Auto-destroy: undo all tracked operations. Each step in try/catch.
+		// Auto-destroy: undo every tracked operation, each step wrapped in try/catch.
 		api._destroy = function() {
 			var i;
 			for (i = 0; i < _styles.length; i++) {
@@ -424,8 +424,8 @@ var EnginePlugins = (function() {
 	}
 
 	/**
-	 * Build a tracked events wrapper that auto-namespaces listeners.
-	 * Passed as the 2nd arg to plugin init() instead of raw EngineEvents.
+	 * Build a tracked events wrapper that namespaces listeners automatically.
+	 * Passed as the second argument to plugin init() instead of raw EngineEvents.
 	 */
 	function buildTrackedEvents(pluginName) {
 		var ns = 'plugin:' + pluginName;
@@ -442,7 +442,7 @@ var EnginePlugins = (function() {
 	}
 
 	// ============================================================
-	// SECTION: Plugin Initialization
+	// SECTION: Plugin initialization
 	// ============================================================
 
 	function initPlugin(descriptor) {
@@ -451,7 +451,7 @@ var EnginePlugins = (function() {
 			var trackedApi = buildTrackedApi(descriptor.name || 'unnamed');
 			var trackedEvents = buildTrackedEvents(descriptor.name || 'unnamed');
 			var handle = descriptor.init(EngineConfig, trackedEvents, trackedApi);
-			// Composite destroy: manual first (if any), then auto-cleanup
+			// Destroy runs manual cleanup first if present, then automatic cleanup
 			descriptor._handle = {
 				destroy: function() {
 					if (handle && typeof handle.destroy === 'function') {
@@ -472,7 +472,7 @@ var EnginePlugins = (function() {
 				if (resolvedPluginData.active[i].script && resolvedPluginData.active[i].script.replace('.js', '') === name) {
 					return resolvedPluginData.active[i].params || {};
 				}
-				// Also match by filename directly
+				// Match the filename directly too
 				if (resolvedPluginData.active[i].script === name + '.js') {
 					return resolvedPluginData.active[i].params || {};
 				}
@@ -483,7 +483,7 @@ var EnginePlugins = (function() {
 
 	function getPluginParams(name) {
 		var result = {};
-		// 1. Plugin declared defaults
+		// 1. Defaults declared by the plugin
 		for (var i = 0; i < registry.length; i++) {
 			if (registry[i].name === name && registry[i].params) {
 				var keys = Object.keys(registry[i].params);
@@ -495,13 +495,13 @@ var EnginePlugins = (function() {
 				break;
 			}
 		}
-		// 2. Resolved params from resolved_plugins.json (overrides defaults)
+		// 2. Resolved params from resolved_plugins.json, overriding defaults
 		var resolved = getResolvedParamsForPlugin(name);
 		var rKeys = Object.keys(resolved);
 		for (var r = 0; r < rKeys.length; r++) {
 			result[rKeys[r]] = resolved[rKeys[r]];
 		}
-		// 3. Session overrides from EngineConfig (most specific)
+		// 3. Session overrides from EngineConfig, the most specific layer
 		for (var sk in result) {
 			var sessionVal = EngineConfig.get('plugins.' + name + '.params.' + sk);
 			if (sessionVal !== undefined && sessionVal !== null) {
@@ -528,13 +528,13 @@ var EnginePlugins = (function() {
 	}
 
 	// ============================================================
-	// SECTION: Plugin Settings Panel
+	// SECTION: Plugin settings panel
 	// ============================================================
 
 	function buildSettingsPanel(container, beforeElement) {
 		if (!container) return null;
 
-		// Remove existing plugin settings panel if any
+		// Remove a previous plugin settings panel if one exists
 		var existing = container.querySelector('details[data-plugin-section="__plugins__"]');
 		if (existing) existing.parentNode.removeChild(existing);
 
@@ -587,7 +587,7 @@ var EnginePlugins = (function() {
 					label.appendChild(document.createTextNode(text));
 					content.appendChild(label);
 
-					// --- Param editors ---
+					// --- Parameter editors ---
 					if (desc.params && typeof desc.params === 'object') {
 						var paramKeys = Object.keys(desc.params);
 						for (var pi = 0; pi < paramKeys.length; pi++) {
@@ -595,7 +595,7 @@ var EnginePlugins = (function() {
 								var resolvedParams = getResolvedParamsForPlugin(desc.name);
 								var currentVal = resolvedParams[paramKey];
 								if (currentVal === undefined) currentVal = paramDef.default;
-								// Check session override
+								// Check for a session override
 								var sessionVal = EngineConfig.get('plugins.' + desc.name + '.params.' + paramKey);
 								if (sessionVal !== undefined && sessionVal !== null) currentVal = sessionVal;
 
@@ -635,7 +635,7 @@ var EnginePlugins = (function() {
 									paramLabel.appendChild(input);
 									paramLabel.appendChild(valDisplay);
 									content.appendChild(paramLabel);
-									return; // already appended
+									return; // Already appended earlier
 								} else if (paramDef.type === 'select') {
 									input = document.createElement('select');
 									var opts = paramDef.options || [];
@@ -656,7 +656,7 @@ var EnginePlugins = (function() {
 										reapplyPlugin(desc);
 									});
 								} else {
-									// text
+									// Plain text
 									input = document.createElement('input');
 									input.type = 'text';
 									input.value = String(currentVal || '');
@@ -675,7 +675,7 @@ var EnginePlugins = (function() {
 			}
 		}
 
-		// --- Available (disabled) plugins from resolved_plugins.json ---
+		// --- Disabled plugins listed in resolved_plugins.json ---
 		if (resolvedPluginData && Array.isArray(resolvedPluginData.available) && resolvedPluginData.available.length > 0) {
 			var availHeader = document.createElement('div');
 			availHeader.style.cssText = 'font-size:10px;color:#666;margin-top:8px;text-transform:uppercase;letter-spacing:0.04em;';
@@ -692,7 +692,7 @@ var EnginePlugins = (function() {
 			}
 		}
 
-		// --- Attach Code UI ---
+		// --- Attach Code controls ---
 		var attachToggle = document.createElement('button');
 		attachToggle.textContent = 'Attach Code...';
 		attachToggle.style.cssText = 'margin-top:8px;padding:3px 10px;font-size:11px;cursor:pointer;background:rgba(255,255,255,0.08);color:#ccc;border:1px solid rgba(255,255,255,0.15);border-radius:3px;';
@@ -739,7 +739,7 @@ var EnginePlugins = (function() {
 					var detectedFilename = (newPlugin.name || 'unnamed') + '.js';
 					console.log('[EnginePlugins] Loaded plugin from paste: ' + (newPlugin.name || 'unnamed'));
 
-					// Persist to Rust backend via postMessage bridge
+					// Send the code to the Rust backend through the postMessage bridge
 					if (window.parent && window.parent !== window) {
 						var onResponse = function(event) {
 							if (event.data && event.data.type === 'aao-attach-code-result') {
@@ -800,13 +800,13 @@ var EnginePlugins = (function() {
 	}
 
 	// ============================================================
-	// SECTION: Plugin Loading (global + case)
+	// SECTION: Plugin loading (global and case)
 	// ============================================================
 
 	function loadGlobalPlugins() {
 		if (typeof trial_information === 'undefined' || !trial_information) return;
 
-		// Try resolved_plugins.json first (written by Rust at play time)
+		// Prefer resolved_plugins.json, which Rust writes at play time
 		var resolvedUrl = 'case/' + trial_information.id + '/resolved_plugins.json';
 		try {
 			var rxhr = new XMLHttpRequest();
@@ -825,13 +825,13 @@ var EnginePlugins = (function() {
 					script.setAttribute('data-plugin-scope', 'global');
 					document.head.appendChild(script);
 				}
-				return; // resolved_plugins.json found — skip old fallback
+				return; // resolved_plugins.json exists, so skip the old fallback
 			}
 		} catch (e) {
-			// resolved_plugins.json not available — fall back
+			// resolved_plugins.json isn't available, so use the fallback
 		}
 
-		// Fallback: old plugins/manifest.json behavior
+		// Fallback to the old plugins/manifest.json behavior
 		var manifestUrl = 'plugins/manifest.json';
 		try {
 			var xhr = new XMLHttpRequest();
@@ -853,26 +853,26 @@ var EnginePlugins = (function() {
 				document.head.appendChild(s);
 			}
 		} catch (e) {
-			// No global plugins — that's fine
+			// No global plugins is fine
 		}
 	}
 
 	// ============================================================
-	// SECTION: Public API
+	// SECTION: Exported API
 	// ============================================================
 
 	return {
 		_init: function() {
-			// Listen for player:init to trigger plugin initialization
+			// Wait for player:init before initializing plugins
 			EngineEvents.on('player:init', function() {
 				isReady = true;
 				loadGlobalPlugins();
 				initAllPending();
-				// Rebuild the settings panel after plugins load (it was created empty by settings_panel.js)
+				// Rebuild the settings panel once plugins load; settings_panel.js created it empty
 				setTimeout(function() {
 					var container = document.getElementById('player_settings');
 					if (!container) return;
-					// Find the Controls section as the insertBefore reference
+					// Use the Controls section as the insertBefore reference
 					var allDetails = container.querySelectorAll('details');
 					var controlsRef = null;
 					for (var k = 0; k < allDetails.length; k++) {
@@ -888,8 +888,8 @@ var EnginePlugins = (function() {
 		},
 
 		/**
-		 * Register a plugin. Call this from your plugin script.
-		 * The init function will be called after player:init fires.
+		 * Register a plugin from your plugin script.
+		 * Its init function runs after player:init fires.
 		 */
 		register: function(descriptor) {
 			if (!descriptor || typeof descriptor !== 'object') return;
@@ -919,25 +919,25 @@ var EnginePlugins = (function() {
 			return false;
 		},
 
-		/** Build a tracked API object (exposed for testing). */
+		/** Build a tracked API object, exposed for testing. */
 		_buildApi: function() { return buildTrackedApi('__test__'); },
 
-		/** Build the plugin settings panel inside a container, before a reference element. */
+		/** Build the plugin settings panel in a container, ahead of a reference element. */
 		buildSettingsPanel: buildSettingsPanel,
 
-		/** Get resolved params for a plugin (cascade + session overrides). */
+		/** Read a plugin's resolved params from the cascade plus session overrides. */
 		getPluginParams: getPluginParams,
 
-		/** Get the resolved plugin data (active + available). */
+		/** Read resolved plugin data containing active and available entries. */
 		getResolvedData: function() { return resolvedPluginData; }
 	};
 })();
 
-//EXPORTED VARIABLES
+// Exported variables
 
 
-//EXPORTED FUNCTIONS
+// Exported functions
 
 
-//END OF MODULE
+// End of module
 Modules.complete('engine_plugins');

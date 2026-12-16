@@ -1,7 +1,7 @@
-//! Commands for managing app settings and storage.
+//! Commands that manage app settings and storage.
 //!
-//! This module handles user preferences (language, concurrency), 
-//! storage statistics, and optimization (de-duplication).
+//! Covers user preferences (language, concurrency), storage statistics, and
+//! storage optimization through deduplication.
 
 use tauri::ipc::Channel;
 use tauri::State;
@@ -13,17 +13,16 @@ use crate::downloader;
 use crate::downloader::asset_downloader::DownloadEvent;
 use crate::error::AppError;
 
-/// Retrieve the current user settings.
+/// Return the current user settings.
 #[tauri::command]
 pub fn get_settings(config: State<'_, MutableConfig>) -> Result<config::AppConfig, AppError> {
     let cfg = config.0.lock().map_err(|e| e.to_string())?;
     Ok(cfg.clone())
 }
 
-/// Save and apply new user settings.
+/// Persist and apply new user settings.
 ///
-/// Settings are validated and clamped to safe ranges before being persisted
-/// to the `config.json` file.
+/// Values are validated and clamped to safe ranges before `config.json` is written.
 #[tauri::command]
 pub fn save_settings(
     paths: State<'_, AppPaths>,
@@ -38,10 +37,9 @@ pub fn save_settings(
     Ok(())
 }
 
-/// Retrieve information about disk space usage.
+/// Return disk usage information.
 ///
-/// Scans the data directory to calculate the size of cases, assets, and
-/// defaults.
+/// Scans the data directory to total the size of cases, assets, and defaults.
 #[tauri::command]
 pub async fn get_storage_info(paths: State<'_, AppPaths>) -> Result<config::StorageInfo, AppError> {
     let data_dir = paths.data_dir.clone();
@@ -55,8 +53,8 @@ pub async fn get_storage_info(paths: State<'_, AppPaths>) -> Result<config::Stor
     .map_err(|e| AppError::Other(format!("Storage scan failed: {}", e)))
 }
 
-/// Optimize storage by deduplicating assets across all cases.
-/// Promotes shared assets to defaults/shared/ and removes duplicate case copies.
+/// Reduce storage use by deduplicating assets across all cases.
+/// Promotes shared assets into defaults/shared/ and drops duplicate per-case copies.
 #[tauri::command]
 pub async fn optimize_storage(
     paths: State<'_, AppPaths>,
@@ -104,7 +102,7 @@ pub async fn optimize_storage(
     }))
 }
 
-/// Open the data directory in the system file explorer.
+/// Open the data directory in the operating system's file explorer.
 #[tauri::command]
 pub fn open_data_dir(
     paths: State<'_, AppPaths>,

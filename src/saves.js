@@ -1,7 +1,7 @@
 import { escapeHtml, base64DecodeUtf8, showConfirmModal, formatBytes, createModal } from './helpers.js';
 import { debugLog } from './debug.js';
 
-// --- Saves ---
+// --- Saves module ---
 
 let bridgeIdCounter = 0;
 
@@ -23,32 +23,32 @@ export function initSaves(ctx) {
 
     let parsed = null;
 
-    // 1. Try URL with save_data= parameter
+    // 1. Try a URL containing save_data=.
     const saveDataMatch = trimmed.match(/[?&]save_data=([^&]+)/);
     if (saveDataMatch) {
       try {
         const decoded = decodeURIComponent(saveDataMatch[1]);
         const json = base64DecodeUtf8(decoded);
         parsed = JSON.parse(json);
-      } catch (e) { /* not a valid URL save */ }
+      } catch (e) { /* not a valid save URL */ }
     }
 
-    // 2. Try raw base64
+    // 2. Try raw base64.
     if (!parsed) {
       try {
         const json2 = base64DecodeUtf8(trimmed);
         parsed = JSON.parse(json2);
-      } catch (e) { /* not base64 */ }
+      } catch (e) { /* not base64 data */ }
     }
 
-    // 3. Try raw JSON
+    // 3. Try raw JSON.
     if (!parsed) {
       try {
         parsed = JSON.parse(trimmed);
-      } catch (e) { /* not JSON */ }
+      } catch (e) { /* not JSON data */ }
     }
 
-    // Validate: must have numeric trial_id
+    // Require a numeric trial_id before accepting the data.
     if (!parsed || typeof parsed !== "object" || typeof parsed.trial_id !== "number") {
       return null;
     }
@@ -128,7 +128,7 @@ export function initSaves(ctx) {
     const buttons = document.createElement("div");
     buttons.className = "modal-buttons";
 
-    // Saves section label
+    // Saves section heading
     const savesLabel = document.createElement("div");
     savesLabel.className = "section-label";
     savesLabel.textContent = "Saves";
@@ -168,7 +168,7 @@ export function initSaves(ctx) {
     cancelBtn.addEventListener("click", m.close);
     buttons.appendChild(cancelBtn);
 
-    // Plugins section (live check — show only if case has active plugins)
+    // Plugins section, shown only when a live check finds active plugins.
     checkPluginsForCases(caseIds).then(function (anyPlugins) {
       if (!anyPlugins) return;
 
@@ -336,7 +336,7 @@ export function initSaves(ctx) {
       });
   }
 
-  // --- Save Bridge Helpers ---
+  // --- Save bridge helpers ---
 
   function findLastSequenceSave(sequenceList) {
     const caseIds = sequenceList.map(function (p) { return p.id; });
@@ -362,7 +362,7 @@ export function initSaves(ctx) {
         iframe.style.display = "none";
         let resolved = false;
 
-        // Listen for postMessage from the bridge page (filter by bridgeId)
+        // Watch for postMessage from the bridge page, filtered by bridgeId.
         function onMessage(event) {
           if (resolved) return;
           if (!event.data || event.data.type !== "game_saves") return;
@@ -418,7 +418,7 @@ export function initSaves(ctx) {
 
         window.addEventListener("message", onMessage);
 
-        // Timeout after 3s
+        // Give up after 3 seconds.
         setTimeout(function () {
           if (!resolved) {
             resolved = true;
@@ -437,8 +437,8 @@ export function initSaves(ctx) {
 
   /**
    * Read all game_saves from the game server's localStorage.
-   * If caseIds is provided, filters to only those case IDs.
-   * Returns a Promise that resolves with the saves object or null.
+   * When caseIds is provided, the result includes only those case IDs.
+   * Resolves to the saves object, or null.
    */
   function readGameSaves(caseIds) {
     return invoke("get_server_url").then(function (serverUrl) {
@@ -463,7 +463,7 @@ export function initSaves(ctx) {
             return;
           }
 
-          // Filter to requested case IDs if specified
+          // Keep only the requested case IDs when a filter is given.
           if (caseIds && caseIds.length > 0) {
             const filtered = {};
             let found = false;
@@ -497,9 +497,9 @@ export function initSaves(ctx) {
   }
 
   /**
-   * Write (merge) saves into the game server's localStorage.
-   * Won't overwrite existing save timestamps — only adds new ones.
-   * Returns a Promise that resolves with { success, merged } or rejects.
+   * Write saves into the game server's localStorage, merging with what's there.
+   * Existing save timestamps are kept; only new ones are added.
+   * Resolves to { success, merged } or rejects.
    */
   function writeGameSaves(savesJson) {
     return invoke("get_server_url").then(function (serverUrl) {
@@ -512,11 +512,11 @@ export function initSaves(ctx) {
 
         function onMessage(event) {
           if (!event.data) return;
-          // Filter by bridgeId to prevent cross-talk with concurrent bridge iframes
+          // Filter by bridgeId so concurrent bridge iframes can't cross-talk.
           if (event.data.bridgeId && event.data.bridgeId !== bridgeId) return;
 
-          // Wait for the initial game_saves message (bridge sends it on load),
-          // then send our write_saves message.
+          // Wait for the initial game_saves message, which the bridge sends on load,
+          // then send write_saves.
           if (event.data.type === "game_saves" && !resolved) {
             debugLog("[SAVE]", bridgeId, "Bridge loaded, sending write_saves");
             iframe.contentWindow.postMessage({ type: "write_saves", data: savesJson, bridgeId: bridgeId }, "*");
@@ -555,7 +555,7 @@ export function initSaves(ctx) {
       navigator.clipboard.writeText(url).then(function () {
         statusMsg.textContent = "Link copied: " + url;
       }).catch(function () {
-        // Fallback: open in browser
+        // If copying fails, open the link in the browser.
         window.__TAURI__.shell.open(url);
         statusMsg.textContent = "Opened: " + url;
       });

@@ -1,20 +1,20 @@
-//! Commands for showing native system dialogs (file/folder pickers).
+//! Commands that open native system dialogs for picking files and folders.
 //!
-//! These commands wrap `tauri-plugin-dialog` to provide a consistent
-//! interface for picking files and folders across different platforms.
+//! Wraps `tauri-plugin-dialog` so file and folder picking behaves the same
+//! across platforms.
 
 use crate::error::AppError;
 
-/// Open a native folder picker dialog.
+/// Open a native folder picker.
 ///
 /// # Returns
 ///
-/// The selected directory path as a string, or `None` if the user cancelled.
+/// The chosen directory as a string, or `None` when the user cancels.
 ///
 /// # Errors
 ///
-/// Returns an error on Android, as folder picking via the SAF is not
-/// currently implemented for this command.
+/// Returns an error on Android because folder picking through the SAF is
+/// not implemented for this command.
 #[tauri::command]
 pub async fn pick_folder(_app: tauri::AppHandle) -> Result<Option<String>, AppError> {
     #[cfg(not(target_os = "android"))]
@@ -41,13 +41,13 @@ pub async fn pick_folder(_app: tauri::AppHandle) -> Result<Option<String>, AppEr
     }
 }
 
-/// Open a native file picker dialog for AAO-specific files.
+/// Open a native file picker for AAO files.
 ///
-/// Filters for `.aaocase`, `.aaoplug`, `.aaosave`, and `.zip` files.
+/// Filters on `.aaocase`, `.aaoplug`, `.aaosave`, and `.zip` files.
 ///
 /// # Returns
 ///
-/// The selected file path or content URI (on Android) as a string.
+/// The chosen file path as a string, or a content URI on Android.
 #[tauri::command]
 pub async fn pick_import_file(app: tauri::AppHandle) -> Result<Option<String>, AppError> {
     use tauri_plugin_dialog::DialogExt;
@@ -56,7 +56,7 @@ pub async fn pick_import_file(app: tauri::AppHandle) -> Result<Option<String>, A
         .file()
         .set_title("Select .aaocase, .aaoplug, or .aaosave file");
 
-    // On Android, the SAF uses MIME types instead of file extensions.
+    // Android's SAF filters by MIME type rather than file extension.
     if cfg!(target_os = "android") {
         builder = builder.add_filter("AAO Files", &["application/zip", "application/octet-stream"]);
     } else {
@@ -66,14 +66,14 @@ pub async fn pick_import_file(app: tauri::AppHandle) -> Result<Option<String>, A
     let result = builder.blocking_pick_file();
     match result {
         Some(file_path) => {
-            // On desktop: into_path() gives a filesystem path.
-            // On Android: into_path() fails for content:// URIs.
-            // Try path conversion first, fall back to path() for URI.
+            // Desktop: into_path() yields a filesystem path.
+            // Android: into_path() fails for content:// URIs.
+            // Try the path conversion first, then fall back to URI handling.
             if let Some(path) = file_path.as_path() {
                 Ok(Some(path.to_string_lossy().to_string()))
             } else {
-                // Android content:// URI — convert to string for import_case.
-                // import_case will copy it to a temp file via Tauri's fs plugin.
+                // Android content:// URI: turn it into a string for import_case,
+                // which copies it to a temp file through Tauri's fs plugin.
                 Ok(Some(file_path.to_string()))
             }
         }
@@ -81,7 +81,7 @@ pub async fn pick_import_file(app: tauri::AppHandle) -> Result<Option<String>, A
     }
 }
 
-/// Shared helper for "Save As" dialogs. Handles Android (no extension filters) and desktop.
+/// Shared helper for "Save As" dialogs on Android (no extension filters) and desktop.
 fn pick_save_file(app: &tauri::AppHandle, title: &str, filter_name: &str, ext: &str, default_name: &str) -> Result<Option<String>, AppError> {
     use tauri_plugin_dialog::DialogExt;
     let mut builder = app.dialog().file()

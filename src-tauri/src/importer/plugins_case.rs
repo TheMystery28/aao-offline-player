@@ -1,8 +1,8 @@
-//! Logic for managing AAO player plugins at the case and scope level.
+//! Managing AAO player plugins at the case and scope level.
 //!
-//! This module handles importing `.aaoplug` files, attaching raw plugin code,
-//! and managing the activation state (scope) of plugins across cases, 
-//! sequences, and collections.
+//! This module covers importing `.aaoplug` files, attaching raw plugin code,
+//! and managing plugin activation state (scope) across cases, sequences, and
+//! collections.
 
 use std::fs;
 use std::io;
@@ -11,13 +11,13 @@ use std::path::Path;
 use crate::downloader::manifest::{read_manifest, write_manifest};
 use crate::error::AppError;
 
-// Cross-module calls
+// Helpers imported from sibling modules
 use super::*;
 use super::shared::read_zip_text;
 
-/// Download plugin assets to a target directory.
-/// Silent on failure — logs errors but never returns Err.
-/// Returns count of successfully downloaded assets.
+/// Download plugin assets into a target directory.
+/// Failures stay silent: errors get logged, never returned as Err.
+/// Returns the count of assets that downloaded successfully.
 pub async fn download_plugin_assets(
     client: &reqwest::Client,
     assets: &[(String, String)],
@@ -54,22 +54,22 @@ pub async fn download_plugin_assets(
     count
 }
 
-/// Import a plugin from a `.aaoplug` ZIP file.
+/// Bring in a plugin from a `.aaoplug` ZIP file.
 ///
-/// Extracts the plugin to the global `plugins/` folder and assigns it
-/// an initial scope based on the provided target case IDs and origin.
+/// Extracts the plugin into the global `plugins/` folder and gives it an
+/// initial scope based on the provided target case IDs and origin.
 ///
 /// # Arguments
 ///
-/// * `zip_path` - Path to the `.aaoplug` file.
-/// * `target_case_ids` - Initial cases to enable this plugin for.
-/// * `engine_dir` - App's data directory.
-/// * `client` - Shared HTTP client for downloading external assets.
-/// * `origin` - Source of the plugin (e.g., "case", "global").
+/// * `zip_path` - Path to the `.aaoplug` archive.
+/// * `target_case_ids` - Cases that should initially have the plugin enabled.
+/// * `engine_dir` - Where the app keeps its data.
+/// * `client` - Shared HTTP client used to download external assets.
+/// * `origin` - Where the plugin came from (e.g., "case", "global").
 ///
 /// # Returns
 ///
-/// A list of case IDs where the plugin was successfully enabled.
+/// The case IDs where the plugin was enabled successfully.
 pub async fn import_aaoplug(
     zip_path: &Path,
     target_case_ids: &[u32],
@@ -82,11 +82,11 @@ pub async fn import_aaoplug(
     let mut archive = zip::ZipArchive::new(file)
         .map_err(|e| format!("Invalid .aaoplug file: {}", e))?;
 
-    // Validate: manifest.json must exist
+    // Validation: manifest.json must be there
     let manifest_text = read_zip_text(&mut archive, "manifest.json")
         .map_err(|_| AppError::Other("Invalid .aaoplug: missing manifest.json".to_string()))?;
 
-    // Parse manifest for external assets
+    // Look in the manifest for external assets
     let plugin_manifest: serde_json::Value = serde_json::from_str(&manifest_text)
         .unwrap_or(serde_json::Value::Null);
 
@@ -94,7 +94,7 @@ pub async fn import_aaoplug(
     fs::create_dir_all(&plugins_dir)
         .map_err(|e| format!("Failed to create plugins directory: {}", e))?;
 
-    // Extract ZIP entries to global plugins/ (skip manifest.json to avoid overwriting global manifest)
+    // Unpack ZIP entries into global plugins/, skipping manifest.json so the global manifest isn't overwritten
     let mut script_names: Vec<String> = Vec::new();
     for i in 0..archive.len() {
         let mut entry = archive
@@ -103,9 +103,9 @@ pub async fn import_aaoplug(
 
         let entry_name = entry.name()?.to_string();
 
-        // Skip the aaoplug manifest — we already read it and don't want to overwrite global manifest
+        // Skip the aaoplug manifest: it's already read, and the global manifest stays untouched
         if entry_name == "manifest.json" { continue; }
-        // Skip case_config.json here — handled separately below
+        // Skip case_config.json here; it gets handled separately below
         if entry_name == "case_config.json" { continue; }
 
         if entry.is_dir() {
@@ -114,7 +114,7 @@ pub async fn import_aaoplug(
             continue;
         }
 
-        // Track JS scripts (not assets)
+        // Note top-level JS scripts, excluding assets
         if entry_name.ends_with(".js") && !entry_name.contains('/') {
             script_names.push(entry_name.clone());
         }
@@ -131,7 +131,7 @@ pub async fn import_aaoplug(
             .map_err(|e| format!("Failed to write {}: {}", entry_name, e))?;
     }
 
-    // Download external assets if declared in manifest
+    // Download external assets when the manifest declares them
     if let Some(assets) = plugin_manifest.get("assets") {
         if let Some(externals) = assets.get("external").and_then(|e| e.as_array()) {
             let assets_dir = plugins_dir.join("assets");
@@ -168,17 +168,17 @@ pub async fn import_aaoplug(
         }
     }
 
-    // Update global manifest for each script
+    // Register each script in the global manifest
     for script_name in &script_names {
-        // Read JS source for descriptors
+        // Read the JS source to pull descriptors
         let code = fs::read_to_string(plugins_dir.join(script_name)).unwrap_or_default();
         let descriptors = extract_plugin_descriptors(&code);
         upsert_plugin_manifest(engine_dir, script_name, origin, target_case_ids, descriptors)?;
     }
 
-    // For case-targeted imports, handle case_config.json
+    // Case-targeted imports also handle case_config.json
     if !target_case_ids.is_empty() && plugins_dir.join("case_config.json").exists() {
-        // Copy case_config to each target case
+        // Give each target case its own copy of case_config
         let config_text = fs::read_to_string(plugins_dir.join("case_config.json")).ok();
         for &case_id in target_case_ids {
             let case_dir = engine_dir.join("case").join(case_id.to_string());
@@ -196,15 +196,15 @@ pub async fn import_aaoplug(
                 }
             }
         }
-        // Remove from global plugins dir (it's case-specific)
+        // Remove it from the global plugins folder, since it belongs to a case
         let _ = fs::remove_file(plugins_dir.join("case_config.json"));
     }
 
     Ok(target_case_ids.to_vec())
 }
 
-/// Attach raw plugin JS code with scoped activation.
-/// Stores in global `plugins/` folder. Origin determines default scope.
+/// Attach raw plugin JS code under a scoped activation.
+/// Stores the plugin in the global `plugins/` folder. Origin determines the default scope.
 pub async fn attach_plugin_code(
     code: &str,
     filename: &str,
@@ -217,32 +217,32 @@ pub async fn attach_plugin_code(
     fs::create_dir_all(&plugins_dir)
         .map_err(|e| format!("Failed to create plugins dir: {}", e))?;
 
-    // Resolve asset filename collisions before writing anything
+    // Resolve asset filename collisions first, before writing anything
     let raw_assets = parse_plugin_assets(code);
     let (final_code, final_assets) = resolve_asset_collisions(code, &raw_assets, filename, &plugins_dir);
 
-    // Write the (possibly rewritten) JS file to global plugins/
+    // Write the (possibly rewritten) JS file into global plugins/
     let dest = plugins_dir.join(filename);
     fs::write(&dest, &final_code)
         .map_err(|e| format!("Failed to write plugin file: {}", e))?;
 
-    // Download @assets declared in the plugin code
+    // Download the @assets declared in the plugin code
     if !final_assets.is_empty() {
         let assets_dir = plugins_dir.join("assets");
         download_plugin_assets(client, &final_assets, &assets_dir).await;
     }
 
-    // Extract descriptors from the final code (in case @assets block was rewritten)
+    // Pull descriptors from the final code, in case the @assets block was rewritten
     let descriptors = extract_plugin_descriptors(&final_code);
 
-    // Update global manifest with scope
+    // Record the scope in the global manifest
     upsert_plugin_manifest(engine_dir, filename, origin, target_case_ids, descriptors)?;
 
     Ok(target_case_ids.to_vec())
 }
 
-/// List plugins active for a given case by reading the global manifest.
-/// Returns plugins whose scope includes this case_id.
+/// List plugins active for a case from the global manifest.
+/// Includes plugins whose scope covers this case_id.
 pub fn list_plugins(case_id: u32, engine_dir: &Path) -> Result<serde_json::Value, AppError> {
     let manifest_path = engine_dir.join("plugins").join("manifest.json");
     if !manifest_path.exists() {
@@ -253,7 +253,7 @@ pub fn list_plugins(case_id: u32, engine_dir: &Path) -> Result<serde_json::Value
     let val: serde_json::Value = serde_json::from_str(&text)
         .map_err(|e| format!("Failed to parse plugin manifest: {}", e))?;
 
-    // Filter scripts to those whose scope includes this case
+    // Keep only scripts whose scope covers this case
     let mut active_scripts: Vec<String> = Vec::new();
     let mut disabled_scripts: Vec<String> = Vec::new();
 
@@ -275,7 +275,7 @@ pub fn list_plugins(case_id: u32, engine_dir: &Path) -> Result<serde_json::Value
     }))
 }
 
-/// Remove a plugin's scope for a given case. If no scopes remain, delete the plugin entirely.
+/// Remove a plugin's scope for one case. If no scopes are left, delete the plugin outright.
 pub fn remove_plugin(case_id: u32, filename: &str, engine_dir: &Path) -> Result<(), AppError> {
     let manifest_path = engine_dir.join("plugins").join("manifest.json");
     if !manifest_path.exists() {
@@ -287,7 +287,7 @@ pub fn remove_plugin(case_id: u32, filename: &str, engine_dir: &Path) -> Result<
     let mut val: serde_json::Value = serde_json::from_str(&text)
         .map_err(|e| format!("Failed to parse manifest: {}", e))?;
 
-    // Remove case_id from the plugin's enabled_for
+    // Drop case_id from the plugin's enabled_for
     if let Some(plugin) = val.get_mut("plugins").and_then(|p| p.get_mut(filename)) {
         if let Some(scope) = plugin.get_mut("scope") {
             if let Some(enabled) = scope.get_mut("enabled_for").and_then(|e| e.as_array_mut()) {
@@ -296,7 +296,7 @@ pub fn remove_plugin(case_id: u32, filename: &str, engine_dir: &Path) -> Result<
         }
     }
 
-    // Check if any scopes remain
+    // See whether any scopes are left
     let should_delete = if let Some(plugin) = val.get("plugins").and_then(|p| p.get(filename)) {
         !has_any_scope(plugin)
     } else {
@@ -304,15 +304,15 @@ pub fn remove_plugin(case_id: u32, filename: &str, engine_dir: &Path) -> Result<
     };
 
     if should_delete {
-        // Remove from scripts list
+        // Drop the name from the scripts list
         if let Some(arr) = val.get_mut("scripts").and_then(|s| s.as_array_mut()) {
             arr.retain(|s| s.as_str() != Some(filename));
         }
-        // Remove plugin config
+        // Drop the plugin config entry
         if let Some(plugins) = val.get_mut("plugins").and_then(|p| p.as_object_mut()) {
             plugins.remove(filename);
         }
-        // Delete the plugin's declared assets, then the JS file itself
+        // Delete the plugin's declared assets first, then the JS file
         let plugins_dir = engine_dir.join("plugins");
         delete_plugin_assets(filename, &plugins_dir);
         let _ = fs::remove_file(plugins_dir.join(filename));
@@ -323,7 +323,7 @@ pub fn remove_plugin(case_id: u32, filename: &str, engine_dir: &Path) -> Result<
     fs::write(&manifest_path, json)
         .map_err(|e| format!("Failed to write manifest: {}", e))?;
 
-    // Clean plugin params from case_config.json
+    // Clear the plugin's params out of case_config.json
     let case_dir = engine_dir.join("case").join(case_id.to_string());
     let config_path = case_dir.join("case_config.json");
     if config_path.exists() {
@@ -345,16 +345,16 @@ pub fn remove_plugin(case_id: u32, filename: &str, engine_dir: &Path) -> Result<
         }
     }
 
-    // Delete resolved_plugins.json (regenerated on next play)
+    // Delete resolved_plugins.json; it gets regenerated on the next play
     let _ = fs::remove_file(case_dir.join("resolved_plugins.json"));
 
-    // Check auto-scope promotion
+    // Run the auto-scope promotion check
     check_auto_promote(filename, engine_dir);
 
     Ok(())
 }
 
-/// Toggle a plugin for a specific case (update enabled_for in global manifest).
+/// Toggle a plugin for one case by updating enabled_for in the global manifest.
 pub fn toggle_plugin(case_id: u32, filename: &str, enabled: bool, engine_dir: &Path) -> Result<(), AppError> {
     super::shared::with_global_manifest(engine_dir, |val| {
         let plugins = val.get_mut("plugins")
@@ -372,7 +372,7 @@ pub fn toggle_plugin(case_id: u32, filename: &str, enabled: bool, engine_dir: &P
             .and_then(|s| s.as_object_mut())
             .ok_or_else(|| AppError::Other("No scope in plugin entry".to_string()))?;
 
-        // Ensure enabled_for array exists
+        // Make sure the enabled_for array is there
         if scope.get("enabled_for").is_none() {
             scope.insert("enabled_for".to_string(), serde_json::json!([]));
         }
@@ -392,17 +392,17 @@ pub fn toggle_plugin(case_id: u32, filename: &str, enabled: bool, engine_dir: &P
         Ok(())
     })?;
 
-    // Check auto-scope promotion
+    // Run the auto-scope promotion check
     check_auto_promote(filename, engine_dir);
 
     Ok(())
 }
 
 // ============================================================
-// Internal helpers
+// Private helpers
 // ============================================================
 
-/// Insert or update a plugin entry in the global manifest.
+/// Add a plugin entry to the global manifest, or update the existing one.
 pub(super) fn upsert_plugin_manifest(
     engine_dir: &Path,
     filename: &str,
@@ -422,7 +422,7 @@ pub(super) fn upsert_plugin_manifest(
         serde_json::json!({"scripts": [], "plugins": {}})
     };
 
-    // Ensure scripts array
+    // Make sure the scripts array and plugins map exist
     if manifest.get("scripts").is_none() {
         manifest.as_object_mut().unwrap().insert("scripts".to_string(), serde_json::json!([]));
     }
@@ -430,13 +430,13 @@ pub(super) fn upsert_plugin_manifest(
         manifest.as_object_mut().unwrap().insert("plugins".to_string(), serde_json::json!({}));
     }
 
-    // Add to scripts if not present
+    // Add the filename to scripts when it's missing
     let scripts = manifest.get_mut("scripts").unwrap().as_array_mut().unwrap();
     if !scripts.iter().any(|s| s.as_str() == Some(filename)) {
         scripts.push(serde_json::Value::String(filename.to_string()));
     }
 
-    // Build scope based on origin
+    // Set scope from the origin
     let scope = match origin {
         "global" => serde_json::json!({ "all": false }),
         "case" => {
@@ -446,27 +446,27 @@ pub(super) fn upsert_plugin_manifest(
             serde_json::json!({ "all": false, "enabled_for": case_ids })
         }
         "sequence" => {
-            // Look up sequence title from first case
+            // Look up the sequence title from the first case
             let seq_titles = get_sequence_titles_for_cases(target_case_ids, engine_dir);
             serde_json::json!({ "all": false, "enabled_for_sequences": seq_titles })
         }
         "collection" => {
-            // Look up collection IDs from target cases
+            // Look up the collection IDs that contain the target cases
             let col_ids = get_collection_ids_for_cases(target_case_ids, engine_dir);
             serde_json::json!({ "all": false, "enabled_for_collections": col_ids })
         }
         _ => serde_json::json!({ "all": false }),
     };
 
-    // Get or create plugin entry
+    // Find or create the plugin's entry
     let plugins = manifest.get_mut("plugins").unwrap().as_object_mut().unwrap();
     let entry = plugins.entry(filename.to_string())
         .or_insert(serde_json::json!({}));
 
-    // Merge scope: if plugin already exists, add to its scope rather than replacing
+    // When the plugin already exists, merge into its scope instead of replacing it
     if let Some(existing_scope) = entry.get("scope") {
         let mut merged = existing_scope.clone();
-        // Merge enabled_for arrays
+        // Merge the enabled_for arrays
         if let Some(new_cases) = scope.get("enabled_for").and_then(|e| e.as_array()) {
             let arr = merged.as_object_mut().unwrap()
                 .entry("enabled_for".to_string())
@@ -508,18 +508,18 @@ pub(super) fn upsert_plugin_manifest(
         entry.as_object_mut().unwrap().insert("scope".to_string(), scope);
     }
 
-    // Set origin (only if not already set)
+    // Set origin, but only when it's not set yet
     if entry.get("origin").is_none() {
         entry.as_object_mut().unwrap().insert("origin".to_string(), serde_json::json!(origin));
     }
 
-    // Set descriptors
+    // Store the descriptors
     entry.as_object_mut().unwrap().insert(
         "descriptors".to_string(),
         descriptors.unwrap_or(serde_json::Value::Null),
     );
 
-    // Ensure params exists
+    // Make sure params exists
     if entry.get("params").is_none() {
         entry.as_object_mut().unwrap().insert("params".to_string(), serde_json::json!({}));
     }
@@ -529,13 +529,13 @@ pub(super) fn upsert_plugin_manifest(
     fs::write(&manifest_path, json)
         .map_err(|e| format!("Failed to write plugin manifest: {}", e))?;
 
-    // Consolidate redundant scope entries after merge
+    // Consolidate redundant scope entries after the merge
     consolidate_scopes(filename, engine_dir);
 
     Ok(())
 }
 
-/// Check if a plugin has any remaining scopes (enabled_for, sequences, collections, or all:true).
+/// Check whether a plugin still has any scope (enabled_for, sequences, collections, or all:true).
 fn has_any_scope(plugin: &serde_json::Value) -> bool {
     let scope = match plugin.get("scope") {
         Some(s) => s,
@@ -562,7 +562,7 @@ fn has_any_scope(plugin: &serde_json::Value) -> bool {
     has_cases || has_sequences || has_collections
 }
 
-/// Check if a specific plugin is active for a given case.
+/// Check whether a plugin is active for a case.
 pub(super) fn is_plugin_active_for_case(manifest: &serde_json::Value, filename: &str, case_id: u32, engine_dir: &Path) -> bool {
     let plugin = match manifest.get("plugins").and_then(|p| p.get(filename)) {
         Some(p) => p,
@@ -573,7 +573,7 @@ pub(super) fn is_plugin_active_for_case(manifest: &serde_json::Value, filename: 
         None => return false,
     };
 
-    // Check all: true (with disabled_for exclusion)
+    // Check all: true, with disabled_for as the exclusion
     if scope.get("all").and_then(|v| v.as_bool()).unwrap_or(false) {
         let disabled_for = scope.get("disabled_for").and_then(|d| d.as_array());
         if let Some(disabled) = disabled_for {
@@ -582,7 +582,7 @@ pub(super) fn is_plugin_active_for_case(manifest: &serde_json::Value, filename: 
         return true;
     }
 
-    // Check enabled_for
+    // Check enabled_for entries
     let mut active = false;
     if let Some(enabled) = scope.get("enabled_for").and_then(|e| e.as_array()) {
         if enabled.iter().any(|v| v.as_u64() == Some(case_id as u64)) {
@@ -590,7 +590,7 @@ pub(super) fn is_plugin_active_for_case(manifest: &serde_json::Value, filename: 
         }
     }
 
-    // Check enabled_for_sequences
+    // Check enabled_for_sequences entries
     if !active {
         if let Some(seqs) = scope.get("enabled_for_sequences").and_then(|e| e.as_array()) {
             if !seqs.is_empty() {
@@ -608,7 +608,7 @@ pub(super) fn is_plugin_active_for_case(manifest: &serde_json::Value, filename: 
         }
     }
 
-    // Check enabled_for_collections
+    // Check enabled_for_collections entries
     if !active {
         if let Some(cols) = scope.get("enabled_for_collections").and_then(|e| e.as_array()) {
             if !cols.is_empty() {
@@ -638,7 +638,7 @@ pub(super) fn is_plugin_active_for_case(manifest: &serde_json::Value, filename: 
         }
     }
 
-    // Final exclusion: disabled_for overrides any activation
+    // Final check: disabled_for overrides any activation
     if active {
         if let Some(disabled) = scope.get("disabled_for").and_then(|d| d.as_array()) {
             if disabled.iter().any(|v| v.as_u64() == Some(case_id as u64)) {
@@ -650,7 +650,7 @@ pub(super) fn is_plugin_active_for_case(manifest: &serde_json::Value, filename: 
     active
 }
 
-/// Get sequence titles for a list of case IDs.
+/// Collect the sequence titles for a list of case IDs.
 fn get_sequence_titles_for_cases(case_ids: &[u32], engine_dir: &Path) -> Vec<String> {
     let mut titles = Vec::new();
     for &id in case_ids {
@@ -668,7 +668,7 @@ fn get_sequence_titles_for_cases(case_ids: &[u32], engine_dir: &Path) -> Vec<Str
     titles
 }
 
-/// Get collection IDs that contain any of the given case IDs.
+/// Collect the collection IDs that contain any of the given case IDs.
 fn get_collection_ids_for_cases(case_ids: &[u32], engine_dir: &Path) -> Vec<String> {
     let collections = crate::collections::load_collections(engine_dir);
     let mut ids = Vec::new();
@@ -677,7 +677,7 @@ fn get_collection_ids_for_cases(case_ids: &[u32], engine_dir: &Path) -> Vec<Stri
             let matches = match item {
                 crate::collections::CollectionItem::Case { case_id } => case_ids.contains(case_id),
                 crate::collections::CollectionItem::Sequence { title } => {
-                    // Check if any target case belongs to this sequence
+                    // See whether any target case belongs to this sequence
                     case_ids.iter().any(|&cid| {
                         let case_dir = engine_dir.join("case").join(cid.to_string());
                         read_manifest(&case_dir).ok()
@@ -695,8 +695,8 @@ fn get_collection_ids_for_cases(case_ids: &[u32], engine_dir: &Path) -> Vec<Stri
     ids
 }
 
-/// Auto-scope promotion: if all cases in a sequence are individually enabled,
-/// promote to sequence scope. Same for collections.
+/// Auto-scope promotion: when every case in a sequence is enabled individually,
+/// promote the plugin to sequence scope. Collections work the same way.
 pub(super) fn check_auto_promote(filename: &str, engine_dir: &Path) {
     let manifest_path = engine_dir.join("plugins").join("manifest.json");
     if !manifest_path.exists() { return; }
@@ -721,9 +721,9 @@ pub(super) fn check_auto_promote(filename: &str, engine_dir: &Path) {
         .map(|arr| arr.iter().filter_map(|v| v.as_u64().map(|id| id as u32)).collect())
         .unwrap_or_default();
 
-    if enabled_for.len() < 2 { return; } // Need at least 2 cases to promote
+    if enabled_for.len() < 2 { return; } // At least 2 cases are needed for promotion
 
-    // Check sequences: group enabled cases by sequence
+    // Group enabled cases by sequence for the sequence check
     let mut seq_cases: std::collections::HashMap<String, Vec<u32>> = std::collections::HashMap::new();
     for &cid in &enabled_for {
         let case_dir = engine_dir.join("case").join(cid.to_string());
@@ -735,7 +735,7 @@ pub(super) fn check_auto_promote(filename: &str, engine_dir: &Path) {
                             .filter_map(|v| v.get("id").and_then(|id| id.as_u64()).map(|id| id as u32))
                             .collect();
                         seq_cases.entry(title.to_string()).or_default().push(cid);
-                        // Store full sequence for comparison
+                        // Keep the full sequence list for comparison
                         if !seq_cases.contains_key(&format!("__full_{}", title)) {
                             seq_cases.insert(format!("__full_{}", title), all_ids);
                         }
@@ -752,7 +752,7 @@ pub(super) fn check_auto_promote(filename: &str, engine_dir: &Path) {
         if title.starts_with("__full_") { continue; }
         let full_key = format!("__full_{}", title);
         if let Some(full_seq) = seq_cases.get(&full_key) {
-            // Check if all sequence cases are in enabled_for
+            // See whether every case in the sequence is in enabled_for
             if full_seq.iter().all(|id| enabled_for.contains(id)) {
                 promoted_seqs.push(title.clone());
                 promoted_cases.extend(full_seq.iter());
@@ -762,7 +762,7 @@ pub(super) fn check_auto_promote(filename: &str, engine_dir: &Path) {
 
     if !promoted_seqs.is_empty() {
         let scope = plugin.get_mut("scope").unwrap();
-        // Add to enabled_for_sequences
+        // Add the promoted sequence to enabled_for_sequences
         let seqs = scope.as_object_mut().unwrap()
             .entry("enabled_for_sequences".to_string())
             .or_insert(serde_json::json!([]));
@@ -774,7 +774,7 @@ pub(super) fn check_auto_promote(filename: &str, engine_dir: &Path) {
                 }
             }
         }
-        // Remove promoted cases from enabled_for
+        // Drop the promoted cases from enabled_for
         if let Some(enabled) = scope.get_mut("enabled_for").and_then(|e| e.as_array_mut()) {
             enabled.retain(|v| {
                 v.as_u64().map(|id| !promoted_cases.contains(&(id as u32))).unwrap_or(true)
@@ -791,12 +791,12 @@ pub(super) fn check_auto_promote(filename: &str, engine_dir: &Path) {
         }
     }
 
-    // Collection promotion would follow the same pattern but is less common — skip for now
+    // Collection promotion would follow the same pattern but happens less often, so it's skipped for now
 }
 
-/// Remove redundant scope entries covered by broader scopes.
-/// Cases in enabled collections/sequences are removed from enabled_for.
-/// Sequences in enabled collections are removed from enabled_for_sequences.
+/// Drop scope entries that broader scopes already cover.
+/// Cases inside enabled collections or sequences are removed from enabled_for.
+/// Sequences inside enabled collections are removed from enabled_for_sequences.
 pub(super) fn consolidate_scopes(filename: &str, engine_dir: &Path) {
     let manifest_path = engine_dir.join("plugins").join("manifest.json");
     if !manifest_path.exists() { return; }
@@ -840,7 +840,7 @@ pub(super) fn consolidate_scopes(filename: &str, engine_dir: &Path) {
     let mut cases_to_remove: Vec<u64> = Vec::new();
     let mut seqs_to_remove: Vec<String> = Vec::new();
 
-    // 1. Collection consolidation: remove cases and sequences covered by collections
+    // 1. Collection consolidation: drop cases and sequences covered by collections
     if !enabled_for_cols.is_empty() {
         let collections = crate::collections::load_collections(engine_dir);
         for col in &collections.collections {
@@ -852,7 +852,7 @@ pub(super) fn consolidate_scopes(filename: &str, engine_dir: &Path) {
                     }
                     crate::collections::CollectionItem::Sequence { title } => {
                         seqs_to_remove.push(title.clone());
-                        // Also find all case IDs in this sequence
+                        // Also gather every case ID in this sequence
                         for &cid in &enabled_for {
                             let case_dir = engine_dir.join("case").join(cid.to_string());
                             if let Ok(m) = read_manifest(&case_dir) {
@@ -865,7 +865,7 @@ pub(super) fn consolidate_scopes(filename: &str, engine_dir: &Path) {
                                                 }
                                             }
                                         }
-                                        break; // Found the sequence info from one case, done
+                                        break; // One case was enough for the sequence info, so stop
                                     }
                                 }
                             }
@@ -876,7 +876,7 @@ pub(super) fn consolidate_scopes(filename: &str, engine_dir: &Path) {
         }
     }
 
-    // 2. Sequence consolidation: remove cases covered by sequences
+    // 2. Sequence consolidation: drop cases covered by sequences
     if !enabled_for_seqs.is_empty() {
         for &cid in &enabled_for {
             let case_dir = engine_dir.join("case").join(cid.to_string());
@@ -884,7 +884,7 @@ pub(super) fn consolidate_scopes(filename: &str, engine_dir: &Path) {
                 if let Some(seq) = &m.sequence {
                     if let Some(title) = seq.get("title").and_then(|t| t.as_str()) {
                         if enabled_for_seqs.iter().any(|s| s == title) {
-                            // This case's sequence is enabled — remove the case
+                            // The case's sequence is enabled, so remove the case
                             if let Some(list) = seq.get("list").and_then(|l| l.as_array()) {
                                 for v in list {
                                     if let Some(id) = v.get("id").and_then(|i| i.as_u64()) {
@@ -899,7 +899,7 @@ pub(super) fn consolidate_scopes(filename: &str, engine_dir: &Path) {
         }
     }
 
-    // Apply removals
+    // Apply the removals
     let mut changed = false;
     let scope_mut = plugin.get_mut("scope").unwrap();
 

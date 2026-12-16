@@ -60,7 +60,7 @@ fn test_encode_url_already_percent_encoded_passes() {
 
 #[test]
 fn test_encode_url_preserves_query_string() {
-    // URL with spaces in path but valid query string
+    // URL with spaces in its path but a valid query string
     let raw = "http://example.com/my file.png?type=bg&id=1";
     let result = encode_url(raw);
     assert!(result.contains("%20"), "Space in path should be encoded");
@@ -69,7 +69,7 @@ fn test_encode_url_preserves_query_string() {
 
 #[test]
 fn test_url_parse_detects_valid_aao_url() {
-    // Real AAO URL format
+    // A real AAO URL
     let url = "https://aaonline.fr/sprites/00000.png";
     assert!(url::Url::parse(url).is_ok(), "Standard AAO URL should parse");
 }

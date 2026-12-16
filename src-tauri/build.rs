@@ -5,12 +5,12 @@ fn main() {
     generate_engine_embed();
 }
 
-/// Generate a Rust file that embeds all static engine files via `include_bytes!`.
+/// Build a Rust file that embeds every static engine file with `include_bytes!`.
 ///
-/// On Android, Tauri's `app.fs().read()` corrupts binary data when reading from
-/// APK assets. To avoid this, we embed the engine files directly in the binary
-/// at compile time and extract them to the writable directory on first launch.
-/// This also generates engine_files.txt for backward compatibility.
+/// On Android, Tauri's `app.fs().read()` corrupts binary data when it reads from
+/// APK assets. To avoid that, the engine files get embedded straight into the
+/// binary at compile time and extracted to the writable directory on first launch.
+/// This function also writes engine_files.txt for backward compatibility.
 fn generate_engine_embed() {
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap();
     let engine_dir = PathBuf::from(&manifest_dir)
@@ -22,7 +22,7 @@ fn generate_engine_embed() {
     let out_path = PathBuf::from(&out_dir);
 
     if !engine_dir.exists() {
-        // Engine dir might not exist in CI — write empty files
+        // The engine dir may be missing in CI, so write empty files
         std::fs::write(out_path.join("engine_files.txt"), "").unwrap();
         std::fs::write(
             out_path.join("engine_embed.rs"),
@@ -34,14 +34,14 @@ fn generate_engine_embed() {
 
     let mut files = Vec::new();
     collect_engine_files(&engine_dir, &engine_dir, &mut files);
-    files.sort(); // deterministic output
+    files.sort(); // keep the output deterministic
 
-    // Write text manifest (kept for reference/debugging)
+    // Write the text manifest, kept for reference and debugging
     std::fs::write(out_path.join("engine_files.txt"), files.join("\n")).unwrap();
 
-    // Generate Rust file with include_bytes! for each engine file.
-    // Uses absolute paths from the engine directory so include_bytes! works
-    // regardless of the OUT_DIR location.
+    // Build a Rust file with an include_bytes! entry for every engine file.
+    // The paths are absolute, taken from the engine directory, so include_bytes!
+    // resolves them no matter where OUT_DIR sits.
     let engine_dir_str = engine_dir.to_str().unwrap().replace('\\', "/");
     let mut rust_code = String::new();
     rust_code.push_str("pub static EMBEDDED_ENGINE_FILES: &[(&str, &[u8])] = &[\n");
@@ -55,7 +55,7 @@ fn generate_engine_embed() {
 
     std::fs::write(out_path.join("engine_embed.rs"), rust_code).unwrap();
 
-    // Rerun if engine static files change
+    // Rebuild whenever a static engine file changes
     println!("cargo:rerun-if-changed=../engine/player.html");
     println!("cargo:rerun-if-changed=../engine/bridge.js");
     println!("cargo:rerun-if-changed=../engine/localstorage_bridge.html");
@@ -66,7 +66,7 @@ fn generate_engine_embed() {
     println!("cargo:rerun-if-changed=../engine/img");
 }
 
-/// Recursively collect engine file paths, skipping runtime data directories.
+/// Walk the engine tree recursively and collect file paths, skipping runtime data directories.
 fn collect_engine_files(base: &Path, dir: &Path, files: &mut Vec<String>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
@@ -77,7 +77,7 @@ fn collect_engine_files(base: &Path, dir: &Path, files: &mut Vec<String>) {
         let relative = path.strip_prefix(base).unwrap();
         let name = relative.to_str().unwrap().replace('\\', "/");
 
-        // Skip runtime data directories, dev-only directories, and config files
+        // Ignore runtime data, dev-only directories, and config files
         if name == "case"
             || name.starts_with("case/")
             || name == "defaults"

@@ -196,9 +196,9 @@
 </div>
 
 <script>
-// Workaround for Android WebView: static <img> tags in HTML sometimes fail
-// to load from localhost HTTP server, while dynamically-loaded images work.
-// After page load, retry any images that failed to decode.
+// Android WebView workaround: static <img> tags in HTML sometimes fail
+// to load from the localhost HTTP server, while images loaded dynamically work.
+// Once the page loads, retry any image that failed to decode.
 window.addEventListener('load', function() {
 	"use strict";
 	var imgs = document.getElementsByTagName('img');
@@ -206,7 +206,7 @@ window.addEventListener('load', function() {
 		if (!imgs[i].complete || imgs[i].naturalWidth === 0) {
 			var src = imgs[i].src;
 			imgs[i].removeAttribute('src');
-			// Use closure to capture correct img reference
+			// Use a closure so each retry keeps the right img reference
 			(function(img, originalSrc) {
 				setTimeout(function() { img.src = originalSrc; }, 10);
 			})(imgs[i], src);

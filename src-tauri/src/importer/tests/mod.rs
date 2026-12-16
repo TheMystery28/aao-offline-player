@@ -11,7 +11,7 @@ mod test_plugins_global;
 mod test_plugins_utils;
 mod test_saves;
 
-/// Helper: create a .aaocase ZIP in a temp dir, returns the path.
+/// Helper that builds a .aaocase ZIP in a temp dir and returns its path.
 pub(super) fn create_test_aaocase(dir: &Path, case_id: u32) -> PathBuf {
     use std::io::Write;
 
@@ -22,7 +22,7 @@ pub(super) fn create_test_aaocase(dir: &Path, case_id: u32) -> PathBuf {
     let options = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Stored);
 
-    // manifest.json
+    // Add manifest.json
     let manifest = serde_json::json!({
         "case_id": case_id,
         "title": "ZIP Test Case",
@@ -46,7 +46,7 @@ pub(super) fn create_test_aaocase(dir: &Path, case_id: u32) -> PathBuf {
     zip.start_file("manifest.json", options).unwrap();
     zip.write_all(serde_json::to_string_pretty(&manifest).unwrap().as_bytes()).unwrap();
 
-    // trial_info.json
+    // Add trial_info.json
     let info = serde_json::json!({
         "id": case_id,
         "title": "ZIP Test Case",
@@ -59,7 +59,7 @@ pub(super) fn create_test_aaocase(dir: &Path, case_id: u32) -> PathBuf {
     zip.start_file("trial_info.json", options).unwrap();
     zip.write_all(serde_json::to_string_pretty(&info).unwrap().as_bytes()).unwrap();
 
-    // trial_data.json
+    // Add trial_data.json
     let data = serde_json::json!({
         "frames": [0, {"id": 1}],
         "profiles": [0],
@@ -69,7 +69,7 @@ pub(super) fn create_test_aaocase(dir: &Path, case_id: u32) -> PathBuf {
     zip.start_file("trial_data.json", options).unwrap();
     zip.write_all(serde_json::to_string_pretty(&data).unwrap().as_bytes()).unwrap();
 
-    // assets/
+    // Add the assets
     zip.start_file("assets/bg.png", options).unwrap();
     zip.write_all(b"fake png data").unwrap();
 
@@ -80,7 +80,7 @@ pub(super) fn create_test_aaocase(dir: &Path, case_id: u32) -> PathBuf {
     zip_path
 }
 
-/// Create a test case with optional sequence info.
+/// Create a test case, optionally with sequence info.
 pub(super) fn create_test_case(
     engine_dir: &Path,
     case_id: u32,
@@ -113,7 +113,7 @@ pub(super) fn create_test_case(
     case_dir
 }
 
-/// Shorthand: create a test case with default title and no sequence.
+/// Shorthand for a test case with the default title and no sequence.
 pub(super) fn create_test_case_for_save(engine_dir: &Path, case_id: u32) -> std::path::PathBuf {
     create_test_case(engine_dir, case_id, &format!("Test Case {}", case_id), None)
 }

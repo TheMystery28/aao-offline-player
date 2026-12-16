@@ -13,19 +13,19 @@ mod test_index;
 mod test_operations;
 mod test_optimize;
 
-/// Assert that every asset_map entry in the manifest has a consistent path in trial_data.json.
-/// For defaults/ paths: trial_data must contain the defaults path (not case/{id}/assets/...).
-/// For assets/ paths: trial_data must contain case/{id}/assets/... form.
+/// Assert that every asset_map entry has a matching path in trial_data.json.
+/// For defaults/ paths, trial_data must contain the defaults path (not case/{id}/assets/...).
+/// For assets/ paths, trial_data must contain the case/{id}/assets/... form.
 pub(super) fn assert_manifest_trial_data_agree(case_dir: &Path, case_id: u32) {
     let manifest = read_manifest(case_dir).expect("Failed to read manifest for consistency check");
     let td_path = case_dir.join("trial_data.json");
     if !td_path.exists() {
-        return; // No trial_data to check
+        return; // Nothing in trial_data to check
     }
     let td_text = fs::read_to_string(&td_path).expect("Failed to read trial_data.json");
 
     for (key, local_path) in &manifest.asset_map {
-        // Skip defaults/ entries that map to themselves (default sprites/voices/places)
+        // Leave alone defaults/ entries that map to themselves (default sprites/voices/places)
         if key == local_path && local_path.starts_with("defaults/") {
             continue;
         }
@@ -38,7 +38,7 @@ pub(super) fn assert_manifest_trial_data_agree(case_dir: &Path, case_id: u32) {
             local_path.clone()
         };
 
-        // The expected path must appear somewhere in trial_data
+        // The expected path has to show up somewhere in trial_data
         assert!(
             td_text.contains(&expected_server_path),
             "Manifest/trial_data disagreement for key '{}': expected '{}' in trial_data but not found.\n\
@@ -48,7 +48,7 @@ pub(super) fn assert_manifest_trial_data_agree(case_dir: &Path, case_id: u32) {
             &td_text[..td_text.len().min(500)]
         );
 
-        // If the asset was deduped to defaults/, the OLD case-specific path must NOT appear
+        // When an asset deduped to defaults/, the OLD case-specific path must NOT appear
         if local_path.starts_with("defaults/") && key.starts_with("assets/") {
             let old_case_path = format!("case/{}/{}", case_id, key);
             assert!(

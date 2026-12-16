@@ -1,6 +1,6 @@
 use crate::error::AppError;
 
-/// Debug-only log writer.
+/// Log writer that only writes in debug builds.
 pub(crate) struct DownloadLog {
     #[cfg(debug_assertions)]
     file: std::sync::Mutex<std::fs::File>,
@@ -8,7 +8,7 @@ pub(crate) struct DownloadLog {
 
 impl DownloadLog {
     pub(crate) fn new(path: &std::path::Path) -> Result<Self, AppError> {
-        // Rotate log if > 1MB
+        // Rotate the log once it passes 1MB
         if path.exists() {
             if let Ok(meta) = std::fs::metadata(path) {
                 if meta.len() > 1_000_000 {

@@ -1,7 +1,7 @@
 "use strict";
 /**
- * Structural tests verifying IndexedDB is used for game saves.
- * Uses source-code inspection (synchronous XHR).
+ * Structural tests that check IndexedDB backs game saves.
+ * They inspect source code through synchronous XHR.
  */
 
 function testSaveIdbHelperExists() {

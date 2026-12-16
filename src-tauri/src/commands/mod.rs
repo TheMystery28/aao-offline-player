@@ -1,11 +1,11 @@
-//! Tauri commands exposed to the frontend.
+//! Tauri commands available to the frontend.
 //!
-//! This module acts as the entry point for all frontend-to-backend communication.
-//! Commands are grouped into submodules based on their functional area (e.g.,
-//! case management, downloading, settings).
+//! This module is the entry point for frontend-to-backend communication.
+//! Commands live in submodules grouped by function (case management,
+//! downloading, settings, and so on).
 //!
-//! All commands marked with `#[tauri::command]` are registered in `lib.rs`
-//! and can be invoked from the frontend using `window.__TAURI__.core.invoke`.
+//! Every command marked with `#[tauri::command]` is registered in `lib.rs`
+//! and invoked from the frontend through `window.__TAURI__.core.invoke`.
 
 pub mod game;
 pub mod download;

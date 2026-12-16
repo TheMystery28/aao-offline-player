@@ -1,13 +1,13 @@
 <!DOCTYPE html>
 <html><head><title>Storage Bridge</title></head>
 <body><script>
-// Bridge page for cross-origin IndexedDB access between the launcher and the game server.
-// Uses postMessage to communicate safely.
+// Bridge page that lets the launcher and game server share IndexedDB across origins.
+// It uses postMessage for safe communication.
 //
-// On load: reads game_saves from IndexedDB and sends to parent.
-// Listens for: { type: "write_saves", data: { caseId: { timestamp: saveJson, ... }, ... } }
-//   Merges incoming saves into IndexedDB game_saves (won't overwrite existing timestamps).
-//   Responds with: { type: "write_saves_result", success: true/false, merged: N }
+// On load, it reads game_saves from IndexedDB and sends the data to the parent.
+// It listens for: { type: "write_saves", data: { caseId: { timestamp: saveJson, ... }, ... } }
+//   It merges incoming saves into IndexedDB game_saves (existing timestamps aren't overwritten).
+//   It responds with: { type: "write_saves_result", success: true/false, merged: N }
 
 var DB_NAME = 'aao_saves';
 var DB_VERSION = 1;
@@ -45,7 +45,7 @@ function writeSaves(db, data, callback) {
     req.onerror = function(e) { callback(e.target.error); };
 }
 
-// 1. Send current game_saves on load
+// 1. Send the current game_saves when the page loads
 openDB(function(err, db) {
     if (err) {
         window.parent.postMessage({ type: 'game_saves', data: null, error: err.message, bridgeId: bridgeId }, '*');
@@ -60,7 +60,7 @@ openDB(function(err, db) {
     });
 });
 
-// 2. Listen for write_saves messages from the launcher
+// 2. Handle write_saves messages from the launcher
 window.addEventListener('message', function(event) {
     if (!event.data || event.data.type !== 'write_saves') return;
     if (event.data.bridgeId && bridgeId && event.data.bridgeId !== bridgeId) return;

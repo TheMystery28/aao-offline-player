@@ -1,14 +1,14 @@
 /**
  * Debug logging gate for the launcher UI.
  *
- * Logging is off by default and enabled by:
- *   - `?debug=1` in the URL, or
- *   - `aao_debug` set in localStorage, or
- *   - `setDebugEnabled(true)` at runtime (future settings UI — applies
- *     immediately, no reload needed).
+ * Logging stays off unless one of these turns it on:
+ *   - `?debug=1` in the URL
+ *   - `aao_debug` set in localStorage
+ *   - `setDebugEnabled(true)` at runtime (a future settings UI uses this;
+ *     it takes effect immediately, with no reload)
  *
- * Pure functions are exported for node --test; `debugLog` is safe to import
- * in Node (where `window` is undefined → disabled logger).
+ * Pure functions are exported for node --test. `debugLog` is safe to import
+ * in Node, where `window` is undefined, so the logger stays disabled.
  */
 
 const DEBUG_QUERY_RE = /[?&]debug=1([&#]|$)/;
@@ -29,7 +29,7 @@ export function createLogger(isEnabled) {
   };
 }
 
-/** Enable or disable all launcher debug logging at runtime. */
+/** Turn all launcher debug logging on or off at runtime. */
 export function setDebugEnabled(value) {
   enabled = Boolean(value);
 }
@@ -66,8 +66,8 @@ function readFlags() {
 })();
 
 /**
- * Module-level logger. Consults the LIVE flag at call time, so
- * setDebugEnabled() toggles apply immediately without a reload.
+ * Module-level logger. Reads the LIVE flag on every call, so
+ * setDebugEnabled() toggles take effect immediately without a reload.
  */
 export function debugLog(...args) {
   if (enabled) {

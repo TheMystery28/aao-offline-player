@@ -1,9 +1,9 @@
 """
-Regenerate Android icons to fill the full diameter of the launcher space.
+Regenerate Android icons so they fill the full diameter of the launcher space.
 
-Modern Android (API 26+) uses Adaptive Icons (ic_launcher_foreground.png), 
-while legacy devices use ic_launcher_round.png. This script updates both 
-so the icon appears as large as possible across all Android versions.
+On modern Android (API 26+), Adaptive Icons come from ic_launcher_foreground.png,
+while legacy devices fall back to ic_launcher_round.png. This script updates both files
+so the icon looks as large as possible on every Android version.
 """
 
 import sys
@@ -19,10 +19,10 @@ MIPMAP_SIZES = {
 }
 
 def make_round_icon(source: Path, size: int) -> Image.Image:
-    """Generates the legacy full-diameter round icon."""
+    """Create the legacy full-diameter round icon."""
     img = Image.open(source).convert("RGBA").resize((size, size), Image.Resampling.LANCZOS)
 
-    # Full-diameter circular mask (touches all 4 edges)
+    # Full-diameter circular mask, touching all 4 edges
     mask = Image.new("L", (size, size), 0)
     ImageDraw.Draw(mask).ellipse((0, 0, size - 1, size - 1), fill=255)
 
@@ -31,10 +31,10 @@ def make_round_icon(source: Path, size: int) -> Image.Image:
     return result
 
 def make_adaptive_foreground(source: Path, base_size: int) -> Image.Image:
-    """Generates the modern adaptive icon foreground centered in the OS safe zone."""
-    # Adaptive icons have a total canvas of 108dp (2.25x the base size).
-    # Android reserves the outer 18dp on each side for parallax animations.
-    # The visible mask is applied at 72dp (1.5x base), so scale to that.
+    """Create the modern adaptive icon foreground, centered in the OS safe zone."""
+    # An adaptive icon's full canvas is 108dp (2.25x the base size).
+    # Android keeps the outer 18dp on every side free for parallax animations.
+    # The visible mask covers 72dp (1.5x base), so scale the artwork to that size.
     canvas_size = int(base_size * 2.25)
     visible_size = int(base_size * 1.5)
 
@@ -63,10 +63,10 @@ def main():
             print(f"  skipping {mipmap} (directory missing)")
             continue
             
-        # 1. Overwrite legacy round icon
+        # 1. Replace the legacy round icon
         make_round_icon(source, size).save(out_round)
         
-        # 2. Overwrite adaptive foreground icon (Required for Android 8+)
+        # 2. Replace the adaptive foreground icon (required for Android 8+)
         make_adaptive_foreground(source, size).save(out_foreground)
         
         print(f"  Updated {mipmap} (Legacy: {size}px, Adaptive Canvas: {int(size * 2.25)}px, Visual: {int(size * 1.5)}px)")

@@ -1,23 +1,23 @@
 "use strict";
 /*
-Ace Attorney Online - Generic functions to manage DOM nodes
+Ace Attorney Online - Generic DOM node helpers
 
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'nodes',
 	dependencies : [],
 	init : function() {}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 
 
-//EXPORTED VARIABLES
+// Exported variables
 
 
-//EXPORTED FUNCTIONS
+// Exported functions
 function emptyNode(node)
 {
 	node.textContent = '';
@@ -89,7 +89,7 @@ function nodeContains(container, contained)
 	}
 	else
 	{
-	    // IE feedback 780874 shows contains always gives "false" on a node; IE does not plan to fix this
+	    // IE feedback 780874 reports that contains always returns "false" for a node, and IE has no plan to fix it
 		return container.contains(contained);
 	}
 }
@@ -138,14 +138,14 @@ function hasClass(node, class_name)
 	return node.classList.contains(class_name);
 }
 
-//Returns the position of an object on the screen as an object with 2 fields : top and left, in pixels.
+// Return an object's position on screen as an object with 2 fields, top and left, in pixels.
 function getNodeScreenPosition(node)
 {
 	var elt = node;
 	
 	var position = new Object({left: 0, top: 0});
 	
-	//Accumulate offsets
+	// Add up the offsets
 	
 	while(elt.offsetParent)
 	{
@@ -158,7 +158,7 @@ function getNodeScreenPosition(node)
 	position.left += elt.offsetLeft;
 	position.top += elt.offsetTop;
 	
-	//Deduce scrolling
+	// Subtract scroll offsets
 	
 	elt = node.parentNode;
 	while(elt)
@@ -177,5 +177,5 @@ function getNodeScreenPosition(node)
 	return position;
 }
 
-//END OF MODULE
+// End of module
 Modules.complete('nodes');

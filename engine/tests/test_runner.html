@@ -16,13 +16,13 @@
 		li { padding: 0.1em 0; }
 	</style>
 
-	<!-- Engine bootstrap (same order as player.html) -->
+	<!-- Engine bootstrap, loaded in the same order as player.html -->
 	<script type="text/javascript" src="bridge.js"></script>
 	<script type="text/javascript" src="Javascript/common.js"></script>
 	<script type="text/javascript" src="Javascript/Modules.js"></script>
 	<script type="text/javascript">Modules.request('player'); Modules.request('engine_config');</script>
 
-	<!-- Engine stylesheets -->
+	<!-- Stylesheets for the engine -->
 	<link rel="stylesheet" type="text/css" href="CSS/style_main.css" />
 	<link rel="stylesheet" type="text/css" href="CSS/style_form.css" />
 	<link rel="stylesheet" type="text/css" href="CSS/player_global.css" />
@@ -35,7 +35,7 @@
 
 <h1>AAO Engine Regression Tests</h1>
 
-<!-- Mirror of player.html DOM structure (hidden, for tests that check DOM elements) -->
+<!-- Copy of the player.html DOM structure, hidden; tests check these elements -->
 <div id="loading-mask" style="display:none;">Loading...</div>
 
 <header class="compact" style="display:none;">
@@ -193,13 +193,13 @@
 	</section>
 </div>
 
-<!-- Test results container -->
+<!-- Where the test results get rendered -->
 <div id="test-results"></div>
 
-<!-- Test harness -->
+<!-- Test harness script -->
 <script type="text/javascript" src="tests/test_harness.js"></script>
 
-<!-- Test suites -->
+<!-- Regression test suites -->
 <script type="text/javascript" src="tests/test_modules.js"></script>
 <script type="text/javascript" src="tests/test_events.js"></script>
 <script type="text/javascript" src="tests/test_nodes.js"></script>
@@ -224,7 +224,7 @@
 <script type="text/javascript" src="tests/test_engine_config_migration.js"></script>
 <script type="text/javascript" src="tests/test_plugins.js"></script>
 
-<!-- Test runner entry point -->
+<!-- Entry point for the test runner -->
 <script type="text/javascript" src="tests/run_tests.js"></script>
 
 </body>

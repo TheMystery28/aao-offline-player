@@ -1,10 +1,10 @@
-//! Per-operation cancellation via a generation counter.
+//! Cancelling individual operations with a generation counter.
 //!
-//! Each operation snapshots the current generation at start and checks
-//! `is_cancelled(snapshot)` between units of work. `cancel()` bumps the
-//! generation, which invalidates every in-flight operation's snapshot —
-//! no shared reset needed, and cancelling one operation never affects
-//! another operation that started after the bump.
+//! Each operation takes a snapshot of the current generation when it starts
+//! and checks `is_cancelled(snapshot)` between units of work. `cancel()`
+//! bumps the generation, which invalidates the snapshot held by every
+//! in-flight operation: no shared reset is needed, and cancelling one
+//! operation never touches another that started after the bump.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -19,22 +19,22 @@ impl Cancellation {
         Self { gen: Arc::new(AtomicU64::new(0)) }
     }
 
-    /// Clone the handle (shares the same generation counter).
+    /// Clone the handle; both copies share one generation counter.
     pub fn share(&self) -> Cancellation {
         Cancellation { gen: Arc::clone(&self.gen) }
     }
 
-    /// Snapshot the current generation at operation start.
+    /// Read the current generation to start an operation with.
     pub fn snapshot(&self) -> u64 {
         self.gen.load(Ordering::Relaxed)
     }
 
-    /// Cancel every operation that snapshotted before this call.
+    /// Cancel every operation whose snapshot predates this call.
     pub fn cancel(&self) {
         self.gen.fetch_add(1, Ordering::Relaxed);
     }
 
-    /// True if the operation holding `snapshot` should stop.
+    /// True when the operation holding `snapshot` should stop.
     pub fn is_cancelled(&self, snapshot: u64) -> bool {
         self.gen.load(Ordering::Relaxed) != snapshot
     }
@@ -57,7 +57,7 @@ mod tests {
         assert!(!c.is_cancelled(s));
         c.cancel();
         assert!(c.is_cancelled(s));
-        // A new operation after the bump is not cancelled
+        // An operation started after the bump stays uncancelled
         let s2 = c.snapshot();
         assert!(!c.is_cancelled(s2));
     }

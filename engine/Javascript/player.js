@@ -1,10 +1,10 @@
 "use strict";
 /*
-Ace Attorney Online - Player main module
+Ace Attorney Online - Main player module
 
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'player',
 	dependencies : ['engine_events', 'engine_plugins', 'input_registry', 'input_manager', 'theme_manager', 'settings_panel', 'style_loader', 'trial', 'player_save', 'display_engine_screen', 'form_elements', 'language', 'nodes', 'page_loaded', 'events', 'player_sound', 'player_images', 'player_actions', 'actions_parameters', 'var_environments', 'player_courtrecord', 'expression_engine', 'player_debug', 'keyboard_controls', 'gamepad_controls', 'option_navigator', 'courtrecord_navigator'],
@@ -20,33 +20,33 @@ Modules.load(new Object({
 			translateNode(document.body);
 			player_init();
 
-			// Re-apply all theme settings now that all modules (including
-			// Howler, SoundHowler, top_screen) are fully loaded.
-			// The initial applyAll() in theme_manager._init() runs before
-			// sound/display modules are ready, so mute/volume/instantText
-			// silently fail. This second pass catches them.
+			// Re-apply theme settings now that every module (including
+			// Howler, SoundHowler, and top_screen) has loaded.
+			// theme_manager._init() calls applyAll() before sound and display
+			// modules are ready, so mute, volume, and instantText fail silently.
+			// This second pass fixes those settings.
 			ThemeManager.reapply();
 		});
 
-        // Lets expression engine return current frame
+        // Let the expression engine return the current frame
         register_custom_function('current_frame_id', function(){
             return player_status.current_frame_id;
         });
 	}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 
-// Reset proceed conditions for current frame
+// Reset proceed conditions for the current frame
 function resetProceedConditions(conditions)
 {
 	if(!conditions)
 	{
-		// If no list of conditions given, reset all.
+		// When no condition list is given, reset all conditions.
 		conditions = ['click', 'timer', 'typing'];
 	}
 	
-	// Reset given conditions.
+	// Reset the listed conditions.
 	for(var i = 0; i < conditions.length; i++)
 	{
 		player_status['proceed_' + conditions[i]] =
@@ -60,10 +60,10 @@ function addProceedCondition(condition)
 	player_status['proceed_' + condition] = true;
 }
 
-// Proceeds to next frame if all conditions are met
+// Move to the next frame once every condition is met
 function proceed(condition, backwards)
 {
-	// Fullfil given condition
+	// Mark the given condition as met
 	player_status['proceed_' + condition + '_met'] = true;
 	
 	if(
@@ -72,11 +72,11 @@ function proceed(condition, backwards)
 		(player_status.proceed_timer && !player_status.proceed_timer_met)
 	)
 	{
-		// If a proceed condition is not met, cancel
+		// Stop while any required proceed condition is still unmet
 		return;
 	}
 	
-	// No condition left : emit events and read next frame
+	// With no conditions left, emit events and read the next frame
 	EngineEvents.emit('frame:willLeave', {
 		frameIndex: player_status.current_frame_index,
 		frameId: player_status.current_frame_id,
@@ -91,7 +91,7 @@ function proceed(condition, backwards)
 
 	if(backwards)
 	{
-		// If backwards (for CEs), find last non hidden frame before the current one
+		// For backwards movement (cross-examinations), find the last visible frame before the current one
 		var index = player_status.next_frame_index - 2;
 		while(index > 0 && trial_data.frames[index].hidden)
 		{
@@ -101,12 +101,12 @@ function proceed(condition, backwards)
 	}
 	else
 	{
-		// If regular, simply use next_frame_index
+		// Otherwise use next_frame_index
 		readFrame(player_status.next_frame_index);
 	}
 }
 
-//Initialise player
+// Initialise the player
 function player_init()
 {
 	if(!trial_data)
@@ -116,12 +116,12 @@ function player_init()
 	}
 	else
 	{
-		//Load trial title
+		// Load the trial title
 		setNodeTextContents(document.getElementById('title'), trial_information['title']);
 		setNodeTextContents(document.getElementById('author'), trial_information['author']);
-		document.title = trial_information.title + ' - Ace Attorney Online'; // TODO : localise the title
+		document.title = trial_information.title + ' - Ace Attorney Online'; // TODO : localise this title
 
-		// Notify parent frame of the case title + author for the toolbar
+		// Send the case title and author to the parent frame for its toolbar
 		try {
 			if (window.parent && window.parent !== window) {
 				window.parent.postMessage({
@@ -130,20 +130,20 @@ function player_init()
 					author: trial_information.author || ''
 				}, '*');
 			}
-		} catch (e) { /* cross-origin */ }
+		} catch (e) { /* Cross-origin frame */ }
 		
-		// Setup game variables environment
+		// Set up the game variable environment
 		player_status.game_env = new VariableEnvironment(global_env);
 		
-		// Generate top screen
+		// Create the top screen
 		top_screen = new ScreenDisplay();
 		top_screen.setVariableEnvironment(player_status.game_env);
 		document.getElementById('screen-top').appendChild(top_screen.render);
 		
-		// Settings panel is now generated by settings_panel.js module
-		// Mute and instant text are handled by theme_manager.js via EngineConfig
+		// The settings_panel.js module now generates the settings panel.
+		// theme_manager.js handles mute and instant text through EngineConfig.
 
-		// Set button events
+		// Bind button events
 		bottom_screen = document.getElementById('screen-bottom');
 		
 		registerEventHandler(document.getElementById('proceed'), 'click', function(){proceed('click');}, false);
@@ -152,24 +152,24 @@ function player_init()
 		registerEventHandler(document.getElementById('skip'), 'click', top_screen.skip, false);
 		registerEventHandler(document.getElementById('statement-skip-forwards'), 'click', top_screen.skip, false);
 		
-		// Buttons with dynamic frame binding
+		// Buttons whose target frame is bound dynamically
 		var readTargetFrame = function()
 		{
-			// Manage target action if any.
+			// Run any target action first.
 			switch(this.getAttribute('data-target-action'))
 			{
 				case 'hide_locks':
-					// Hide the locks
+					// Hide the psyche locks
 					top_screen.locks_display.hideLocks(false);
 					break;
 				
 				default:
 					break;
 			}
-			// Reset action.
+			// Clear the action.
 			this.removeAttribute('data-target-action');
 			
-			// Actually read target frame.
+			// Read the target frame.
 			var target_index = parseInt(this.getAttribute('data-target-frame'));
 			readFrame(target_index);
 		};
@@ -187,32 +187,32 @@ function player_init()
 		registerEventHandler(document.getElementById('cr_profiles_switch'), 'click', function(){setClass(document.getElementById('courtrecord'), 'profiles');}, false);
 		registerEventHandler(document.getElementById('cr-item-check-back'), 'click', function(){removeClass(document.getElementById('content'), 'cr-check');}, false);
 		
-		// Display the list of game saves.
+		// Show the list of game saves.
 		refreshSavesList();
 		
-		// Display start button.
+		// Set up the start button.
 		var button_start = document.getElementById('start');
 		registerEventHandler(button_start, 'click', function(){
 			if('save_data' in _GET)
 			{
-				// If save data given in URL, load it to start the trial.
+				// Load save data from the URL when present.
 				loadSaveString(Base64.decode(_GET['save_data']));
 			}
 			else
 			{
-				// If no save data given in URL, start from frame 1.
+				// Without save data in the URL, start at frame 1.
 				readFrame(1);
 			}
 		},false);
 
 		EngineEvents.emit('player:init', {});
 
-		// Focus the window so keyboard/gamepad input works immediately
-		// without requiring the user to click first.
+		// Focus the window so keyboard and gamepad input work right away,
+		// without requiring an initial click.
 		window.focus();
 
-		// If save_data is in the URL (from Continue button), auto-click Start
-		// once all loading bars complete so the save loads without user interaction.
+		// When save_data is in the URL (from the Continue button), click Start
+		// automatically after all loading bars complete so the save loads without interaction.
 		if('save_data' in _GET)
 		{
 			var barsExpected = 0;
@@ -226,7 +226,7 @@ function player_init()
 				}
 			}
 			if(barsExpected === 0) {
-				// No loading bars — just click start
+				// No loading bars: click Start now
 				button_start.click();
 			} else {
 				for(var bi = 0; bi < bars.length; bi++) {
@@ -237,16 +237,16 @@ function player_init()
 	}
 }
 
-// Read a frame
+// Load a frame
 var wait_timer = null;
 function readFrame(frame_index)
 {
-	// Reset content class (preserve layout-stack for scroll in stack mode)
+	// Reset the content class, keeping layout-stack for scrolling in stack mode
 	var _content = document.getElementById('content');
 	var _keepStack = _content.classList.contains('layout-stack');
 	setClass(_content, '');
 	if (_keepStack) _content.classList.add('layout-stack');
-	// Remove start overlay
+	// Hide the start overlay
 	removeClass(document.getElementById('screens'), 'start');
 	
 	var frame_data = trial_data.frames[frame_index];
@@ -259,13 +259,13 @@ function readFrame(frame_index)
 
 	if(!frame_data)
 	{
-		// If frame doesn't exist, the case is ending.
-		// Auto-continue: if in a collection with a next part, redirect instead of showing end screen.
+		// A missing frame means the case has ended.
+		// Auto-continue: when a collection has a next part, redirect instead of showing the end screen.
 		if(typeof tryGoToNextPart === 'function' && tryGoToNextPart())
 		{
 			return;
 		}
-		// No next part (standalone case or last part) — show end screen.
+		// With no next part (a standalone case or the last part), show the end screen.
 		setClass(bottom_screen, 'end');
 		player_status.current_frame_id = 0;
 		player_status.current_frame_index = 0;
@@ -273,7 +273,7 @@ function readFrame(frame_index)
 		return;
 	}
 	
-	// Update current frame info in status.
+	// Update the current frame info in the player status.
 	player_status.current_frame_id = frame_data.id;
 	player_status.current_frame_index = frame_index;
 	debugRefreshStatus();
@@ -284,72 +284,72 @@ function readFrame(frame_index)
 	}
 	else
 	{
-		// Set default next frame. Actions might override it at a later point.
+		// Set the default next frame; actions may override it later.
 		player_status.next_frame_index = frame_index + 1;
 		
 		
-		// (Otherwise, inherit pending conditions, eg timer if set)
+		// (Otherwise, pending conditions such as an active timer carry over.)
 		if(player_status.last_frame_merged)
 		{
-			// If merged to previous frame, only reset typing condition.
+			// A frame merged with the previous one only resets the typing condition.
 			resetProceedConditions(['typing']);
 		}
 		else
 		{
-			// Else, reset all proceed conditions and timer.
+			// Otherwise reset every proceed condition and the timer.
 			resetProceedConditions();
 			
 			window.clearTimeout(wait_timer);
 			wait_timer = null;
 		}
 		
-		// Handle frame wait time
+		// Handle the frame wait time
 		if(frame_data.wait_time > 0)
 		{
-			// Clear previous timer if any.
+			// Clear any previous timer.
 			if(wait_timer)
 			{
 				window.clearTimeout(wait_timer);
 			}
 			
-			// Start the new timer.
+			// Start a new timer.
 			wait_timer = window.setTimeout(function(){ proceed('timer'); }, frame_data.wait_time);
 		}
 		
-		// Handle proceed condition
+		// Set the proceed condition
 		if(!frame_data.merged_to_next)
 		{
-			// If not a merged frame, set the proceed conditions.
-			// (Otherwise, proceed immediately)
+			// Non-merged frames set their proceed conditions.
+			// (Merged frames proceed immediately.)
 			
 			if(wait_timer)
 			{
-				// If there is a wait timer pending, set time condition.
+				// With a wait timer pending, require the timer condition.
 				addProceedCondition('timer');
 			}
 			else
 			{
-				// Else, set click condition.
+				// Otherwise require a click.
 				addProceedCondition('click');
 			}
 		}
 		
-		// Compute parameters (evaluate expressions if needed, etc.)
+		// Compute parameters, evaluating expressions and so on as needed
 		var computed_parameters = computeParameters(frame_data.action_parameters, player_status.game_env);
 		
-		// If not merged to previous frame, prepare for clearing displayed CR icons
+		// For a frame not merged with the previous one, prepare to clear displayed court record icons
 		if(!player_status.last_frame_merged)
 		{
 			top_screen.iconsPrepareClear();
 		}
 		
-		// Run "before" actions (actions that do not require input nor redirect the player) for all frames
+		// Run "before" actions for every frame; these need no input and don't redirect the player
 		runFrameActionBefore(frame_data, computed_parameters);
 		
-		// Run only the "after" part of the last action in a set of merged frames
+		// Run only the "after" phase of the last action across merged frames
 		if(frame_data.action_name)
 		{
-			// Frame has an action : store it as latest action frame
+			// A frame with an action becomes the latest action frame
 			player_status.latest_action_frame_index = frame_index;
 			player_status.computed_parameters = computed_parameters;
 		}
@@ -357,7 +357,7 @@ function readFrame(frame_index)
 		var after_typing_callback;
 		if(frame_data.merged_to_next)
 		{
-			// Merged frame : do not run the action
+			// Skip actions on merged frames
 			after_typing_callback = function() {
 				proceed('typing');
 			};
@@ -365,8 +365,8 @@ function readFrame(frame_index)
 		else
 		{
 			after_typing_callback = function() {
-				runFrameActionAfter(trial_data.frames[player_status.latest_action_frame_index], player_status.computed_parameters); // Run latest action
-				player_status.latest_action_frame_index = 0; // Action has been run : clean the variable
+				runFrameActionAfter(trial_data.frames[player_status.latest_action_frame_index], player_status.computed_parameters); // Run the latest action
+				player_status.latest_action_frame_index = 0; // Clear the variable after running the action
 				player_status.computed_parameters = null;
 				proceed('typing');
 			};
@@ -375,14 +375,14 @@ function readFrame(frame_index)
 		addProceedCondition('typing');
 		top_screen.loadFrame(frame_data, null, after_typing_callback);
 		
-		// Play sound and music
+		// Start sound and music playback
 		if(frame_data.sound != SOUND_NONE)
 		{
 			playSound(frame_data.sound);
 		}
 
 		if(frame_data.music == MUSIC_UNCHANGED) {
-			//pass
+			// Do nothing
 		} else if(frame_data.music_fade) {
 			var to_volume = frame_data.music_fade.to_volume;
 			var duration = frame_data.music_fade.duration;
@@ -397,7 +397,7 @@ function readFrame(frame_index)
 			playMusic(frame_data.music);
 		}
 		
-		// Store merged status
+		// Save the merged status
 		player_status.last_frame_merged = frame_data.merged_to_next;
 
 		EngineEvents.emit('frame:after', {
@@ -408,19 +408,19 @@ function readFrame(frame_index)
 	}
 }
 
-//EXPORTED VARIABLES
-// Player interface components
+// Exported variables
+// Player interface elements
 var top_screen;
 var bottom_screen;
 
-// Status information
+// Player state
 var player_status = new Object({
 	current_frame_id: 0,
 	current_frame_index: 0,
-	next_frame_index: 1, // Next frame index
+	next_frame_index: 1, // Index of the next frame
 	last_frame_merged: false,
 	
-	// Action status (for merged frames)
+	// Action state for merged frames
 	latest_action_frame_index: 0,
 	computed_parameters: [],
 	
@@ -430,17 +430,17 @@ var player_status = new Object({
 	health_flash: 0,
 	game_over_target: 0,
 	
-	// Proceed conditions
-	proceed_click: false, // Click on proceed button required
-	proceed_click_met: false, // Proceed button has been clicked
-	proceed_timer: false, // Waiting for a timer to complete
-	proceed_timer_met: false, // Timer is over
-	proceed_typing: false, // Waiting for typing to complete
-	proceed_typing_met: false // Typing complete
+	// Pending proceed conditions
+	proceed_click: false, // A proceed button click is required
+	proceed_click_met: false, // The proceed button has been clicked
+	proceed_timer: false, // Waiting for the timer to finish
+	proceed_timer_met: false, // The timer has finished
+	proceed_typing: false, // Waiting for text typing to finish
+	proceed_typing_met: false // Text typing is finished
 });
 
-//EXPORTED FUNCTIONS
+// Exported functions
 
 
-//END OF MODULE
+// End of module
 Modules.complete('player');

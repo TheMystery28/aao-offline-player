@@ -1,8 +1,8 @@
-//! Core downloading logic and data structures.
+//! Core download logic and data structures.
 //!
-//! This module coordinates the process of fetching case data from the AAO
-//! website, identifying all necessary assets (images, music, sounds), and
-//! managing the parallel download and storage of those assets.
+//! This module ties together fetching case data from the AAO website,
+//! finding every asset the case needs (images, music, sounds), and running
+//! the parallel download and storage of those files.
 
 pub mod asset_downloader;
 pub mod asset_paths;
@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 
 pub const AAONLINE_BASE: &str = "https://aaonline.fr";
 
-/// Site paths extracted from AAO's bridge.js.php cfg variable.
+/// Site paths pulled from the cfg variable in AAO's bridge.js.php.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SitePaths {
     pub picture_dir: String,
@@ -61,10 +61,10 @@ impl SitePaths {
     pub fn voices_path(&self) -> &str { &self.voices_dir }
 }
 
-/// Case metadata as represented in the AAO trial information.
+/// Case metadata as it appears in the AAO trial information.
 ///
-/// This includes basic details about the case, as well as optional
-/// sequence information for multi-part cases.
+/// Holds the basic case details plus optional sequence information for
+/// multi-part cases.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CaseInfo {
     pub id: u32,
@@ -76,23 +76,23 @@ pub struct CaseInfo {
     pub sequence: Option<serde_json::Value>,
 }
 
-/// A reference to a single asset that needs to be downloaded.
+/// A reference to one asset that needs downloading.
 ///
-/// Assets are classified into "case-specific" (downloaded into the case's
-/// `assets/` folder) and "shared/default" (downloaded into the global
+/// Assets fall into two groups: "case-specific" (saved in the case's
+/// `assets/` folder) and "shared/default" (saved in the global
 /// `defaults/` cache).
 #[derive(Debug, Clone, Serialize)]
 pub struct AssetRef {
-    /// Original URL from the trial data.
+    /// The original URL from the trial data.
     pub url: String,
-    /// Type of asset (e.g. "background", "music").
+    /// Asset type, such as "background" or "music".
     pub asset_type: String,
-    /// Whether this is a default AAO asset.
+    /// Whether the asset belongs to AAO's defaults.
     pub is_default: bool,
-    /// For internal (non-external) assets: the path under engine/ where the player expects
-    /// to find this file (e.g. "defaults/images/backgrounds/AA4/Court.jpg").
+    /// For internal (non-external) assets, the path under engine/ where the
+    /// player expects the file (e.g. "defaults/images/backgrounds/AA4/Court.jpg").
     ///
-    /// Empty for external assets (they get hashed filenames in case/assets/).
+    /// Empty for external assets, which get hashed filenames under case/assets/.
     pub local_path: String,
 }
 
@@ -101,7 +101,7 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    /// Regression: CaseInfo must serialize with all fields including sequence.
+    /// Regression: CaseInfo serializes every field, sequence included.
     #[test]
     fn test_case_info_serializes_with_sequence() {
         let info = CaseInfo {
@@ -128,7 +128,7 @@ mod tests {
         assert_eq!(json_val["sequence"]["list"][1]["id"], 69064);
     }
 
-    /// Regression: CaseInfo without sequence must serialize with sequence: null.
+    /// Regression: CaseInfo without a sequence serializes sequence as null.
     #[test]
     fn test_case_info_serializes_without_sequence() {
         let info = CaseInfo {
@@ -145,7 +145,7 @@ mod tests {
         assert!(json_val["sequence"].is_null());
     }
 
-    /// Regression: CaseInfo roundtrip through serialize → deserialize.
+    /// Regression: CaseInfo survives a serialize and deserialize roundtrip.
     #[test]
     fn test_case_info_roundtrip() {
         let info = CaseInfo {
@@ -167,7 +167,7 @@ mod tests {
         assert_eq!(restored.sequence, info.sequence);
     }
 
-    /// Regression: CaseManifest with sequence roundtrips through write/read.
+    /// Regression: a CaseManifest with a sequence survives write and read.
     #[test]
     fn test_manifest_sequence_roundtrip() {
         let manifest = manifest::CaseManifest {
@@ -204,9 +204,9 @@ mod tests {
         assert_eq!(seq["list"].as_array().unwrap().len(), 2);
     }
 
-    // --- New tests ---
+    // --- Additional tests ---
 
-    /// CaseInfo with sequence containing an empty list serializes correctly.
+    /// CaseInfo whose sequence has an empty list serializes as expected.
     #[test]
     fn test_case_info_with_empty_sequence_list() {
         let info = CaseInfo {
@@ -224,13 +224,13 @@ mod tests {
         let json_val = serde_json::to_value(&info).unwrap();
         assert_eq!(json_val["sequence"]["title"], "Empty Sequence");
         assert!(json_val["sequence"]["list"].as_array().unwrap().is_empty());
-        // Roundtrip
+        // Check the roundtrip
         let json_str = serde_json::to_string(&info).unwrap();
         let restored: CaseInfo = serde_json::from_str(&json_str).unwrap();
         assert_eq!(restored.sequence, info.sequence);
     }
 
-    /// CaseInfo with a single-part sequence serializes correctly.
+    /// CaseInfo with a single-part sequence serializes as expected.
     #[test]
     fn test_case_info_with_single_part_sequence() {
         let info = CaseInfo {
@@ -250,7 +250,7 @@ mod tests {
         assert_eq!(json_val["sequence"]["list"][0]["id"], 22222);
     }
 
-    /// AssetRef serializes with all expected fields.
+    /// AssetRef serializes with every expected field.
     #[test]
     fn test_asset_ref_serialization() {
         let asset = AssetRef {
@@ -266,7 +266,7 @@ mod tests {
         assert_eq!(json_val["local_path"], "defaults/images/backgrounds/Court.jpg");
     }
 
-    /// Every field in CaseInfo must be present in the serialized JSON.
+    /// Every CaseInfo field must appear in the serialized JSON.
     #[test]
     fn test_case_info_all_fields_present_in_json() {
         let info = CaseInfo {
@@ -292,9 +292,9 @@ mod tests {
         assert_eq!(obj.len(), expected_keys.len(), "CaseInfo should have exactly {} fields", expected_keys.len());
     }
 
-    // --- SitePaths regression tests ---
-    // These tests lock the exact output of every SitePaths path method BEFORE the
-    // private-helper refactor. They must continue to pass unchanged after the refactor.
+    // --- Regression tests for SitePaths ---
+    // These lock the exact output of every SitePaths path method from BEFORE the
+    // private-helper refactor, and must keep passing unchanged afterward.
 
     fn make_site_paths() -> SitePaths {
         SitePaths {
@@ -359,10 +359,10 @@ mod tests {
         assert_eq!(make_site_paths().locks_path(), "BASE/locks/");
     }
 
-    /// Each path method returns picture_dir concatenated with its own subdir, not any other.
+    /// Every path method returns picture_dir plus its own subdir, never another one.
     #[test]
     fn test_site_paths_each_method_uses_correct_subdir() {
-        // Use distinct values so a mix-up in subdir selection is immediately visible.
+        // Distinct values make any mix-up in subdir selection impossible to miss.
         let s = SitePaths {
             picture_dir: "P/".to_string(),
             icon_subdir: "A/".to_string(),

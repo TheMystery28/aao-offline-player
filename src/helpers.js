@@ -1,6 +1,6 @@
 /**
- * Parse a case ID from user input.
- * Accepts: numeric ID, or full/partial AAO URL containing trial_id=N or id_proces=N.
+ * Extract a case ID from user input: a numeric ID, or a full or partial AAO URL
+ * containing trial_id=N or id_proces=N.
  * @param {string} input
  * @returns {number|null}
  */
@@ -77,7 +77,7 @@ export function base64DecodeUtf8(str) {
  * @param {{ body?: HTMLElement|string, footer?: HTMLElement|string, className?: string, onClose?: function }} [options]
  * @returns {{ overlay: HTMLElement, modal: HTMLElement, close: function }}
  */
-/** Group cases into sequence groups + standalone. Eliminates duplicated grouping logic. */
+/** Group cases into sequence groups and standalone cases, so that logic isn't duplicated. */
 export function groupCasesBySequence(cases) {
   const sequenceGroups = {};
   const standalone = [];
@@ -96,7 +96,7 @@ export function groupCasesBySequence(cases) {
   return { sequenceGroups: sequenceGroups, standalone: standalone };
 }
 
-/** Apply spoiler blur to an element if the setting is checked. */
+/** Blur an element with the spoiler class when the setting is enabled. */
 export function applySpoilerBlur(el) {
   const blurEl = document.getElementById("settings-blur-spoilers");
   if (blurEl && blurEl.checked) {
@@ -106,7 +106,7 @@ export function applySpoilerBlur(el) {
   }
 }
 
-/** Remove spoiler blur from an element. */
+/** Clear the spoiler blur from an element. */
 export function removeSpoilerBlur(el) {
   el.classList.remove("spoiler-blur");
 }
@@ -136,7 +136,7 @@ export function createModal(titleHtml, options) {
   modal.appendChild(titleEl);
   modal.appendChild(content);
 
-  // Optional buttons: [{ text, className, onClick }]
+  // Add optional buttons, given as [{ text, className, onClick }]
   if (opts.buttons && opts.buttons.length > 0) {
     const btnRow = document.createElement("div");
     btnRow.className = "modal-buttons";
@@ -152,7 +152,7 @@ export function createModal(titleHtml, options) {
     modal.appendChild(btnRow);
   }
 
-  // Focus trap: Tab cycles within the modal
+  // Keep focus inside the modal: Tab cycles through its controls.
   modal.addEventListener("keydown", function (e) {
     if (e.key !== "Tab") return;
     const focusable = modal.querySelectorAll(
@@ -171,7 +171,7 @@ export function createModal(titleHtml, options) {
   overlay.appendChild(modal);
   document.body.appendChild(overlay);
 
-  // Auto-focus first focusable element
+  // Move focus to the first focusable element.
   const initialFocus = modal.querySelector(
     'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
   );
@@ -180,7 +180,7 @@ export function createModal(titleHtml, options) {
   return { overlay: overlay, modal: modal, content: content, close: close, titleEl: titleEl };
 }
 
-// --- Modal Helpers ---
+// --- Modal helpers ---
 
 /** @param {Array<{url: string, error: string}>} failedAssets */
 export function showFailedAssetsModal(failedAssets) {
@@ -239,7 +239,7 @@ export function showConfirmModal(message, confirmLabel, onConfirm, onCancel) {
   cancelBtn.textContent = "Cancel";
   yesBtn.addEventListener("click", function () { done = true; m.close(); if (onConfirm) onConfirm(); });
   cancelBtn.addEventListener("click", function () { done = true; m.close(); if (onCancel) onCancel(); });
-  // Dismiss (click-outside / Escape) also triggers onCancel
+  // Clicking outside or pressing Escape also calls onCancel.
   const origClose = m.close;
   m.close = function () { origClose(); if (!done && onCancel) onCancel(); };
   buttons.appendChild(yesBtn);

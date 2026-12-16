@@ -1,21 +1,21 @@
 import { escapeHtml, showConfirmModal, createModal, groupCasesBySequence } from '../helpers.js';
 
 /**
- * Show the "New Collection" modal — gathers cases/sequences and opens the picker.
+ * Show the "New Collection" modal. It gathers cases and sequences, then opens the picker.
  */
 export function showNewCollectionModal(ctx) {
   const invoke = ctx.invoke;
   const statusMsg = ctx.statusMsg;
 
-  // Gather all cases and sequence groups for the picker
+  // Collect every case and sequence group so the picker can list them.
   invoke("list_cases").then(function (cases) {
     invoke("list_collections").catch(function () { return []; }).then(function (collections) {
-      // Build sequence groups
+      // Group cases by sequence.
       const grouped = groupCasesBySequence(cases);
       const sequenceGroups = grouped.sequenceGroups;
       const standalone = grouped.standalone;
 
-      // Determine which items are already claimed
+      // Find out which items already belong to a collection.
       const claimedCaseIds = {};
       const claimedSequenceTitles = {};
       for (let col = 0; col < collections.length; col++) {
@@ -47,7 +47,7 @@ export function showNewCollectionModal(ctx) {
 function showCollectionPickerModal(ctx, modalTitle, existingTitle, sequenceGroups, standalone, claimedCaseIds, claimedSequenceTitles, onSave) {
   const m = createModal("<strong>" + escapeHtml(modalTitle) + "</strong>", { wide: true });
 
-  // Title
+  // Collection title field
   const titleField = document.createElement("div");
   titleField.className = "modal-field";
   const titleLabel = document.createElement("label");
@@ -59,7 +59,7 @@ function showCollectionPickerModal(ctx, modalTitle, existingTitle, sequenceGroup
   titleField.appendChild(titleLabel);
   titleField.appendChild(titleInput);
 
-  // Picker
+  // Item picker
   const pickerField = document.createElement("div");
   pickerField.className = "modal-field";
   const pickerLabel = document.createElement("label");
@@ -67,9 +67,9 @@ function showCollectionPickerModal(ctx, modalTitle, existingTitle, sequenceGroup
   const picker = document.createElement("div");
   picker.className = "collection-picker";
 
-  // Build picker items
+  // Populate the picker.
   const groupKeys = Object.keys(sequenceGroups);
-  const checkboxes = []; // { checkbox, type, value }
+  const checkboxes = []; // Each entry: { checkbox, type, value }
 
   if (groupKeys.length > 0) {
     const seqLabel = document.createElement("div");
@@ -129,7 +129,7 @@ function showCollectionPickerModal(ctx, modalTitle, existingTitle, sequenceGroup
   pickerField.appendChild(pickerLabel);
   pickerField.appendChild(picker);
 
-  // Buttons
+  // Dialog buttons
   const buttons = document.createElement("div");
   buttons.className = "modal-row-buttons";
 
@@ -179,12 +179,12 @@ function showCollectionPickerModal(ctx, modalTitle, existingTitle, sequenceGroup
 }
 
 /**
- * Show the "Edit Collection" modal — fetches case titles, then opens the inner editor.
+ * Show the "Edit Collection" modal. It fetches case titles first, then opens the inner editor.
  */
 export function showEditCollectionModal(ctx, collection) {
   const invoke = ctx.invoke;
 
-  // Fetch case titles for display
+  // Look up case titles so the editor can show them.
   invoke("list_cases").then(function (cases) {
     const caseTitles = {};
     for (let ci = 0; ci < cases.length; ci++) {
@@ -200,7 +200,7 @@ function _showEditCollectionModalInner(ctx, collection, caseTitles) {
 
   const m = createModal("<strong>Edit Collection</strong>", { wide: true });
 
-  // Title field
+  // Collection title field
   const titleField = document.createElement("div");
   titleField.className = "modal-field";
   const titleLabel = document.createElement("label");
@@ -211,7 +211,7 @@ function _showEditCollectionModalInner(ctx, collection, caseTitles) {
   titleField.appendChild(titleLabel);
   titleField.appendChild(titleInput);
 
-  // Current items (reorderable)
+  // Items already in the collection, in their current order
   const itemsLabel = document.createElement("label");
   itemsLabel.textContent = "Items (drag to reorder)";
   itemsLabel.style.display = "block";
@@ -249,7 +249,7 @@ function _showEditCollectionModalInner(ctx, collection, caseTitles) {
 
         const handle = document.createElement("span");
         handle.className = "drag-handle";
-        handle.textContent = "\u2630"; // hamburger
+        handle.textContent = "\u2630"; // hamburger icon
 
         const label = document.createElement("span");
         label.className = "edit-item-label";
@@ -261,14 +261,14 @@ function _showEditCollectionModalInner(ctx, collection, caseTitles) {
 
         const removeBtn = document.createElement("button");
         removeBtn.className = "edit-item-remove";
-        removeBtn.textContent = "\u2715"; // x
+        removeBtn.textContent = "\u2715"; // close icon
         removeBtn.title = "Remove from collection";
         removeBtn.addEventListener("click", function () {
           editItems.splice(idx, 1);
           renderEditList();
         });
 
-        // DnD events
+        // Drag-and-drop handlers
         row.addEventListener("dragstart", function (e) {
           e.dataTransfer.effectAllowed = "move";
           e.dataTransfer.setData("text/plain", String(idx));
@@ -306,7 +306,7 @@ function _showEditCollectionModalInner(ctx, collection, caseTitles) {
 
   renderEditList();
 
-  // Add Items button
+  // Button that opens the add-items sub-modal
   const addItemsBtn = document.createElement("button");
   addItemsBtn.className = "modal-add-items-btn";
   addItemsBtn.textContent = "+ Add Items";
@@ -319,7 +319,7 @@ function _showEditCollectionModalInner(ctx, collection, caseTitles) {
     });
   });
 
-  // Buttons
+  // Dialog buttons
   const buttons = document.createElement("div");
   buttons.className = "modal-row-buttons";
 
@@ -359,8 +359,8 @@ function _showEditCollectionModalInner(ctx, collection, caseTitles) {
 }
 
 /**
- * Sub-modal for adding items to an existing collection being edited.
- * Shows uncollected items (not in any collection, and not in the current edit list).
+ * Sub-modal for adding items to the collection currently being edited.
+ * Lists items that aren't in any collection or in the current edit list.
  */
 export function showAddItemsSubModal(ctx, currentEditItems, currentCollectionId, onAdd) {
   const invoke = ctx.invoke;
@@ -371,7 +371,7 @@ export function showAddItemsSubModal(ctx, currentEditItems, currentCollectionId,
       const sequenceGroups = grouped.sequenceGroups;
       const standalone = grouped.standalone;
 
-      // Items claimed by OTHER collections (exclude current collection being edited)
+      // Items claimed by other collections; skip the collection being edited
       const claimedCaseIds = {};
       const claimedSequenceTitles = {};
       for (let col = 0; col < collections.length; col++) {
@@ -383,7 +383,7 @@ export function showAddItemsSubModal(ctx, currentEditItems, currentCollectionId,
         }
       }
 
-      // Items already in the edit list
+      // Skip items already in the edit list
       for (let ei = 0; ei < currentEditItems.length; ei++) {
         if (currentEditItems[ei].type === "case") claimedCaseIds[currentEditItems[ei].case_id] = true;
         else if (currentEditItems[ei].type === "sequence") claimedSequenceTitles[currentEditItems[ei].title] = true;

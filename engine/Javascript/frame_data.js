@@ -1,33 +1,33 @@
 "use strict";
 /*
-Ace Attorney Online - Functions to collect data about a given frame
+Ace Attorney Online - Helpers that collect data for a frame
 
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'frame_data',
 	dependencies : ['trial_data'],
 	init : function() {}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 
-//EXPORTED VARIABLES
+// Exported variables
 
-//EXPORTED FUNCTIONS
+// Exported functions
 function getObjectDescriptor(obj_desc, subdir)
 {
 	if(obj_desc.image || obj_desc.image === '')
 	{
-		//if image, fetch the uri
+		// Image descriptor: return the URI
 		return new Object({
 			uri: (obj_desc.external ? '' : cfg.picture_dir + (subdir ? cfg[subdir] : '') ) + obj_desc.image + ( (obj_desc.external || obj_desc.image.match(/\.gif$/)) ? '' : '.jpg')
 		});
 	}
 	else
 	{
-		//if colour, just pass the descriptor
+		// Colour descriptor: pass it through unchanged
 		return obj_desc;
 	}
 }
@@ -39,12 +39,12 @@ function getDefaultSpriteUrl(base, sprite_id, status)
 
 function getPoseDesc(character_data)
 {
-	if(character_data.sprite_id > 0) //Positive IDs are for custom sprites
+	if(character_data.sprite_id > 0) // Positive IDs select custom sprites
 	{
 		var array = getRowById('profiles', character_data.profile_id).custom_sprites;
 		return array[getIndexById(array, character_data.sprite_id)];
 	}
-	else if(character_data.sprite_id < 0) //Negative IDs are for default sprites
+	else if(character_data.sprite_id < 0) // Negative IDs select default sprites
 	{
 		var sprite_abs_id = - character_data.sprite_id;
 		
@@ -52,12 +52,12 @@ function getPoseDesc(character_data)
 	
 		if(character_data.profile_id > 0)
 		{
-			//User created profile
+			// User-created profile
 			character_base = getRowById('profiles', character_data.profile_id).base;
 		}
 		else if(character_data.profile_id == 0)
 		{
-			//Default judge profile
+			// Default judge profile
 			character_base = 'Juge';
 		}
 		
@@ -81,7 +81,7 @@ function getPoseDesc(character_data)
 			startup_duration: startup_duration
 		});
 	}
-	else //Null ID means no sprite
+	else // A null ID means no sprite
 	{
 		return new Object({
 			talking: '',
@@ -166,17 +166,17 @@ function getPlace(place_id)
 {
 	if(place_id > 0)
 	{
-		//Fetch custom place
+		// Custom place
 		return getRowById('places', place_id);
 	}
 	else if(place_id < 0)
 	{
-		//Fetch default place
+		// Default place
 		return default_places[place_id];
 	}
 	else if(place_id !== 0)
 	{
-		//Generate place from default background
+		// Build a place from a default background
 		var dummy_place = createDataRow('places');
 		dummy_place.background = new Object({
 			external: 0,
@@ -191,12 +191,12 @@ function getPosition(position_id, place_data)
 {
 	if(position_id <= 0)
 	{
-		//Fetch default position
+		// Default position
 		return default_positions[position_id];
 	}
 	else
 	{
-		//Fetch custom position
+		// Custom position
 		return place_data.positions[position_id];
 	}
 }
@@ -205,12 +205,12 @@ function getProfile(profile_id)
 {
 	if(profile_id <= 0)
 	{
-		// Fetch default profile
+		// Default profile
 		return default_profiles[profile_id];
 	}
 	else
 	{
-		// Fetch trial profile
+		// Trial profile
 		return getRowById('profiles', profile_id);
 	}
 }
@@ -235,8 +235,8 @@ function getEvidenceIconUrl(evidence_data)
 {
 	if(evidence_data.icon_external)
 	{
-		// Empty external icon URL (case author set icon_external=true but no URL)
-		// → fall through to default placeholder to avoid img.src="" → page URL error
+		// Empty external icon URL when the case author set icon_external=true without a URL
+		// Fall through to the default placeholder so img.src="" doesn't trigger a page URL error
 		if(!evidence_data.icon) return cfg['picture_dir'] + cfg['icon_subdir'] + 'Inconnu.png';
 		return evidence_data.icon;
 	}
@@ -345,5 +345,5 @@ function getVoiceDelay(voice_id) {
 	}
 }
 
-//END OF MODULE
+// End of module
 Modules.complete('frame_data');

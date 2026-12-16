@@ -1,14 +1,14 @@
 "use strict";
 /*
-Ace Attorney Online - Settings Panel
+Ace Attorney Online - Settings panel
 
-Auto-generates config-driven settings controls in #player_settings.
-Each control reads from EngineConfig.get(), writes via EngineConfig.set(),
-and syncs on config:changed events.
-ES2017 max — no import/export, no ES2018+ features.
+Builds config-driven settings controls in #player_settings.
+Each control reads from EngineConfig.get(), writes through EngineConfig.set(),
+and stays in sync on config:changed events.
+Targets ES2017: no import/export and no ES2018+ features.
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'settings_panel',
 	dependencies : ['engine_config', 'engine_events', 'input_registry', 'nodes', 'events', 'form_elements', 'language', 'page_loaded'],
@@ -18,7 +18,7 @@ Modules.load(new Object({
 	}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 
 var SettingsPanel = (function() {
 	const controls = [];
@@ -36,11 +36,11 @@ var SettingsPanel = (function() {
 	let evidenceWidthWrapper = null;
 	let settingsWidthWrapper = null;
 
-	// Layout arrangement definitions: value → [type, blocks]
-	// type: 'row' | 'mixed' | 'top'
-	// For row: array of 3 block classes (left to right)
-	// For mixed: array of 2 top blocks + 1 bottom block class
-	// For top: top block class + array of 2 bottom blocks
+	// Layout arrangement definitions mapping value to [type, blocks]
+	// Type is 'row', 'mixed', or 'top'
+	// For row: 3 block classes from left to right
+	// For mixed: 2 top block classes plus 1 bottom block class
+	// For top: 1 top block class plus 2 bottom block classes
 	var ROW_LAYOUTS = [
 		{ value: '1-2-3', blocks: ['s', 'e', 'p'] },
 		{ value: '1-3-2', blocks: ['s', 'p', 'e'] },
@@ -52,7 +52,7 @@ var SettingsPanel = (function() {
 	var MIXED_LAYOUTS = [];
 	var TOP_LAYOUTS = [];
 
-	/** Show or hide an element via display style. */
+	/** Show or hide an element through its display style. */
 	function showHide(el, visible) {
 		if (el) el.style.display = visible ? '' : 'none';
 	}
@@ -72,8 +72,8 @@ var SettingsPanel = (function() {
 		});
 	}
 
-	// Ghost preview: freeze all 3 panels, show semi-transparent outlines at
-	// the positions they would have with the new flex values.
+	// Ghost preview: freeze all 3 panels and draw semi-transparent outlines
+	// where they would sit with the new flex values.
 	var ghostOverlay = null;
 
 	function freezePanels() {
@@ -83,10 +83,10 @@ var SettingsPanel = (function() {
 			document.getElementById('courtrecord'),
 			document.getElementById('player-parametres')
 		];
-		// Read widths BEFORE writing styles (avoid reflow cascade).
-		// For panels with scrollbar (overflow-y:auto), getComputedStyle().width
-		// excludes the scrollbar (~10px). Use offsetWidth - padding - border instead.
-		// For panels without scrollbar, getComputedStyle().width is exact (sub-pixel).
+		// Read widths BEFORE writing styles to avoid a reflow cascade.
+		// For panels with a scrollbar (overflow-y:auto), getComputedStyle().width
+		// excludes the scrollbar (~10px), so use offsetWidth - padding - border instead.
+		// Without a scrollbar, getComputedStyle().width is exact (sub-pixel).
 		var widths = [];
 		for (var i = 0; i < panels.length; i++) {
 			if (!panels[i]) { widths[i] = '0px'; continue; }
@@ -101,12 +101,12 @@ var SettingsPanel = (function() {
 				widths[i] = cs.width;
 			}
 		}
-		// Freeze screens: use offsetWidth (pre-transform base) as flex-basis.
-		// Screens has transform: scale() applied on top, and flex-basis is pre-transform,
-		// so offsetWidth gives the correct value without double-scaling.
+		// Freeze screens using offsetWidth (the pre-transform base) as flex-basis.
+		// transform: scale() applies on top, and flex-basis is pre-transform,
+		// so offsetWidth gives the right value without double-scaling.
 		var screensW = screens ? screens.offsetWidth + 'px' : '256px';
 
-		// Freeze screens: lock flex-basis, transform, AND margins so nothing shifts during drag
+		// Freeze screens fully: lock flex-basis, transform, AND margins so nothing shifts while dragging
 		if (screens && !screens.hasAttribute('data-frozen')) {
 			var currentTransform = screens.style.transform || getComputedStyle(screens).transform || 'none';
 			var cs = getComputedStyle(screens);
@@ -119,7 +119,7 @@ var SettingsPanel = (function() {
 			screens.style.marginBottom = cs.marginBottom;
 			screens.style.contain = 'size layout';
 		}
-		// Freeze cr + settings
+		// Freeze the court record and settings panels
 		for (var j = 0; j < panels.length; j++) {
 			if (panels[j] && !panels[j].hasAttribute('data-frozen')) {
 				panels[j].setAttribute('data-frozen', '1');
@@ -134,7 +134,7 @@ var SettingsPanel = (function() {
 			section.style.userSelect = 'none';
 			section.style.flexWrap = 'nowrap';
 		}
-		// Freeze body max-width so page width slider doesn't resize during drag
+		// Freeze the body max-width so the page width slider doesn't resize it mid-drag
 		document.body.style.maxWidth = document.body.offsetWidth + 'px';
 	}
 
@@ -170,8 +170,8 @@ var SettingsPanel = (function() {
 		if (ghostOverlay) return;
 		ghostOverlay = document.createElement('div');
 		ghostOverlay.className = 'ghost-overlay';
-		// Attach to document.body with position:fixed so ghosts can extend
-		// beyond the frozen body boundary when page width slider grows.
+		// Mount on document.body with position:fixed so ghosts can reach
+		// past the frozen body boundary as the page width slider grows.
 		ghostOverlay.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;pointer-events:none;z-index:50;';
 		document.body.appendChild(ghostOverlay);
 	}
@@ -182,14 +182,14 @@ var SettingsPanel = (function() {
 		var screens = document.getElementById('screens');
 		if (!section || !screens) return;
 
-		// Compute ghost positions MATHEMATICALLY — no DOM unfreeze.
+		// Compute ghost positions mathematically without unfreezing the DOM.
 		var sectionRect = section.getBoundingClientRect();
 		var rootStyles = getComputedStyle(document.documentElement);
 		var liveScale = parseFloat(rootStyles.getPropertyValue('--screen-content-scale')) || 1;
 		var screensBaseW = screens.offsetWidth;
 		var screensW = screensBaseW * liveScale;
 
-		// Compute the FUTURE section width from live --body-max-width (vw units)
+		// Compute the future section width from the live --body-max-width (vw units)
 		var liveBodyMaxStr = rootStyles.getPropertyValue('--body-max-width').trim();
 		var futureSectionW;
 		if (liveBodyMaxStr.indexOf('vw') !== -1) {
@@ -197,9 +197,9 @@ var SettingsPanel = (function() {
 		} else {
 			futureSectionW = Math.min(parseFloat(liveBodyMaxStr) || 1090, window.innerWidth);
 		}
-		// Center offset: the future body is centered via margin:auto
+		// Center offset, since the future body is centered with margin:auto
 		var futureLeft = Math.max(0, (window.innerWidth - futureSectionW) / 2);
-		// Use the frozen section's top for vertical position
+		// Take the vertical position from the frozen section's top
 		var sectionTop = sectionRect.top;
 		var sectionH = sectionRect.height;
 
@@ -254,11 +254,11 @@ var SettingsPanel = (function() {
 		addClass(valueDisplay, 'slider-value');
 		wrapper.appendChild(valueDisplay);
 
-		// Prevent native gestures from stealing pointer capture
+		// Keep native gestures from stealing pointer capture
 		slider.style.touchAction = 'none';
 
 		if (isLayout) {
-			// Freeze panels + show ghosts during drag to prevent layout flickering
+			// Freeze panels and show ghosts during the drag to stop layout flicker
 			slider.addEventListener('pointerdown', function(e) {
 				freezePanels();
 				createGhosts();
@@ -341,7 +341,7 @@ var SettingsPanel = (function() {
 		var table = document.createElement('table');
 		addClass(table, 'bindings-display');
 
-		// Header row
+		// Build the header row
 		var header = document.createElement('tr');
 		var h1 = document.createElement('th'); h1.textContent = 'Action'; header.appendChild(h1);
 		var h2 = document.createElement('th'); h2.textContent = 'Keyboard'; header.appendChild(h2);
@@ -351,7 +351,7 @@ var SettingsPanel = (function() {
 		for (var i = 0; i < entries.length; i++) {
 			var e = entries[i];
 			var row = document.createElement('tr');
-			// Plugin entries get a subtle style
+			// Give plugin entries a subtle style
 			if (e.source.indexOf('plugin:') === 0) {
 				row.style.fontStyle = 'italic';
 				row.style.opacity = '0.8';
@@ -359,11 +359,11 @@ var SettingsPanel = (function() {
 			var ac = document.createElement('td'); ac.textContent = e.label; row.appendChild(ac);
 			var kc = document.createElement('td'); kc.textContent = e.keyboard || ''; row.appendChild(kc);
 			var gc = document.createElement('td'); gc.textContent = e.gamepad || ''; row.appendChild(gc);
-			// Action-level grayout (settings toggles)
+			// Gray out actions disabled by settings toggles
 			if (InputManager.isActionDisabled(e.action)) {
 				row.classList.add('control-disabled');
 			}
-			// Per-source module grayout (plugin disable): full row or single cell
+			// Gray out per source when a plugin module is disabled: whole row or one cell
 			else if (e.module) {
 				var kbOff = InputManager.isModuleDisabled(e.module, 'keyboard');
 				var gpOff = InputManager.isModuleDisabled(e.module, 'gamepad');
@@ -387,17 +387,17 @@ var SettingsPanel = (function() {
 	}
 
 	function addBindingsDisplay(container) {
-		// Use a dedicated wrapper so refreshes don't wipe sibling elements
+		// Wrap the table in its own container so refreshes leave siblings intact
 		const wrapper = document.createElement('div');
 		container.appendChild(wrapper);
 		bindingsContainer = wrapper;
 		refreshBindingsDisplay();
 
-		// Live-update when registry changes (plugin load/unload, config change)
+		// Update live when the registry changes (plugin load or unload, config change)
 		EngineEvents.on('controls:registry:changed', refreshBindingsDisplay, 0, 'engine');
-		// Live-update when a module is disabled/enabled (per-source grayout)
+		// Update live when a module is enabled or disabled (per-source grayout)
 		EngineEvents.on('controls:module:changed', refreshBindingsDisplay, 0, 'engine');
-		// Live-update when an action is disabled/enabled (settings toggles)
+		// Update live when an action is enabled or disabled (settings toggles)
 		EngineEvents.on('controls:action:changed', refreshBindingsDisplay, 0, 'engine');
 	}
 
@@ -405,7 +405,7 @@ var SettingsPanel = (function() {
 		var wrapper = document.createElement('div');
 		wrapper.className = 'layout-picker-wrapper';
 
-		// Legend
+		// Build the legend
 		var legend = document.createElement('div');
 		legend.className = 'layout-picker-legend';
 		var legendItems = [
@@ -425,7 +425,7 @@ var SettingsPanel = (function() {
 		pickerContainer = document.createElement('div');
 		pickerContainer.className = 'layout-picker';
 
-		// Row group
+		// Row layout group
 		rowGroup = document.createElement('div');
 		rowGroup.className = 'layout-thumb-group';
 		for (var r = 0; r < ROW_LAYOUTS.length; r++) {
@@ -433,7 +433,7 @@ var SettingsPanel = (function() {
 		}
 		pickerContainer.appendChild(rowGroup);
 
-		// Mixed + Top group (shown together)
+		// Mixed and top layout group, shown together
 		mixedGroup = document.createElement('div');
 		mixedGroup.className = 'layout-thumb-group';
 		for (var m = 0; m < MIXED_LAYOUTS.length; m++) {
@@ -447,10 +447,10 @@ var SettingsPanel = (function() {
 		wrapper.appendChild(pickerContainer);
 		container.appendChild(wrapper);
 
-		// Initial selection highlight
+		// Highlight the initial selection
 		updatePickerSelection(configPath);
 
-		// Sync on config changes
+		// Keep in sync with config changes
 		controls.push({
 			element: pickerContainer,
 			path: configPath,
@@ -460,7 +460,7 @@ var SettingsPanel = (function() {
 
 	/**
 	 * Build a 2-thumb picker for the tab-mode position (right|left).
-	 * Thumbs use the tab-layout visual: [S][T] = tabs right, [T][S] = tabs left.
+	 * The thumbs show the tab layout: [S][T] means tabs on the right, [T][S] means tabs on the left.
 	 */
 	function buildTabPositionPicker(container, configPath) {
 		var wrapper = document.createElement('div');
@@ -472,7 +472,7 @@ var SettingsPanel = (function() {
 		title.style.display = 'block';
 		wrapper.appendChild(title);
 
-		// Legend describing the two tab-mode blocks (screen + tabbed evidence/settings)
+		// Legend for the two tab-mode blocks (screen and tabbed evidence/settings)
 		var legend = document.createElement('div');
 		legend.className = 'layout-picker-legend';
 		var legendItems = [
@@ -497,7 +497,7 @@ var SettingsPanel = (function() {
 		tabPositionWrapper = wrapper;
 		tabPickerContainer = group;
 
-		// Selection highlight + sync on config changes (row-picker parity)
+		// Highlight the selection and sync with config changes, matching the row picker
 		updatePickerSelectionIn(tabPickerContainer, configPath);
 		controls.push({
 			element: tabPickerContainer,
@@ -594,7 +594,7 @@ var SettingsPanel = (function() {
 		} else {
 			bodyWidthSlider.min = '0.5';
 		}
-		// Cap max to where body reaches 100vw (beyond that has no effect)
+		// Cap the maximum where the body reaches 100vw, since more has no effect
 		if (ThemeManager.getMaxBodyScale) {
 			var maxScale = ThemeManager.getMaxBodyScale();
 			bodyWidthSlider.max = String(maxScale);
@@ -615,7 +615,7 @@ var SettingsPanel = (function() {
 	function buildPanel(container) {
 		emptyNode(container);
 
-		// --- Reset defaults button (top of settings) ---
+		// Reset defaults button at the top of settings
 		var resetBtn = document.createElement('button');
 		resetBtn.textContent = 'Reset defaults';
 		resetBtn.style.width = '100%';
@@ -626,7 +626,7 @@ var SettingsPanel = (function() {
 		});
 		container.appendChild(resetBtn);
 
-		// --- Display section ---
+		// Display section
 		const displayDetails = document.createElement('details');
 		displayDetails.open = true;
 		const displaySummary = document.createElement('summary');
@@ -649,7 +649,7 @@ var SettingsPanel = (function() {
 		displayDetails.appendChild(displayContent);
 		container.appendChild(displayDetails);
 
-		// --- Layout section ---
+		// Layout section
 		const layoutDetails = document.createElement('details');
 		layoutDetails.open = true;
 		const layoutSummary = document.createElement('summary');
@@ -660,7 +660,7 @@ var SettingsPanel = (function() {
 		addClass(layoutContent, 'settings-section-content');
 
 		addSlider(layoutContent, 'layout.bodyWidth', 'body_width', 0.5, 2.0, 0.01, { layout: true });
-		// Capture body width slider for dynamic min clamping
+		// Keep the body width slider for dynamic minimum clamping
 		var bwLabel = layoutContent.lastElementChild;
 		bodyWidthSlider = bwLabel ? bwLabel.querySelector('input[type="range"]') : null;
 		bodyWidthDisplay = bwLabel ? bwLabel.querySelector('.slider-value') : null;
@@ -674,7 +674,7 @@ var SettingsPanel = (function() {
 			{ value: 'stack', label: 'Stack' }
 		]);
 		layoutDetailsRef = layoutDetails;
-		// Store references to width sliders and narrowMode for dynamic visibility
+		// Keep references to the width sliders and narrowMode for dynamic visibility
 		var labels = layoutContent.querySelectorAll('.regular_label');
 		for (var i = 0; i < labels.length; i++) {
 			var span = labels[i].querySelector('[data-locale-content]');
@@ -689,7 +689,7 @@ var SettingsPanel = (function() {
 		layoutDetails.appendChild(layoutContent);
 		container.appendChild(layoutDetails);
 
-		// --- Controls section ---
+		// Controls section
 		const controlsDetails = document.createElement('details');
 		controlsDetails.open = true;
 		const controlsSummary = document.createElement('summary');
@@ -715,7 +715,7 @@ var SettingsPanel = (function() {
 		controlsDetails.appendChild(controlsContent);
 		container.appendChild(controlsDetails);
 
-		// --- Plugins section (inserted before Controls) ---
+		// Plugins section, inserted before Controls
 		if (typeof EnginePlugins !== 'undefined' && EnginePlugins.buildSettingsPanel) {
 			EnginePlugins.buildSettingsPanel(container, controlsDetails);
 		}
@@ -728,20 +728,20 @@ var SettingsPanel = (function() {
 				buildPanel(container);
 			}
 
-			// Sync controls when config changes externally
+			// Sync controls when config changes from outside
 			EngineEvents.on('config:changed', function() {
 				syncAll();
 			}, 0, 'engine');
 
-			// Update body width slider min on resize (wide threshold depends on viewport)
+			// Update the body width slider minimum on resize, since the wide threshold depends on the viewport
 			window.addEventListener('resize', function() {
 				updateBodyWidthBounds();
 			});
 		},
 
 		/**
-		 * Update the layout picker and narrowMode visibility based on current tier.
-		 * Called by ThemeManager after tier detection.
+		 * Update the layout picker and narrowMode visibility for the current tier.
+		 * ThemeManager calls this after tier detection.
 		 * @param {string} tier - 'wide', 'tabs', 'medium', or 'narrow'
 		 * @param {boolean} wideIsPossible - true if the window is wide enough for wide mode
 		 */
@@ -754,9 +754,9 @@ var SettingsPanel = (function() {
 			showHide(rowPickerLegend, isWide);
 			showHide(narrowModeWrapper, showNarrow);
 			showHide(tabPositionWrapper, tier === 'tabs');
-			// Re-apply the selection whenever the picker becomes visible, so the
-			// current (default) thumb is already outlined the moment tab mode
-			// shows it — even if the panel was rebuilt after the initial apply.
+			// Re-apply the selection each time the picker becomes visible, so
+			// the current (default) thumb is outlined as soon as tab mode shows it,
+			// even if the panel was rebuilt after the initial apply.
 			if (tier === 'tabs') {
 				updatePickerSelectionIn(tabPickerContainer, 'layout.tabPosition');
 			}
@@ -764,17 +764,17 @@ var SettingsPanel = (function() {
 			showHide(evidenceWidthWrapper, isWide);
 			showHide(settingsWidthWrapper, isWide);
 			showHide(layoutDetailsRef, isWide || showNarrow);
-			// Clamp body width slider min to the threshold that keeps wide mode
+			// Clamp the body width slider minimum to the threshold that keeps wide mode
 			updateBodyWidthBounds();
 		}
 	};
 })();
 
-//EXPORTED VARIABLES
+// Exported variables
 
 
-//EXPORTED FUNCTIONS
+// Exported functions
 
 
-//END OF MODULE
+// End of module
 Modules.complete('settings_panel');

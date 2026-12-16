@@ -2,21 +2,21 @@
 /*
  * Ace Attorney Online - CSS style loader
  *
- * Simplified: CSS is loaded via standard <link> tags in PHP.
- * The vendor-prefix and data-URI conversion (StyleFixer) has been removed
- * because all CSS properties used (transition, transform, linear-gradient,
- * @keyframes, flex) have been unprefixed in browsers since 2014-2015.
+ * CSS now loads through standard <link> tags in PHP. The vendor-prefix and
+ * data-URI conversion (StyleFixer) was removed because every CSS property in
+ * use (transition, transform, linear-gradient, @keyframes, flex) has been
+ * unprefixed in browsers since 2014-2015.
  *
- * This module remains as a stub so the 7 modules that list 'style_loader'
- * in their dependencies continue to resolve correctly.
+ * The module stays as a stub so the 7 modules that list 'style_loader' in
+ * their dependencies keep resolving correctly.
  */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'style_loader',
 	dependencies : [],
 	init : function(){
-		// Remove loading mask — CSS is already loaded via <link> tags
+		// Remove the loading mask; CSS is already loaded through <link> tags
 		var loading_mask = document.getElementById('loading-mask');
 		if(loading_mask && loading_mask.parentNode)
 		{
@@ -25,20 +25,20 @@ Modules.load(new Object({
 	}
 }));
 
-//EXPORTED VARIABLES
+// Exported variables
 var style_loading_bar = null;
 
-//EXPORTED FUNCTIONS
+// Exported functions
 
 /**
  * Include a CSS stylesheet by name.
- * No-op: CSS is now loaded via static <link> tags in PHP.
+ * This is a no-op because CSS now loads through static <link> tags in PHP.
  * Kept for backward compatibility.
  */
 function includeStyle(name, generated, param)
 {
-	// No-op — CSS loaded via <link> tags
+	// No-op: CSS is loaded through <link> tags
 }
 
-//END OF MODULE
+// End of module
 Modules.complete('style_loader');

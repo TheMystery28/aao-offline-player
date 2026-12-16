@@ -1,10 +1,10 @@
 "use strict";
 /*
-Ace Attorney Online - Player image loader
+Ace Attorney Online - Player image loading
 
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'player_images',
 	dependencies : ['trial', 'default_data', 'frame_data', 'events', 'page_loaded', 'loading_bar'],
@@ -12,8 +12,8 @@ Modules.load(new Object({
 	{
 		if(trial_data)
 		{
-			// If there is data to preload...
-			// Set preload object
+			// When there is data to preload...
+			// Create the preload progress bar
 			var loading_screen = document.getElementById('screen-loading');
 			var images_loading_label = document.createElement('p');
 			images_loading_label.setAttribute('data-locale-content', 'loading_images');
@@ -22,19 +22,19 @@ Modules.load(new Object({
 			loading_screen.appendChild(images_loading.element);
 			translateNode(images_loading_label);
 
-			// Scan frames to find which default sprites and places are actually used.
-			// This avoids preloading hundreds of unused sprites that cause 404s
-			// (especially for imported aaoffline cases where only used assets exist).
-			var usedDefaultSprites = {}; // "profileId:spriteAbsId" → true
-			var usedDefaultPlaces = {}; // placeId → true
-			var usedVoiceIds = {}; // voiceAbsId → true
+			// Scan frames to find the default sprites and places that are actually used.
+			// This avoids preloading hundreds of unused sprites that trigger 404s
+			// (especially for imported aaoffline cases that contain only the assets they use).
+			var usedDefaultSprites = {}; // Maps "profileId:spriteAbsId" to true
+			var usedDefaultPlaces = {}; // Maps placeId to true
+			var usedVoiceIds = {}; // Maps voiceAbsId to true
 
 			for(var i = 1; i < trial_data.frames.length; i++)
 			{
 				var frame = trial_data.frames[i];
 				if(!frame) continue;
 
-				// Characters with default sprites (negative sprite_id)
+				// Characters using default sprites (negative sprite_id)
 				var characters = frame.characters || [];
 				for(var c = 0; c < characters.length; c++)
 				{
@@ -44,20 +44,20 @@ Modules.load(new Object({
 					}
 				}
 
-				// Default places (negative place ID)
+				// Places using the default set (negative place ID)
 				if(frame.place && frame.place < 0)
 				{
 					usedDefaultPlaces[frame.place] = true;
 				}
 
-				// Explicit voice override (not VOICE_AUTO)
-				if(frame.speaker_voice && frame.speaker_voice < 0 && frame.speaker_voice !== -4) // -4 = VOICE_AUTO
+				// Explicit voice override (anything other than VOICE_AUTO)
+				if(frame.speaker_voice && frame.speaker_voice < 0 && frame.speaker_voice !== -4) // -4 means VOICE_AUTO
 				{
 					usedVoiceIds[-frame.speaker_voice] = true;
 				}
 			}
 
-			// Also scan examination places (examinations can set default places)
+			// Also scan examination places, which can set default places
 			if(trial_data.scenes)
 			{
 				for(var si = 1; si < trial_data.scenes.length; si++)
@@ -75,7 +75,7 @@ Modules.load(new Object({
 				}
 			}
 
-			// Collect voices from profiles (VOICE_AUTO frames use the profile's voice)
+			// Collect profile voices, which VOICE_AUTO frames use
 			for(var i = 1; i < trial_data.profiles.length; i++)
 			{
 				var p = trial_data.profiles[i];
@@ -85,19 +85,19 @@ Modules.load(new Object({
 				}
 			}
 
-			// Load all evidence icons
+			// Preload every evidence icon
 			for(var i = 1; i < trial_data.evidence.length; i++)
 			{
 				preloadImage(getEvidenceIconUrl(trial_data.evidence[i]), `Evidence icon #${trial_data.evidence[i].id}`);
 			}
 
-			// Load all profile images
+			// Preload every profile image
 			for(var i = 1; i < trial_data.profiles.length; i++)
 			{
 				var profile = trial_data.profiles[i];
-				preloadImage(getProfileIconUrl(profile), `Profile icon ID #${profile.id}`); // Profile icon
+				preloadImage(getProfileIconUrl(profile), `Profile icon ID #${profile.id}`); // Profile icon image
 
-				for(var j = 0; j < profile.custom_sprites.length; j++) // Custom sprites
+				for(var j = 0; j < profile.custom_sprites.length; j++) // Custom sprite files
 				{
 					let imgOriginInfo = `Character ID #${profile.id}, pose "${profile.custom_sprites[j].name}"`;
 
@@ -115,7 +115,7 @@ Modules.load(new Object({
 					}
 				}
 
-				// Only preload default sprites actually used in frames
+				// Only preload default sprites that frames actually use
 				for(var j = 1; j <= default_profiles_nb[profile.base]; j++)
 				{
 					if(!usedDefaultSprites[profile.id + ':' + j]) continue;
@@ -131,13 +131,13 @@ Modules.load(new Object({
 				}
 			}
 
-			// Load all place images
-			for(var i = 1; i < trial_data.places.length; i++) // Custom places
+			// Preload every place image
+			for(var i = 1; i < trial_data.places.length; i++) // Custom places only
 			{
 				preloadPlaceImages(trial_data.places[i], `Custom place ID #${trial_data.places[i].id}`);
 			}
 
-			// Only preload default places actually used in frames
+			// Only preload default places that frames actually use
 			for(var i in default_places)
 			{
 				if(usedDefaultPlaces[default_places[i].id])
@@ -146,8 +146,8 @@ Modules.load(new Object({
 				}
 			}
 
-			// Load all popup images
-			for(var i = 1; i < trial_data.popups.length; i++) // Custom places
+			// Preload every popup image
+			for(var i = 1; i < trial_data.popups.length; i++) // Custom popups
 			{
 				preloadImage(getPopupUrl(trial_data.popups[i]), `Popup image ID #${trial_data.popups[i].id}`);
 			}
@@ -155,7 +155,7 @@ Modules.load(new Object({
 	}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 var images_loading;
 var nb_images_to_load = 0;
 var nb_images_loaded = 0;
@@ -169,35 +169,35 @@ function preloadImage(uri, imgOriginInfo)
 	registerEventHandler(img, 'load', images_loading.loadedOne, false);
 	registerEventHandler(img, 'error', images_loading.failedOne.bind(images_loading, `Image ${imgOriginInfo} ${uri}`), false);
 
-	// Just setting img.src triggers the browser to fetch and cache the image.
-	// No need to append to the DOM — avoids 200+ unnecessary DOM insertions.
+	// Setting img.src makes the browser fetch and cache the image.
+	// No DOM append is needed, avoiding 200+ unnecessary insertions.
 	img.src = uri;
 }
 
 function preloadPlaceImages(place, imgOriginInfo)
 {
 	var background = getObjectDescriptor(place.background, 'bg_subdir');
-	if(background.uri) // Place background if it's a picture
+	if(background.uri) // Preload the place background when it's a picture
 	{
 		preloadImage(background.uri, `${imgOriginInfo}'s background`);
 	}
 
-	for(var j = 0; j < place.background_objects.length; j++) // Background objects
+	for(var j = 0; j < place.background_objects.length; j++) // Background object images
 	{
 		preloadImage(getObjectDescriptor(place.background_objects[j]).uri, `${imgOriginInfo}, Background object #${place.background_objects[j].id}`);
 	}
 
-	for(var j = 0; j < place.foreground_objects.length; j++) // Foreground objects
+	for(var j = 0; j < place.foreground_objects.length; j++) // Foreground object images
 	{
 		preloadImage(getObjectDescriptor(place.foreground_objects[j]).uri, `${imgOriginInfo}, Foreground object #${place.foreground_objects[j].id}`);
 	}
 }
 
-//EXPORTED VARIABLES
+// Exported variables
 
 
-//EXPORTED FUNCTIONS
+// Exported functions
 
 
-//END OF MODULE
+// End of module
 Modules.complete('player_images');

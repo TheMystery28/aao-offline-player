@@ -1,10 +1,10 @@
 @charset "UTF-8";
 
 /*
-TOP SCREEN DISPLAY ENGINE
+Top screen display engine styles
 */
 
-/* Resized versions */
+/* Scaled-down variants */
 .half-size
 {
 	transform: scale(0.5);
@@ -12,7 +12,7 @@ TOP SCREEN DISPLAY ENGINE
 }
 
 /*
-Screen display engine
+Screen display engine container
 */
 .display_engine_screen
 {
@@ -42,7 +42,7 @@ Screen display engine
 	height: 100%;
 }
 
-/* Overlay, not visible by default */
+/* Overlay, hidden by default */
 .display_engine_screen > .overlay
 {
 	position: absolute;
@@ -54,14 +54,14 @@ Screen display engine
 	display: none;
 }
 
-/* Generic elements effects */
+/* Shared element effects */
 .mirrored
 {
 	transform: scaleX(-1);
 }
 
 /*
-Place display engine
+Place display engine styles
 */
 
 .display_engine_place
@@ -88,7 +88,7 @@ Place display engine
 }
 
 /*
-Character display engine
+Character display engine styles
 */
 .display_engine_characters
 {
@@ -102,7 +102,7 @@ Character display engine
 	position: absolute;
 	top: 0;
 	left: 0;
-	/* left and top values will be determined by character position align */
+	/* Character position alignment sets the left and top values */
 }
 
 .display_engine_characters > div > div
@@ -110,7 +110,7 @@ Character display engine
 	position: relative;
 	top: 0;
 	left: 0;
-	/* left and top values will be determined by the character position shift */
+	/* The character position shift sets the left and top values */
 }
 
 .display_engine_characters > div > div > img
@@ -118,11 +118,11 @@ Character display engine
 	position: absolute;
 	top: 0;
 	left: 0;
-	/* Left and top values are constants : positioning is handled by the parent element */
+	/* Left and top values are fixed; the parent element handles positioning */
 }
 
 /*
-Popups display engine
+Popups display engine styles
 */
 .display_engine_popups > *
 {
@@ -132,7 +132,7 @@ Popups display engine
 }
 
 /*
-Text display engine
+Text display engine styles
 */
 
 div.textbox
@@ -184,17 +184,17 @@ div.textbox .dialogue
 	color:white;
 }
 
-/* Hide empty name, or both when dialogue is empty */
+/* Hide an empty name, or hide both when the dialogue is empty */
 div.display_engine_text div.textbox .name:empty,
 div.display_engine_text div.textbox .dialogue:empty,
 div.display_engine_text div.textbox .dialogue:empty + .name
 {
 	visibility: hidden;
-	transition: visibility 0s 0.1s; /* Delay transition to avoid blinking if textbox redisplayed right away */
+	transition: visibility 0s 0.1s; /* Delay the transition to prevent blinking when the textbox is shown again right away */
 }
 
 /*
-TEXTBOX POSITIONING
+Textbox positioning
 */
 
 .display_engine_text div.textbox
@@ -204,7 +204,7 @@ TEXTBOX POSITIONING
 	z-index: 5;
 }
 
-/* Textbox at the bottom */
+/* Textbox anchored at the bottom */
 
 .display_engine_text div.textbox.bottom
 {
@@ -221,7 +221,7 @@ div.textbox.bottom .dialogue
 	margin-top: 12px;
 }
 
-/* Textbox at the top */
+/* Textbox anchored at the top */
 
 .display_engine_text div.textbox.top
 {
@@ -239,7 +239,7 @@ div.textbox.top .dialogue
 }
 
 /*
-Locks display engine
+Locks display engine styles
 */
 
 .display_engine_locks > div
@@ -257,7 +257,7 @@ Locks display engine
 }
 
 /*
-CR icons display engine
+CR icons display engine styles
 */
 .display_engine_cr_icons > div
 {
@@ -275,10 +275,10 @@ CR icons display engine
 }
 
 /*
-SCREEN SPECIAL EFFECTS
+Screen special effects
 */
 
-/* Shaking, with three different animations to make it look messy */
+/* Shake with three distinct animations to make the motion look chaotic */
 @keyframes shake_1
 {  
     from {transform: translateX(1px) translateY(1px);}
@@ -321,7 +321,7 @@ SCREEN SPECIAL EFFECTS
 	animation: shake_3 0.1s linear infinite;
 }
 
-/* Flashing */
+/* Flash effect */
 @keyframes flash
 {
 	from {opacity: 0;}

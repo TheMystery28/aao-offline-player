@@ -6,7 +6,7 @@ fn test_export_aaocase_basic() {
     let source = tempfile::tempdir().unwrap();
     let engine = tempfile::tempdir().unwrap();
 
-    // First, import a case so we have something to export
+    // First import a case so there's something to export
     let html = r#"<html>
 <script>
 var trial_information = {"author":"Tester","author_id":1,"can_read":true,"can_write":false,"format":"Def6","id":44444,"language":"en","last_edit_date":1000000,"sequence":null,"title":"Export Test"};
@@ -21,13 +21,13 @@ var initial_trial_data = {"profiles":[0,{"icon":"assets/icon.png","short_name":"
 
     import_aaoffline(source.path(), engine.path(), None, None).unwrap();
 
-    // Now export it
+    // Export the case
     let export_path = source.path().join("test.aaocase");
     let size = export_aaocase(44444, engine.path(), &export_path, None, None, true).unwrap();
     assert!(size > 0, "ZIP file should have non-zero size");
     assert!(export_path.exists(), "ZIP file should exist on disk");
 
-    // Verify we can reimport the exported file into a fresh engine dir
+    // Check that the exported file can be reimported into a fresh engine dir
     let engine2 = tempfile::tempdir().unwrap();
     let manifest = import_aaocase_zip(&export_path, engine2.path(), None, None).unwrap().manifest;
     assert_eq!(manifest.case_id, 44444);
@@ -49,13 +49,13 @@ fn test_export_aaocase_missing_case() {
     assert!(result.unwrap_err().to_string().contains("not found"));
 }
 
-/// Test multi-case sequence export creates valid ZIP structure.
+/// Multi-case sequence export builds a valid ZIP structure.
 #[test]
 fn test_export_sequence_creates_valid_zip() {
     let engine = tempfile::tempdir().unwrap();
     let tmp = tempfile::tempdir().unwrap();
 
-    // Set up two cases on disk
+    // Put two cases on disk
     for &case_id in &[69063u32, 69064] {
         let case_dir = engine.path().join("case").join(case_id.to_string());
         fs::create_dir_all(case_dir.join("assets")).unwrap();
@@ -105,7 +105,7 @@ fn test_export_sequence_creates_valid_zip() {
     assert!(size > 0);
     assert!(export_path.exists());
 
-    // Verify ZIP structure
+    // Verify the ZIP structure
     let file = fs::File::open(&export_path).unwrap();
     let mut archive = zip::ZipArchive::new(file).unwrap();
     let mut entry_names: Vec<String> = Vec::new();
@@ -119,13 +119,13 @@ fn test_export_sequence_creates_valid_zip() {
     assert!(entry_names.contains(&"69064/trial_data.json".to_string()));
 }
 
-/// Exporting a sequence where one case doesn't exist should return an error.
+/// Exporting a sequence with a missing case should return an error.
 #[test]
 fn test_export_sequence_missing_case_returns_error() {
     let engine = tempfile::tempdir().unwrap();
     let tmp = tempfile::tempdir().unwrap();
 
-    // Set up only one case
+    // Set up just one case
     let case_dir = engine.path().join("case/70001");
     fs::create_dir_all(case_dir.join("assets")).unwrap();
     let manifest = CaseManifest {
@@ -168,7 +168,7 @@ fn test_export_sequence_missing_case_returns_error() {
     );
 }
 
-/// Export with empty case_ids list should create a valid ZIP containing only sequence.json.
+/// Exporting with an empty case_ids list should create a valid ZIP holding only sequence.json.
 #[test]
 fn test_export_sequence_empty_list_creates_valid_zip() {
     let engine = tempfile::tempdir().unwrap();
@@ -190,20 +190,20 @@ fn test_export_sequence_empty_list_creates_valid_zip() {
     assert!(size > 0, "ZIP file should have non-zero size");
     assert!(export_path.exists());
 
-    // Verify ZIP structure -- should only have sequence.json
+    // Verify the ZIP structure: only sequence.json should be present
     let file = fs::File::open(&export_path).unwrap();
     let mut archive = zip::ZipArchive::new(file).unwrap();
     assert_eq!(archive.len(), 1, "Should contain only sequence.json");
     assert_eq!(archive.by_index(0).unwrap().name().unwrap(), "sequence.json");
 }
 
-/// Regression: export_aaocase should NOT produce a saves.json entry in the ZIP.
+/// Regression: export_aaocase must not put a saves.json entry in the ZIP.
 #[test]
 fn test_export_aaocase_no_saves_json_in_zip() {
     let engine = tempfile::tempdir().unwrap();
     let tmp = tempfile::tempdir().unwrap();
 
-    // Set up a case on disk
+    // Set up a case on disk for the export
     let case_dir = engine.path().join("case/77001");
     fs::create_dir_all(case_dir.join("assets")).unwrap();
     let manifest = CaseManifest {
@@ -228,7 +228,7 @@ fn test_export_aaocase_no_saves_json_in_zip() {
     let export_path = tmp.path().join("no_saves.aaocase");
     export_aaocase(77001, engine.path(), &export_path, None, None, true).unwrap();
 
-    // Verify ZIP does NOT contain saves.json
+    // Check that the ZIP does not contain saves.json
     let file = fs::File::open(&export_path).unwrap();
     let mut archive = zip::ZipArchive::new(file).unwrap();
     let entry_names: Vec<String> = (0..archive.len())
@@ -236,20 +236,20 @@ fn test_export_aaocase_no_saves_json_in_zip() {
         .collect();
     assert!(!entry_names.contains(&"saves.json".to_string()),
         "Current export should not contain saves.json");
-    // Should contain the standard files
+    // It should contain the standard files
     assert!(entry_names.contains(&"manifest.json".to_string()));
     assert!(entry_names.contains(&"trial_data.json".to_string()));
     assert!(entry_names.contains(&"trial_info.json".to_string()));
     assert!(entry_names.contains(&"assets/test.png".to_string()));
 }
 
-/// Regression: export_sequence should NOT produce saves.json in the ZIP.
+/// Regression: export_sequence must not put saves.json in the ZIP.
 #[test]
 fn test_export_sequence_no_saves_json_in_zip() {
     let engine = tempfile::tempdir().unwrap();
     let tmp = tempfile::tempdir().unwrap();
 
-    // Set up two cases
+    // Set up two cases to export
     for &case_id in &[77002u32, 77003] {
         let case_dir = engine.path().join("case").join(case_id.to_string());
         fs::create_dir_all(case_dir.join("assets")).unwrap();
@@ -276,7 +276,7 @@ fn test_export_sequence_no_saves_json_in_zip() {
     let export_path = tmp.path().join("no_saves_seq.aaocase");
     export_sequence(&[77002, 77003], "No Saves Seq", &seq_list, engine.path(), &export_path, None, None, true).unwrap();
 
-    // Verify ZIP does NOT contain saves.json
+    // Check that the ZIP does not contain saves.json
     let file = fs::File::open(&export_path).unwrap();
     let mut archive = zip::ZipArchive::new(file).unwrap();
     let entry_names: Vec<String> = (0..archive.len())
@@ -287,7 +287,7 @@ fn test_export_sequence_no_saves_json_in_zip() {
     assert!(entry_names.contains(&"sequence.json".to_string()));
 }
 
-/// Export a single case with saves included -- ZIP should contain saves.json.
+/// Exporting a single case with saves should put saves.json in the ZIP.
 #[test]
 fn test_export_aaocase_with_saves() {
     let engine = tempfile::tempdir().unwrap();
@@ -322,7 +322,7 @@ fn test_export_aaocase_with_saves() {
     let export_path = tmp.path().join("with_saves.aaocase");
     export_aaocase(78001, engine.path(), &export_path, None, Some(&saves), true).unwrap();
 
-    // Verify ZIP contains saves.json
+    // Check that the ZIP contains saves.json
     let file = fs::File::open(&export_path).unwrap();
     let mut archive = zip::ZipArchive::new(file).unwrap();
     let entry_names: Vec<String> = (0..archive.len())
@@ -332,14 +332,14 @@ fn test_export_aaocase_with_saves() {
         "Export with saves should contain saves.json");
     assert!(entry_names.contains(&"manifest.json".to_string()));
 
-    // Verify saves.json content
+    // Check the saves.json content
     let saves_content = read_zip_text(&mut archive, "saves.json").unwrap();
     let parsed: serde_json::Value = serde_json::from_str(&saves_content).unwrap();
     assert!(parsed["78001"].is_object());
     assert!(parsed["78001"]["1710000000000"].is_string());
 }
 
-/// Export a sequence with saves -- ZIP should contain saves.json.
+/// Exporting a sequence with saves should put saves.json in the ZIP.
 #[test]
 fn test_export_sequence_with_saves() {
     let engine = tempfile::tempdir().unwrap();
@@ -376,7 +376,7 @@ fn test_export_sequence_with_saves() {
     let zip_path = tmp.path().join("seq_saves.aaocase");
     export_sequence(&[78005, 78006], "Seq Saves", &seq_list, engine.path(), &zip_path, None, Some(&saves), true).unwrap();
 
-    // Verify ZIP contains saves.json
+    // Check that the ZIP contains saves.json
     let file = fs::File::open(&zip_path).unwrap();
     let mut archive = zip::ZipArchive::new(file).unwrap();
     let entry_names: Vec<String> = (0..archive.len())
@@ -386,14 +386,14 @@ fn test_export_sequence_with_saves() {
         "Sequence export with saves should contain saves.json");
     assert!(entry_names.contains(&"sequence.json".to_string()));
 
-    // Verify saves content
+    // Check the saves content
     let saves_str = read_zip_text(&mut archive, "saves.json").unwrap();
     let parsed: serde_json::Value = serde_json::from_str(&saves_str).unwrap();
     assert!(parsed["78005"].is_object());
     assert!(parsed["78006"].is_object());
 }
 
-/// Export with None saves should not include saves.json (same as regression test, but confirms new API).
+/// Exporting with None saves should leave out saves.json, like the regression test, while confirming the new API.
 #[test]
 fn test_export_with_none_saves_is_backward_compatible() {
     let engine = tempfile::tempdir().unwrap();
@@ -419,7 +419,7 @@ fn test_export_with_none_saves_is_backward_compatible() {
     fs::write(case_dir.join("trial_info.json"), r#"{"id":78009}"#).unwrap();
     fs::write(case_dir.join("trial_data.json"), r#"{"frames":[0]}"#).unwrap();
 
-    // Export with None saves (backward compatible)
+    // Export with None saves for backward compatibility
     let zip_path = tmp.path().join("none_saves.aaocase");
     export_aaocase(78009, engine.path(), &zip_path, None, None, true).unwrap();
 
@@ -430,7 +430,7 @@ fn test_export_with_none_saves_is_backward_compatible() {
         .collect();
     assert!(!entry_names.contains(&"saves.json".to_string()));
 
-    // Import should have saves=None
+    // The import should report saves=None
     let engine2 = tempfile::tempdir().unwrap();
     let result = import_aaocase_zip(&zip_path, engine2.path(), None, None).unwrap();
     assert!(result.saves.is_none());
@@ -438,18 +438,18 @@ fn test_export_with_none_saves_is_backward_compatible() {
 
 #[test]
 fn test_export_roundtrip_preserves_data() {
-    // Import from ZIP, export, reimport -- data should be identical
+    // Import from a ZIP, export, and reimport: the data should match
     let tmp = tempfile::tempdir().unwrap();
     let engine1 = tempfile::tempdir().unwrap();
 
     let zip_path = create_test_aaocase(tmp.path(), 66666);
     let manifest1 = import_aaocase_zip(&zip_path, engine1.path(), None, None).unwrap().manifest;
 
-    // Export
+    // Export the case
     let export_path = tmp.path().join("roundtrip.aaocase");
     export_aaocase(66666, engine1.path(), &export_path, None, None, true).unwrap();
 
-    // Reimport into fresh dir
+    // Reimport into a fresh dir
     let engine2 = tempfile::tempdir().unwrap();
     let manifest2 = import_aaocase_zip(&export_path, engine2.path(), None, None).unwrap().manifest;
 
@@ -458,7 +458,7 @@ fn test_export_roundtrip_preserves_data() {
     assert_eq!(manifest1.author, manifest2.author);
     assert_eq!(manifest1.language, manifest2.language);
 
-    // Verify asset contents match
+    // Check that the asset contents match
     let case1 = engine1.path().join("case/66666");
     let case2 = engine2.path().join("case/66666");
     let data1 = fs::read_to_string(case1.join("trial_data.json")).unwrap();
@@ -466,14 +466,14 @@ fn test_export_roundtrip_preserves_data() {
     assert_eq!(data1, data2, "trial_data.json should be identical after roundtrip");
 }
 
-/// Regression: single-case export + import roundtrip preserves all metadata.
+/// Regression: a single-case export and import roundtrip keeps all metadata.
 #[test]
 fn test_export_import_roundtrip_metadata_preserved() {
     let engine1 = tempfile::tempdir().unwrap();
     let engine2 = tempfile::tempdir().unwrap();
     let tmp = tempfile::tempdir().unwrap();
 
-    // Set up case with full metadata
+    // Set up a case with full metadata
     let case_dir = engine1.path().join("case/77005");
     fs::create_dir_all(case_dir.join("assets")).unwrap();
     let original = CaseManifest {
@@ -495,11 +495,11 @@ fn test_export_import_roundtrip_metadata_preserved() {
     fs::write(case_dir.join("trial_data.json"), r#"{"frames":[0,{"id":1}]}"#).unwrap();
     fs::write(case_dir.join("assets/bg.png"), "fakebg").unwrap();
 
-    // Export
+    // Export the case
     let zip_path = tmp.path().join("roundtrip.aaocase");
     export_aaocase(77005, engine1.path(), &zip_path, None, None, true).unwrap();
 
-    // Import into fresh engine
+    // Import into a fresh engine
     let imported = import_aaocase_zip(&zip_path, engine2.path(), None, None).unwrap().manifest;
     assert_eq!(imported.case_id, original.case_id);
     assert_eq!(imported.title, original.title);
@@ -508,12 +508,12 @@ fn test_export_import_roundtrip_metadata_preserved() {
     assert_eq!(imported.format, original.format);
     assert!(imported.sequence.is_some());
 
-    // Verify asset preserved
+    // Check that the asset survived
     let case2 = engine2.path().join("case/77005");
     assert_eq!(fs::read_to_string(case2.join("assets/bg.png")).unwrap(), "fakebg");
 }
 
-/// Regression: sequence export + import roundtrip preserves all case data.
+/// Regression: a sequence export and import roundtrip keeps all case data.
 #[test]
 fn test_export_import_sequence_roundtrip_data_preserved() {
     let engine1 = tempfile::tempdir().unwrap();
@@ -550,7 +550,7 @@ fn test_export_import_sequence_roundtrip_data_preserved() {
     let manifest = import_aaocase_zip(&zip_path, engine2.path(), None, None).unwrap().manifest;
     assert_eq!(manifest.case_id, 77006);
 
-    // Verify both cases present with correct data
+    // Check that both cases show up with the right data
     for &case_id in &[77006u32, 77007] {
         let case_dir = engine2.path().join("case").join(case_id.to_string());
         assert!(case_dir.join("manifest.json").exists());
@@ -561,7 +561,7 @@ fn test_export_import_sequence_roundtrip_data_preserved() {
     }
 }
 
-/// Sequence export+import roundtrip with saves.
+/// Roundtrip a sequence through export and import with saves included.
 #[test]
 fn test_export_import_sequence_saves_roundtrip() {
     let engine1 = tempfile::tempdir().unwrap();
@@ -599,7 +599,7 @@ fn test_export_import_sequence_saves_roundtrip() {
     let zip_path = tmp.path().join("seq_saves_rt.aaocase");
     export_sequence(&[78007, 78008], "Seq Saves RT", &seq_list, engine1.path(), &zip_path, None, Some(&saves), true).unwrap();
 
-    // Import
+    // Import it back
     let result = import_aaocase_zip(&zip_path, engine2.path(), None, None).unwrap();
     assert_eq!(result.manifest.case_id, 78007);
     assert!(result.saves.is_some(), "Sequence saves should survive roundtrip");
@@ -614,7 +614,7 @@ fn test_export_import_plugin_params_with_sequence() {
     let dir = tempfile::tempdir().unwrap();
     let engine_dir = dir.path();
 
-    // Create a case with a sequence
+    // Create a case that belongs to a sequence
     let case_id: u32 = 88001;
     let case_dir = engine_dir.join("case").join(case_id.to_string());
     fs::create_dir_all(&case_dir).unwrap();
@@ -637,7 +637,7 @@ fn test_export_import_plugin_params_with_sequence() {
     write_manifest(&manifest, &case_dir).unwrap();
     fs::write(case_dir.join("trial_data.json"), "{}").unwrap();
 
-    // Create global plugin manifest with by_sequence override
+    // Create a global plugin manifest carrying a by_sequence override
     let plugins_dir = engine_dir.join("plugins");
     fs::create_dir_all(&plugins_dir).unwrap();
     fs::write(plugins_dir.join("a.js"), "// plugin").unwrap();
@@ -659,11 +659,11 @@ fn test_export_import_plugin_params_with_sequence() {
         })
     ).unwrap()).unwrap();
 
-    // Export
+    // Export the case
     let export_path = dir.path().join("test_seq.aaocase");
     export_aaocase(case_id, engine_dir, &export_path, None, None, true).unwrap();
 
-    // Verify the ZIP contains by_sequence in plugin_params.json
+    // Check that plugin_params.json in the ZIP has by_sequence
     let file = fs::File::open(&export_path).unwrap();
     let mut archive = zip::ZipArchive::new(file).unwrap();
     let pp_text = {
@@ -675,10 +675,10 @@ fn test_export_import_plugin_params_with_sequence() {
     let pp: serde_json::Value = serde_json::from_str(&pp_text).unwrap();
     assert_eq!(pp["a.js"]["by_sequence"]["Test Seq"]["theme"], "light");
 
-    // Import into fresh engine dir and verify
+    // Import into a fresh engine dir and verify
     let engine2 = tempfile::tempdir().unwrap();
     let engine2_dir = engine2.path();
-    // Create global manifest in target so merge has something to merge into
+    // Create a global manifest in the target so the merge has somewhere to land
     let plugins_dir2 = engine2_dir.join("plugins");
     fs::create_dir_all(&plugins_dir2).unwrap();
     fs::write(plugins_dir2.join("a.js"), "// plugin").unwrap();
@@ -711,7 +711,7 @@ fn test_export_import_plugin_params_with_collection() {
     let dir = tempfile::tempdir().unwrap();
     let engine_dir = dir.path();
 
-    // Create a case
+    // Build a case
     let case_id: u32 = 88002;
     let case_dir = engine_dir.join("case").join(case_id.to_string());
     fs::create_dir_all(&case_dir).unwrap();
@@ -734,7 +734,7 @@ fn test_export_import_plugin_params_with_collection() {
     write_manifest(&manifest, &case_dir).unwrap();
     fs::write(case_dir.join("trial_data.json"), "{}").unwrap();
 
-    // Create a collection containing this case
+    // Create a collection that contains this case
     let collections = crate::collections::CollectionsData {
         collections: vec![crate::collections::Collection {
             id: "col_test_1".into(),
@@ -748,7 +748,7 @@ fn test_export_import_plugin_params_with_collection() {
         serde_json::to_string_pretty(&collections).unwrap(),
     ).unwrap();
 
-    // Create global plugin manifest with by_collection override
+    // Create a global plugin manifest carrying a by_collection override
     let plugins_dir = engine_dir.join("plugins");
     fs::create_dir_all(&plugins_dir).unwrap();
     fs::write(plugins_dir.join("b.js"), "// plugin").unwrap();
@@ -770,11 +770,11 @@ fn test_export_import_plugin_params_with_collection() {
         })
     ).unwrap()).unwrap();
 
-    // Export
+    // Export the case
     let export_path = dir.path().join("test_col.aaocase");
     export_aaocase(case_id, engine_dir, &export_path, None, None, true).unwrap();
 
-    // Verify the ZIP contains by_collection in plugin_params.json
+    // Check that plugin_params.json in the ZIP has by_collection
     let file = fs::File::open(&export_path).unwrap();
     let mut archive = zip::ZipArchive::new(file).unwrap();
     let pp_text = {
@@ -786,7 +786,7 @@ fn test_export_import_plugin_params_with_collection() {
     let pp: serde_json::Value = serde_json::from_str(&pp_text).unwrap();
     assert_eq!(pp["b.js"]["by_collection"]["col_test_1"]["enabled"], false);
 
-    // Import into fresh engine dir and verify
+    // Import into a fresh engine dir and verify
     let engine2 = tempfile::tempdir().unwrap();
     let engine2_dir = engine2.path();
     let plugins_dir2 = engine2_dir.join("plugins");
@@ -817,19 +817,19 @@ fn test_export_import_plugin_params_with_collection() {
 }
 
 // =====================================================================
-// VFS pointer export/import roundtrip tests
+// VFS pointer roundtrip tests for export and import
 // =====================================================================
 
-/// Export must include VFS pointer paths as real files (not pointer text).
-/// When dedup creates a VFS pointer (charsStill → chars), the manifest only
-/// records the target path. The export must scan for pointers and include both.
+/// Export must include VFS pointer paths as real files, not pointer text.
+/// When dedup creates a VFS pointer (charsStill → chars), the manifest records
+/// only the target path. The export must scan for pointers and include both.
 #[test]
 fn test_export_includes_vfs_pointer_defaults() {
     let engine1 = tempfile::tempdir().unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let gif_data = b"GIF89a fake sprite data for Apollo 3";
 
-    // Create case with manifest referencing ONLY the talking sprite (dedup rewrote still → talking)
+    // Create a case whose manifest references only the talking sprite (dedup rewrote still → talking)
     let case_dir = engine1.path().join("case/99001");
     fs::create_dir_all(case_dir.join("assets")).unwrap();
     let manifest = CaseManifest {
@@ -843,7 +843,7 @@ fn test_export_includes_vfs_pointer_defaults() {
         assets: AssetSummary { case_specific: 0, shared_defaults: 1, total_downloaded: 1, total_size_bytes: gif_data.len() as u64 },
         asset_map: {
             let mut m = HashMap::new();
-            // Manifest only has the talking path (dedup rewrote still entry to point here)
+            // The manifest has just the talking path (dedup rewrote the still entry to point here)
             m.insert("https://aaonline.fr/persos/Apollo/3.gif".to_string(), "defaults/images/chars/Apollo/3.gif".to_string());
             m
         },
@@ -855,12 +855,12 @@ fn test_export_includes_vfs_pointer_defaults() {
     fs::write(case_dir.join("trial_info.json"), r#"{"id":99001}"#).unwrap();
     fs::write(case_dir.join("trial_data.json"), r#"{"frames":[0],"profiles":[0],"evidence":[0],"places":[0]}"#).unwrap();
 
-    // Create the REAL talking sprite
+    // Create the real talking sprite
     let chars_dir = engine1.path().join("defaults/images/chars/Apollo");
     fs::create_dir_all(&chars_dir).unwrap();
     fs::write(chars_dir.join("3.gif"), gif_data).unwrap();
 
-    // Create a VFS pointer for the still sprite (this is what dedup does)
+    // Create a VFS pointer for the still sprite, which is what dedup does
     let still_dir = engine1.path().join("defaults/images/charsStill/Apollo");
     fs::create_dir_all(&still_dir).unwrap();
     crate::downloader::vfs::write_vfs_pointer(
@@ -868,15 +868,15 @@ fn test_export_includes_vfs_pointer_defaults() {
         "defaults/images/chars/Apollo/3.gif",
     ).unwrap();
 
-    // Export
+    // Export the case
     let zip_path = tmp.path().join("vfs_test.aaocase");
     export_aaocase(99001, engine1.path(), &zip_path, None, None, false).unwrap();
 
-    // Verify ZIP contains BOTH the talking and still sprites as real data
+    // Check that the ZIP has both the talking and still sprites as real data
     let file = fs::File::open(&zip_path).unwrap();
     let mut archive = zip::ZipArchive::new(file).unwrap();
 
-    // Talking sprite (from manifest)
+    // Talking sprite comes from the manifest
     let talking_data = {
         let mut entry = archive.by_name("defaults/images/chars/Apollo/3.gif").unwrap();
         let mut buf = Vec::new();
@@ -885,7 +885,7 @@ fn test_export_includes_vfs_pointer_defaults() {
     };
     assert_eq!(talking_data, gif_data, "Talking sprite should be real GIF data");
 
-    // Still sprite (from VFS pointer scan)
+    // Still sprite comes from the VFS pointer scan
     let still_data = {
         let mut entry = archive.by_name("defaults/images/charsStill/Apollo/3.gif").unwrap();
         let mut buf = Vec::new();
@@ -896,7 +896,7 @@ fn test_export_includes_vfs_pointer_defaults() {
     assert_eq!(talking_data, still_data, "Both sprites should have identical content");
 }
 
-/// Full roundtrip: export with VFS pointers → import into clean dir → both sprites exist.
+/// Full roundtrip: export with VFS pointers, import into a clean dir, and check that both sprites exist.
 #[test]
 fn test_export_import_roundtrip_vfs_sprites() {
     let engine1 = tempfile::tempdir().unwrap();
@@ -904,7 +904,7 @@ fn test_export_import_roundtrip_vfs_sprites() {
     let tmp = tempfile::tempdir().unwrap();
     let gif_data = b"GIF89a identical sprite for roundtrip test";
 
-    // Setup: case + real talking sprite + VFS pointer for still sprite
+    // Set up a case, a real talking sprite, and a VFS pointer for the still sprite
     let case_dir = engine1.path().join("case/99002");
     fs::create_dir_all(case_dir.join("assets")).unwrap();
     let manifest = CaseManifest {
@@ -929,7 +929,7 @@ fn test_export_import_roundtrip_vfs_sprites() {
     fs::write(case_dir.join("trial_info.json"), r#"{"id":99002}"#).unwrap();
     fs::write(case_dir.join("trial_data.json"), r#"{"frames":[0],"profiles":[0],"evidence":[0],"places":[0]}"#).unwrap();
 
-    // Real file + VFS pointer
+    // Real file plus a VFS pointer
     let chars_dir = engine1.path().join("defaults/images/chars/Juge");
     fs::create_dir_all(&chars_dir).unwrap();
     fs::write(chars_dir.join("3.gif"), gif_data).unwrap();
@@ -941,44 +941,44 @@ fn test_export_import_roundtrip_vfs_sprites() {
         "defaults/images/chars/Juge/3.gif",
     ).unwrap();
 
-    // Export → Import
+    // Export, then import
     let zip_path = tmp.path().join("roundtrip_vfs.aaocase");
     export_aaocase(99002, engine1.path(), &zip_path, None, None, false).unwrap();
     let result = import_aaocase_zip(&zip_path, engine2.path(), None, None).unwrap();
     assert_eq!(result.manifest.case_id, 99002);
 
-    // Both sprites should be resolvable after import.
-    // The import's dedup may create VFS pointers for identical content — that's fine,
-    // as long as resolve_path returns the real data for both paths.
+    // Both sprites should resolve after import. Import's dedup may create VFS
+    // pointers for identical content, which is fine as long as resolve_path
+    // returns the real data for both paths.
     let talking = engine2.path().join("defaults/images/chars/Juge/3.gif");
     let still = engine2.path().join("defaults/images/charsStill/Juge/3.gif");
     assert!(talking.is_file(), "Talking sprite must exist after import");
     assert!(still.is_file(), "Still sprite must exist after import (as file or VFS pointer)");
 
-    // Both must resolve to real GIF data (resolve_path follows VFS pointers)
+    // Both paths must resolve to real GIF data, since resolve_path follows VFS pointers
     let talking_resolved = crate::downloader::vfs::resolve_path(&talking, engine2.path(), engine2.path());
     let still_resolved = crate::downloader::vfs::resolve_path(&still, engine2.path(), engine2.path());
     assert_eq!(fs::read(&talking_resolved).unwrap(), gif_data, "Talking must resolve to real GIF");
     assert_eq!(fs::read(&still_resolved).unwrap(), gif_data, "Still must resolve to real GIF");
 }
 
-/// Export must resolve VFS pointers in case-specific assets (case/*/assets/).
+/// Export must resolve VFS pointers inside case-specific assets (case/*/assets/).
 #[test]
 fn test_export_resolves_case_asset_vfs_pointers() {
     let engine1 = tempfile::tempdir().unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let real_data = b"the actual image content for deduped case asset";
 
-    // Create case with a VFS pointer in assets/
+    // Create a case with a VFS pointer in assets/
     let case_dir = engine1.path().join("case/99003");
     fs::create_dir_all(case_dir.join("assets")).unwrap();
 
-    // Real file at shared location
+    // Real file in the shared location
     let shared_dir = engine1.path().join("defaults/shared/abcd");
     fs::create_dir_all(&shared_dir).unwrap();
     fs::write(shared_dir.join("abcd1234.gif"), real_data).unwrap();
 
-    // VFS pointer in case assets
+    // VFS pointer among the case assets
     crate::downloader::vfs::write_vfs_pointer(
         &case_dir.join("assets/sprite.gif"),
         "defaults/shared/abcd/abcd1234.gif",
@@ -1006,11 +1006,11 @@ fn test_export_resolves_case_asset_vfs_pointers() {
     fs::write(case_dir.join("trial_info.json"), r#"{"id":99003}"#).unwrap();
     fs::write(case_dir.join("trial_data.json"), r#"{"frames":[0],"profiles":[0],"evidence":[0],"places":[0]}"#).unwrap();
 
-    // Export
+    // Export the case
     let zip_path = tmp.path().join("case_vfs.aaocase");
     export_aaocase(99003, engine1.path(), &zip_path, None, None, false).unwrap();
 
-    // Verify ZIP has real data, not pointer text
+    // Check that the ZIP holds real data, not pointer text
     let file = fs::File::open(&zip_path).unwrap();
     let mut archive = zip::ZipArchive::new(file).unwrap();
     let mut entry = archive.by_name("assets/sprite.gif").unwrap();

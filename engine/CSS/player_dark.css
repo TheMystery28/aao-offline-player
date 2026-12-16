@@ -1,19 +1,19 @@
 @charset "UTF-8";
 
 /*
- * Dark theme for the offline player chrome.
- * Dark grey palette for comfortable reading.
- * Toggled via .night-mode class on <body> (controlled by ThemeManager).
- * Does NOT affect game screen content (#screen-top, #screen-bottom, etc.)
+ * Dark theme for the offline player shell.
+ * A dark grey palette keeps reading comfortable.
+ * Toggle it with the .night-mode class on <body> (controlled by ThemeManager).
+ * It does NOT affect game screen content (#screen-top, #screen-bottom, etc.)
  *
- * Uses CSS custom property overrides — most rules only change color variables.
- * Only gradient structural overrides need full selector rules.
+ * Most rules override CSS custom properties that hold color values.
+ * Only the gradient structural overrides need full selector rules.
  */
 
-/* ── Color custom property overrides ── */
+/* Color custom property overrides */
 
 .night-mode {
-	/* Page & layout */
+	/* Page and layout */
 	--color-bg-page: #1a1a1a;
 	--color-bg-content: #1e1e1e;
 	--color-bg-section: #252525;
@@ -21,21 +21,21 @@
 	--color-bg-header: #2a2a2a;
 	--color-bg-loading-mask: #1a1a1a;
 
-	/* Screen meta */
+	/* Screen meta bar */
 	--color-bg-screen-meta: #2a2a2a;
 	--color-border-meta: #3a3a3a;
 
-	/* Court record */
+	/* Court record panel */
 	--color-bg-cr: #2a2a2a;
 	--color-border-cr: #3a3a3a;
 	--color-bg-cr-header: #333333;
 	--color-bg-cr-header-dark: #1a1a1a;
 	--color-border-cr-header: #3a3a3a;
-	/* Keep original brown accent for Profiles/Evidence switch and tab buttons */
-	/* --color-bg-cr-switch: inherited from light theme (#8C481B) */
-	/* --color-bg-cr-switch-hover: inherited from light theme (#A67351) */
+	/* Keep the original brown accent for the Profiles/Evidence switch and tab buttons */
+	/* --color-bg-cr-switch stays inherited from the light theme (#8C481B) */
+	/* --color-bg-cr-switch-hover stays inherited from the light theme (#A67351) */
 
-	/* Evidence cards */
+	/* Evidence card colors */
 	--color-bg-evidence-card: #2a2a2a;
 	--color-bg-evidence-details: #2a2a2a;
 	--color-border-evidence-card: #3a3a3a;
@@ -43,13 +43,13 @@
 	--color-bg-cr-check-overlay: rgba(0, 0, 0, 0.7);
 	--color-bg-cr-check-panel: #2a2a2a;
 
-	/* Settings panel */
+	/* Settings panel colors */
 	--color-border-panel: #3a3a3a;
 	--color-border-light: #3a3a3a;
 	--color-border-debug: #3a3a3a;
 	--color-border-section: #3a3a3a;
 
-	/* Typography */
+	/* Typography colors */
 	--color-text-heading: #c0c0c0;
 	--color-text-debug-heading: #c0c0c0;
 	--color-text-body: #e0e0e0;
@@ -58,9 +58,9 @@
 	--color-text-button: #e0e0e0;
 	--color-text-button-disabled: #666;
 
-	/* Keep original brown accent for buttons */
-	/* --color-bg-button: inherited from light theme (#8C481B) */
-	/* --color-bg-button-hover: inherited from light theme (#A67351) */
+	/* Keep the original brown accent for buttons */
+	/* --color-bg-button stays inherited from the light theme (#8C481B) */
+	/* --color-bg-button-hover stays inherited from the light theme (#A67351) */
 	--color-bg-button-disabled: #333333;
 
 	background-color: var(--color-bg-page);
@@ -68,7 +68,7 @@
 	color-scheme: dark;
 }
 
-/* ── Dark scrollbar ── */
+/* Dark scrollbar */
 .night-mode *::-webkit-scrollbar {
 	width: 10px;
 	height: 10px;
@@ -84,16 +84,16 @@
 	background: #777;
 }
 
-/* ── Header override ──
-   Replace the white gradient with a subtle dark one */
+/* Header override
+   Replace the white gradient with a subtle dark gradient */
 .night-mode header.compact {
 	background-color: var(--color-bg-header);
 	background-image: linear-gradient(rgba(255,255,255,0.05), rgba(255,255,255,0));
 }
 
-/* ── Gradient structural overrides ──
-   These can't be expressed as single custom properties because they contain
-   multi-stop gradients with intermediate colors that differ between themes. */
+/* Gradient structural overrides
+   Single custom properties can't express these, because each multi-stop
+   gradient includes intermediate colors that differ between themes. */
 
 .night-mode .courtrecord-header {
 	background-image: linear-gradient(to bottom, #3a3a3a 0%, #333333 48%, #2a2a2a 52%, #1a1a1a 55%, #1a1a1a 64%, #222222 67%, #2a2a2a 70%, #2a2a2a 100%);
@@ -108,12 +108,12 @@
 	background-image: linear-gradient(47deg, #222222 0%, #2a2a2a 6%, #2a2a2a 43%, #222222 46%, #1a1a1a 49%, #1a1a1a 58%, #2a2a2a 61%, #333333 64%, #333333 100%);
 }
 
-/* Tabbed zone bar */
+/* Tabbed zone bar gradient */
 .night-mode .tabbed-zone-bar {
 	background-image: linear-gradient(to bottom, #3a3a3a 0%, #333333 48%, #2a2a2a 52%, #1a1a1a 55%, #1a1a1a 64%, #222222 67%, #2a2a2a 70%, #2a2a2a 100%);
 }
 
-/* Section h2 header gradient */
+/* Gradient for section h2 headers */
 .night-mode #player-parametres section h2 {
 	background-color: #2a2a2a;
 	background-image: linear-gradient(#333333, #2a2a2a);
@@ -121,19 +121,19 @@
 	color: #c0c0c0;
 }
 
-/* Evidence detail buttonbar */
+/* Evidence detail button bar */
 .night-mode .evidence_display .details .buttonbar-bottom {
 	background: #333;
 }
 
-/* Form select elements */
+/* Select elements in forms */
 .night-mode select {
 	background-color: #333;
 	color: #e0e0e0;
 	border-color: #555;
 }
 
-/* Button hover/disabled overrides */
+/* Button hover and disabled overrides */
 .night-mode #player-parametres button:disabled {
 	background: #333333 !important;
 	color: #666 !important;

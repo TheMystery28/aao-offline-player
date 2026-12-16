@@ -1,7 +1,7 @@
 import { escapeHtml, showConfirmModal, createModal } from '../helpers.js';
 
 /**
- * Plugin Manager Modal — shows case plugins + global plugins for a single case.
+ * Plugin Manager Modal: lists case plugins and global plugins for one case.
  */
 export function showPluginManagerModal(ctx, caseId, caseTitle) {
   const invoke = ctx.invoke;
@@ -151,7 +151,7 @@ export function showPluginManagerModal(ctx, caseId, caseTitle) {
 
   closeBtn.addEventListener("click", close);
 
-  // Global plugins section
+  // Section for global plugins
   const globalLabel = document.createElement("div");
   globalLabel.className = "section-label";
   globalLabel.textContent = "Global Plugins";

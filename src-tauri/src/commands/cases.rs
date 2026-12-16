@@ -1,7 +1,7 @@
-//! Commands for managing downloaded cases on the local file system.
+//! Commands for managing downloaded cases on local disk.
 //!
-//! This module provides functions to list, query, and delete cases that
-//! have been successfully downloaded and stored in the app's data directory.
+//! Provides functions to list, query, and delete cases stored in the app's
+//! data directory after a successful download.
 
 use std::fs;
 use std::path::Path;
@@ -12,14 +12,14 @@ use crate::downloader;
 use crate::downloader::paths::normalize_path;
 use crate::error::AppError;
 
-/// List all downloaded cases by scanning the `case/` directory for manifests.
+/// List every downloaded case by scanning the `case/` directory for manifests.
 ///
-/// This function iterates through all subdirectories in `{data_dir}/case/`,
-/// attempting to read a `manifest.json` from each.
+/// Walks all subdirectories of `{data_dir}/case/` and tries to read a
+/// `manifest.json` from each one.
 ///
 /// # Returns
 ///
-/// A `Vec<CaseManifest>` containing the metadata for all valid downloaded cases,
+/// A `Vec<CaseManifest>` with metadata for every valid downloaded case,
 /// sorted alphabetically by title.
 #[tauri::command]
 pub fn list_cases(
@@ -29,9 +29,9 @@ pub fn list_cases(
     crate::library_cache::list_cases_cached(data_dir)
 }
 
-/// Return the FULL manifest (including asset_map) for a case.
-/// The library listing serves slim cached manifests; this command backs the
-/// Inspect modal's asset gallery.
+/// Return the full manifest (including asset_map) for one case.
+/// The library listing serves slim cached manifests, while this command backs
+/// the asset gallery in the Inspect modal.
 #[tauri::command]
 pub fn get_case_manifest(
     paths: State<'_, AppPaths>,
@@ -41,14 +41,14 @@ pub fn get_case_manifest(
     downloader::manifest::read_manifest(&case_dir)
 }
 
-/// Get assets in the manifest whose files are missing from disk.
+/// Find manifest assets whose files are missing from disk.
 ///
-/// Checks two sources:
+/// Two sources are checked:
 /// 1. `asset_map` entries whose local files don't exist
-/// 2. Asset-like paths in `trial_data.json` that aren't on disk (catches
-///    defaults that were never downloaded or imported)
+/// 2. Asset-like paths in `trial_data.json` that aren't on disk, catching
+///    defaults that were never downloaded or imported
 ///
-/// Called lazily when the Inspect modal opens — avoids disk I/O on every library load.
+/// Runs lazily when the Inspect modal opens so library loads avoid extra disk I/O.
 #[tauri::command]
 pub async fn get_missing_assets(
     paths: State<'_, AppPaths>,
@@ -67,9 +67,9 @@ pub async fn get_missing_assets(
     Ok(collect_missing_assets(&manifest, &trial_data, &data_dir))
 }
 
-/// Compute missing assets from a manifest + trial data, deduplicating by
-/// local path (the same file can appear as a manifest URL entry AND as a
-/// trial_data music/sound entry). Manifest entries keep their original URL.
+/// Compute missing assets from a manifest and trial data, deduplicating by
+/// local path. The same file can show up both as a manifest URL entry and as
+/// a trial_data music or sound entry. Manifest entries keep their original URL.
 fn collect_missing_assets(
     manifest: &downloader::manifest::CaseManifest,
     trial_data: &serde_json::Value,
@@ -78,7 +78,7 @@ fn collect_missing_assets(
     let mut missing = Vec::new();
     let mut seen_paths = std::collections::HashSet::new();
 
-    // 1. Manifest entries (keyed by URL) — dedupe by local_path, keep the URL
+    // 1. Manifest entries keyed by URL: dedupe on local_path while keeping the URL
     let case_prefix = format!("case/{}/", manifest.case_id);
     for (url, local_path) in &manifest.asset_map {
         if local_path.is_empty() {
@@ -99,7 +99,7 @@ fn collect_missing_assets(
         }
     }
 
-    // 2. trial_data music/sound/voice paths (resolved to local paths)
+    // 2. trial_data music, sound, and voice paths, resolved to local paths
     let mut report_missing = |local: String| {
         if !seen_paths.contains(&local) && !downloader::vfs::asset_exists(data_dir, &local) {
             seen_paths.insert(local.clone());
@@ -152,15 +152,14 @@ fn collect_missing_assets(
     missing
 }
 
-/// Delete a downloaded case and all its associated files from disk.
+/// Delete a downloaded case and every file that belongs to it.
 ///
-/// This also unregisters the case assets from the de-duplication index to
-/// ensure that shared assets (like defaults) can be properly cleaned up
-/// if they are no longer needed by any other case.
+/// Also unregisters the case assets from the deduplication index, so shared
+/// assets such as defaults can be cleaned up once no other case needs them.
 ///
 /// # Errors
 ///
-/// Returns an error if the case directory does not exist or if deletion fails.
+/// Returns an error if the case directory is missing or deletion fails.
 #[tauri::command]
 pub async fn delete_case(paths: State<'_, AppPaths>, case_id: u32) -> Result<(), AppError> {
     let data_dir = paths.data_dir.clone();
@@ -172,7 +171,7 @@ pub async fn delete_case(paths: State<'_, AppPaths>, case_id: u32) -> Result<(),
             return Err(format!("Case {} not found", case_id).into());
         }
 
-        // Remove case entries from the persistent hash index before deleting files
+        // Remove the case's entries from the persistent hash index before deleting files
         if let Some(ref index) = dedup_index {
             let _ = index.unregister_prefix(&downloader::asset_paths::case_prefix(case_id));
         }
@@ -182,7 +181,7 @@ pub async fn delete_case(paths: State<'_, AppPaths>, case_id: u32) -> Result<(),
 
         log::info!("Deleted case {} at {}", case_id, case_dir.display());
 
-        // Auto-clean unused shared defaults
+        // Clean up shared defaults that are no longer used
         let _ = downloader::dedup::clear_unused_defaults(&data_dir, dedup_index.as_deref());
 
         Ok(())
@@ -222,8 +221,8 @@ mod tests {
     #[test]
     fn test_collect_missing_assets_dedupes_url_and_path_sources() {
         let dir = tempfile::tempdir().unwrap();
-        // Same logical file appears BOTH as a manifest entry (url key) and as a
-        // trial_data music entry (path key) — must be reported ONCE.
+        // The same logical file appears both as a manifest entry (url key) and as a
+        // trial_data music entry (path key), and it must be reported once.
         let manifest = manifest_with_map(1, &[(
             "https://aaonline.fr/Ressources/Musiques/Game/song.mp3",
             "defaults/music/Game/song.mp3",

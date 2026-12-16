@@ -1,21 +1,21 @@
 "use strict";
 /*
-Ace Attorney Online - Functions to generate data about a trial
+Ace Attorney Online - Trial data generators
 
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'trial_data',
 	dependencies : ['objects_model', 'trial_object_model', 'trial'],
 	init : function() {}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 
-//EXPORTED VARIABLES
+// Exported variables
 
-//EXPORTED FUNCTIONS
+// Exported functions
 
 function getNewRowId(type)
 {
@@ -26,22 +26,22 @@ function insertDataRow(type, position, new_row)
 {
 	var data_table = trial_data[type];
 
-	//TODO remove debugging calls
+	// TODO : remove debugging calls
 	if(isNaN(new_row.id)) { debugger; }
 	if(position === 0){ debugger; }
 
 	if(!position && position !== 0)
 	{
-		//if position is undefined or non numeric, insert at end
+		// Without a numeric position, insert at the end
 		data_table.push(new_row);
 	}
 	else
 	{
-		//else, insert at given position
+		// Otherwise insert at the given position
 		data_table.splice(position, 0, new_row);
 	}
 
-	// Invalidate id index since array positions have changed.
+	// Discard the id index because array positions changed.
 	invalidateIdIndex(data_table);
 }
 
@@ -49,11 +49,11 @@ function createDataRow(type, given_id)
 {
 	var newObject = getObjectFromModel(getTrialSubModelFromType(type));
 	
-	// Set the id of the new object as appropriate.
+	// Set the new object's id as needed.
 	if(('id' in newObject) && newObject.id === null)
 	{
-		// If new object has a null ID, it has to be defined. Either provided, or new unique ID.
-		// Note : here, new unique ID only works for top level elements. ID must always be given for deeper elements.
+		// A null id has to be defined, either from the given value or a new unique ID.
+		// Note: a new unique ID works only for top-level elements; deeper elements must always supply an ID.
 		newObject.id = given_id || getNewRowId(type);
 	}
 	
@@ -66,7 +66,7 @@ function createAndInsertDataRow(type, position)
 }
 
 /*
-Creates a data row based on a preset and inserts it.
+Create a data row from a preset and insert it.
 */
 function createAndInsertDataRowFromPreset(type, position, preset)
 {
@@ -79,7 +79,7 @@ function deleteDataRow(type, position)
 
 	data_table.splice(position, 1);
 
-	// Invalidate id index since array positions have changed.
+	// Discard the id index because array positions changed.
 	invalidateIdIndex(data_table);
 }
 
@@ -99,37 +99,37 @@ function moveDataRowInterval(type, start_index, end_index, target_index)
 	var rows = data_table.splice(start_index, nb_moved_rows);
 	if(target_index > start_index)
 	{
-		// If target index after the removed interval, shift to the new target index before inserting.
+		// When the target index follows the removed interval, shift it before inserting.
 		target_index -= nb_moved_rows;
 	}
 	data_table.splice.apply(data_table, [target_index, 0].concat(rows));
 
-	// Invalidate id index since array positions have changed.
+	// Discard the id index because array positions changed.
 	invalidateIdIndex(data_table);
 }
 
-//Get the index in the trial data tables of the row that possesses a given ID
+// Return the index of the trial data row with the given ID.
 function getRowIndexById(type, id)
 {
 	return getIndexById(trial_data[type], id);
 }
 
-//Get the row that possesses a given ID
+// Return the trial data row with the given ID.
 function getRowById(type, id)
 {
 	return getById(trial_data[type], id);
 }
 
 /*
-Creation / Deletion of conversations 
+Conversation creation and deletion
 */
 function createNewConversationAt(position, last_frame_properties, first_frame_properties)
 {
-	//Insert first conversation frame
+	// Insert the first conversation frame
 	var first_frame = createAndInsertDataRow('frames', position);
 	first_frame.wait_time = 1;
 	
-	// Set first frame properties
+	// Apply the first frame properties
 	if(first_frame_properties)
 	{
 		for(var prop_name in first_frame_properties)
@@ -138,11 +138,11 @@ function createNewConversationAt(position, last_frame_properties, first_frame_pr
 		}
 	}
 	
-	//Insert last conversation frame
+	// Insert the last conversation frame
 	var last_frame = createAndInsertDataRow('frames', position + 1);
 	last_frame.wait_time = 1;
 	
-	// Set last frame properties
+	// Apply the last frame properties
 	if(last_frame_properties)
 	{
 		for(var prop_name in last_frame_properties)
@@ -151,7 +151,7 @@ function createNewConversationAt(position, last_frame_properties, first_frame_pr
 		}
 	}
 	
-	// Build and return the conversation descriptor
+	// Return the conversation descriptor
 	return new Object({
 		start: first_frame.id,
 		end: last_frame.id
@@ -170,16 +170,16 @@ function deleteConversation(conv_descriptor)
 }
 
 /*
-Creation of new blocks
+New block creation
 */
 
 function createNewCrossExamination(position)
 {
-	// Add cocouncil_conversation frames
+	// Add the cocouncil_conversation frames
 	var cocouncil_end_frame = createAndInsertDataRow('frames', position);
 	var cocouncil_start_frame = createAndInsertDataRow('frames', position);
 	
-	// Add first frame
+	// Add the first frame
 	var first_frame = createAndInsertDataRow('frames', position);
 	
 	var newCE = new Object({
@@ -443,24 +443,24 @@ function createNewScene(position)
 }
 
 /*
-Deletion of blocks 
+Block deletion
 */
 function deleteFramesBlock(block_type, block_id)
 {
 	var block_index = getRowIndexById(block_type, block_id);
 	var block = trial_data[block_type][block_index];
 	
-	// Delete all frames between start and end of the block
+	// Delete every frame between the block's start and end
 	var start_frame_index = getRowIndexById('frames', block.start);
 	var end_frame_index = getRowIndexById('frames', block.end);
 
 	trial_data.frames.splice(start_frame_index, 1 + end_frame_index - start_frame_index);
 	invalidateIdIndex(trial_data.frames);
 
-	// Delete block data
+	// Delete the block's own data
 	trial_data[block_type].splice(block_index, 1);
 	invalidateIdIndex(trial_data[block_type]);
 }
 
-//END OF MODULE
+// End of module
 Modules.complete('trial_data');

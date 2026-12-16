@@ -2,7 +2,7 @@ use super::*;
 use std::io;
 use crate::error::AppError;
 
-/// Sync wrapper for attach_plugin_code with origin "global".
+/// Synchronous wrapper around attach_plugin_code using origin "global".
 fn attach_global_plugin_code_sync(code: &str, filename: &str, engine_dir: &std::path::Path) -> Result<(), AppError> {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let client = reqwest::Client::new();
@@ -10,14 +10,14 @@ fn attach_global_plugin_code_sync(code: &str, filename: &str, engine_dir: &std::
     Ok(())
 }
 
-/// Sync wrapper for import_aaoplug with origin "global".
+/// Synchronous wrapper around import_aaoplug using origin "global".
 fn import_aaoplug_global_sync(zip_path: &std::path::Path, engine_dir: &std::path::Path) -> Result<Vec<u32>, AppError> {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let client = reqwest::Client::new();
     rt.block_on(import_aaoplug(zip_path, &[], engine_dir, &client, "global"))
 }
 
-/// Wrapper for remove_global_plugin (removes all scopes + deletes file).
+/// Stand-in for remove_global_plugin: drops every scope and deletes the file.
 fn remove_global_plugin_test(filename: &str, engine_dir: &std::path::Path) -> Result<(), AppError> {
     let manifest_path = engine_dir.join("plugins").join("manifest.json");
     if manifest_path.exists() {
@@ -38,7 +38,7 @@ fn remove_global_plugin_test(filename: &str, engine_dir: &std::path::Path) -> Re
     Ok(())
 }
 
-/// Wrapper for toggle_global_plugin (sets scope.all).
+/// Stand-in for toggle_global_plugin: sets scope.all.
 fn toggle_global_plugin_test(filename: &str, enabled: bool, engine_dir: &std::path::Path) -> Result<(), AppError> {
     toggle_plugin_for_scope(filename, "global", "", enabled, engine_dir)
 }
@@ -73,7 +73,7 @@ fn test_toggle_global_plugin_test() {
     let dir = tempfile::tempdir().unwrap();
     let engine_dir = dir.path();
     attach_global_plugin_code_sync("// global", "g.js", engine_dir).unwrap();
-    // Global plugin starts with scope.all = false
+    // A global plugin starts with scope.all = false
     let m1: serde_json::Value = serde_json::from_str(
         &std::fs::read_to_string(engine_dir.join("plugins/manifest.json")).unwrap()
     ).unwrap();
@@ -125,7 +125,7 @@ fn test_migrate_already_new_stays_unchanged() {
 
     let text = std::fs::read_to_string(plugins_dir.join("manifest.json")).unwrap();
     let val: serde_json::Value = serde_json::from_str(&text).unwrap();
-    // Params should still be there (not wiped)
+    // Params should survive untouched
     assert_eq!(val["plugins"]["a.js"]["params"]["default"]["x"], 1);
 }
 
@@ -142,7 +142,7 @@ fn test_migrate_scope_to_all_true() {
     let engine_dir = dir.path();
     let plugins_dir = engine_dir.join("plugins");
     fs::create_dir_all(&plugins_dir).unwrap();
-    // Plugin with old scope format
+    // Plugin using the old scope format
     fs::write(plugins_dir.join("manifest.json"),
         r#"{"scripts":["a.js"],"plugins":{"a.js":{"scope":{"all":false,"case_ids":[1,2],"sequence_titles":["Seq"],"collection_ids":["c1"]},"params":{}}}}"#).unwrap();
 
@@ -150,7 +150,7 @@ fn test_migrate_scope_to_all_true() {
 
     let text = fs::read_to_string(plugins_dir.join("manifest.json")).unwrap();
     let val: serde_json::Value = serde_json::from_str(&text).unwrap();
-    // Old fields should be cleaned, new fields added
+    // Old fields should be dropped and new ones added
     assert!(val["plugins"]["a.js"]["scope"].get("case_ids").is_none(), "Old case_ids should be removed");
     assert!(val["plugins"]["a.js"]["scope"].get("sequence_titles").is_none(), "Old sequence_titles should be removed");
     assert!(val["plugins"]["a.js"]["scope"].get("collection_ids").is_none(), "Old collection_ids should be removed");
@@ -168,7 +168,7 @@ fn test_scope_all_matches_any_case() {
     std::fs::write(plugins_dir.join("a.js"), "// plugin").unwrap();
     std::fs::write(plugins_dir.join("manifest.json"),
         r#"{"scripts":["a.js"],"plugins":{"a.js":{"scope":{"all":true},"params":{}}}}"#).unwrap();
-    // Create a case dir
+    // Create a case directory
     let case_dir = engine_dir.join("case/99999");
     std::fs::create_dir_all(&case_dir).unwrap();
 
@@ -272,8 +272,8 @@ fn test_params_partial_override_inherits() {
 
     let resolved = resolve_plugins_for_case(42, engine_dir).unwrap();
     let params = &resolved["active"][0]["params"];
-    assert_eq!(params["font"], "Calibri"); // overridden
-    assert_eq!(params["size"], 14); // inherited from default
+    assert_eq!(params["font"], "Calibri"); // from the case override
+    assert_eq!(params["size"], 14); // falls back to the default
 }
 
 #[test]
@@ -285,7 +285,7 @@ fn test_attach_global_plugin_starts_disabled() {
     let text = fs::read_to_string(engine_dir.join("plugins/manifest.json")).unwrap();
     let val: serde_json::Value = serde_json::from_str(&text).unwrap();
 
-    // Global origin → starts with scope.all = false (disabled)
+    // Global origin starts with scope.all = false, so it's disabled
     assert_eq!(val["plugins"]["test.js"]["scope"]["all"], false, "Global plugin starts with all:false");
     assert_eq!(val["plugins"]["test.js"]["origin"], "global", "Origin should be 'global'");
 }
@@ -295,17 +295,17 @@ fn test_attach_existing_plugin_not_re_disabled() {
     let dir = tempfile::tempdir().unwrap();
     let engine_dir = dir.path();
 
-    // Attach first time (starts disabled)
+    // First attach starts disabled
     attach_global_plugin_code_sync("// v1", "test.js", engine_dir).unwrap();
-    // Enable it
+    // Turn it on
     toggle_global_plugin_test("test.js", true, engine_dir).unwrap();
-    // Re-attach (update code)
+    // Re-attach with updated code
     attach_global_plugin_code_sync("// v2", "test.js", engine_dir).unwrap();
 
     let text = fs::read_to_string(engine_dir.join("plugins/manifest.json")).unwrap();
     let val: serde_json::Value = serde_json::from_str(&text).unwrap();
 
-    // After enabling then re-attaching, scope.all should stay true
+    // Once enabled, a re-attach should leave scope.all at true
     assert_eq!(val["plugins"]["test.js"]["scope"]["all"], true, "Re-attached plugin should keep enabled state");
 }
 
@@ -314,10 +314,10 @@ fn test_resolve_globally_disabled_plugin_inactive() {
     let dir = tempfile::tempdir().unwrap();
     let engine_dir = dir.path();
 
-    // Create case
+    // Create a case
     create_test_case_for_save(engine_dir, 99001);
 
-    // Attach plugin (starts disabled)
+    // Attach the plugin, which starts disabled
     attach_global_plugin_code_sync("// test", "test.js", engine_dir).unwrap();
 
     let resolved = resolve_plugins_for_case(99001, engine_dir).unwrap();
@@ -351,7 +351,7 @@ fn test_resolve_with_disabled_for() {
     attach_global_plugin_code_sync("// test", "test.js", engine_dir).unwrap();
     toggle_global_plugin_test("test.js", true, engine_dir).unwrap();
 
-    // Disable for this specific case
+    // Disable it for this case only
     toggle_plugin_for_scope("test.js", "case", "99003", false, engine_dir).unwrap();
 
     let resolved = resolve_plugins_for_case(99003, engine_dir).unwrap();
@@ -367,9 +367,9 @@ fn test_resolve_with_enabled_for() {
     create_test_case_for_save(engine_dir, 99004);
 
     attach_global_plugin_code_sync("// test", "test.js", engine_dir).unwrap();
-    // Plugin starts disabled globally
+    // The plugin starts disabled globally
 
-    // Enable for this specific case
+    // Enable it for this case only
     toggle_plugin_for_scope("test.js", "case", "99004", true, engine_dir).unwrap();
 
     let resolved = resolve_plugins_for_case(99004, engine_dir).unwrap();
@@ -385,19 +385,19 @@ fn test_toggle_plugin_for_scope_globally_enabled_disable() {
     attach_global_plugin_code_sync("// test", "test.js", engine_dir).unwrap();
     toggle_global_plugin_test("test.js", true, engine_dir).unwrap();
 
-    // Disable for a sequence
+    // Disable it for a sequence
     toggle_plugin_for_scope("test.js", "sequence", "My Seq", false, engine_dir).unwrap();
 
     let text = fs::read_to_string(engine_dir.join("plugins/manifest.json")).unwrap();
     let val: serde_json::Value = serde_json::from_str(&text).unwrap();
-    // disabled_for is now under scope (toggle_plugin_for_scope with enabled=false adds to scope for sequences)
-    // Actually, for "sequence" scope_type, we use enabled_for_sequences
-    // When globally enabled + disable for sequence → we don't have disabled_for_sequences in new model
-    // The new toggle_plugin_for_scope just adds/removes from enabled_for_sequences
-    // So disabling a sequence when globally enabled means... we need to check the actual behavior
-    // Let's just verify the scope changed somehow
+    // disabled_for now sits under scope (toggle_plugin_for_scope with enabled=false adds to scope for sequences)
+    // Actually, "sequence" scope_type uses enabled_for_sequences
+    // When globally enabled and disabled for a sequence, we have no disabled_for_sequences in the new model
+    // The new toggle_plugin_for_scope only adds or removes entries in enabled_for_sequences
+    // So disabling a sequence while globally enabled means... we need to check the actual behavior
+    // For now, just verify that the scope changed somehow
     let scope = &val["plugins"]["test.js"]["scope"];
-    // The toggle should have added "My Seq" to enabled_for_sequences (toggle adds, not removes for sequences)
+    // The toggle should have put "My Seq" in enabled_for_sequences (toggle adds rather than removes for sequences)
     assert!(scope.get("enabled_for_sequences").is_some() || scope.get("all") == Some(&serde_json::json!(true)),
         "Scope should be updated after toggle");
 }
@@ -408,9 +408,9 @@ fn test_toggle_plugin_for_scope_globally_disabled_enable() {
     let engine_dir = dir.path();
 
     attach_global_plugin_code_sync("// test", "test.js", engine_dir).unwrap();
-    // Plugin starts globally disabled
+    // The plugin starts out globally disabled
 
-    // Enable for a collection
+    // Enable it for a collection
     toggle_plugin_for_scope("test.js", "collection", "col_1", true, engine_dir).unwrap();
 
     let text = fs::read_to_string(engine_dir.join("plugins/manifest.json")).unwrap();
@@ -427,13 +427,13 @@ fn test_toggle_plugin_for_scope_re_enable_removes_from_disabled_for() {
     attach_global_plugin_code_sync("// test", "test.js", engine_dir).unwrap();
     toggle_global_plugin_test("test.js", true, engine_dir).unwrap();
 
-    // Disable then re-enable for a case
+    // Disable and then re-enable it for a case
     toggle_plugin_for_scope("test.js", "case", "123", false, engine_dir).unwrap();
     toggle_plugin_for_scope("test.js", "case", "123", true, engine_dir).unwrap();
 
     let text = fs::read_to_string(engine_dir.join("plugins/manifest.json")).unwrap();
     let val: serde_json::Value = serde_json::from_str(&text).unwrap();
-    // After disabling then re-enabling, the case should be in enabled_for (not disabled_for)
+    // After disable and re-enable, the case belongs in enabled_for, not disabled_for
     let scope = &val["plugins"]["test.js"]["scope"];
     let disabled = scope.get("disabled_for").and_then(|d| d.as_array());
     assert!(disabled.is_none() || !disabled.unwrap().iter().any(|v| v.as_u64() == Some(123)),
@@ -449,19 +449,19 @@ fn test_resolve_bidirectional_precedence() {
     create_test_case_for_save(engine_dir, 99011);
 
     attach_global_plugin_code_sync("// test", "test.js", engine_dir).unwrap();
-    // Globally disabled, but enable for case 99010 only
+    // Disabled globally, but enabled for case 99010 only
     toggle_plugin_for_scope("test.js", "case", "99010", true, engine_dir).unwrap();
 
-    // Case 99010 should have it active
+    // Case 99010 should report it active
     let resolved1 = resolve_plugins_for_case(99010, engine_dir).unwrap();
     assert_eq!(resolved1["active"].as_array().unwrap().len(), 1, "enabled_for case should be active");
 
-    // Case 99011 should NOT have it active
+    // Case 99011 must not report it active
     let resolved2 = resolve_plugins_for_case(99011, engine_dir).unwrap();
     assert!(resolved2["active"].as_array().unwrap().is_empty(), "Other case should remain inactive");
 }
 
-// --- import_aaoplug_global tests ---
+// --- Tests for import_aaoplug_global ---
 
 fn create_aaoplug_zip(dir: &std::path::Path, scripts: &[(&str, &str)]) -> std::path::PathBuf {
     let zip_path = dir.join("test.aaoplug");
@@ -469,13 +469,13 @@ fn create_aaoplug_zip(dir: &std::path::Path, scripts: &[(&str, &str)]) -> std::p
     let mut zip = zip::ZipWriter::new(file);
     let options = zip::write::SimpleFileOptions::default();
 
-    // Write manifest.json
+    // Add manifest.json
     let script_names: Vec<&str> = scripts.iter().map(|(name, _)| *name).collect();
     let manifest = serde_json::json!({ "scripts": script_names });
     zip.start_file("manifest.json", options).unwrap();
     io::Write::write_all(&mut zip, serde_json::to_string(&manifest).unwrap().as_bytes()).unwrap();
 
-    // Write each script
+    // Add each script
     for (name, code) in scripts {
         zip.start_file(*name, options).unwrap();
         io::Write::write_all(&mut zip, code.as_bytes()).unwrap();
@@ -492,16 +492,16 @@ fn test_import_aaoplug_global_basic() {
     let zip_path = create_aaoplug_zip(dir.path(), &[("myplugin.js", "// test plugin code")]);
 
     let result = import_aaoplug_global_sync(&zip_path, engine_dir).unwrap();
-    // Returns empty case IDs since no target cases specified
+    // No target cases were given, so no case IDs come back
     assert!(result.is_empty());
 
-    // Verify plugin is in global manifest
+    // Check that the plugin is in the global manifest
     let text = fs::read_to_string(engine_dir.join("plugins/manifest.json")).unwrap();
     let val: serde_json::Value = serde_json::from_str(&text).unwrap();
     assert!(val["scripts"].as_array().unwrap().iter().any(|s| s == "myplugin.js"));
-    // Global origin → scope.all = false (disabled by default)
+    // Global origin starts at scope.all = false, disabled by default
     assert_eq!(val["plugins"]["myplugin.js"]["scope"]["all"], false);
-    // JS file should exist on disk
+    // The JS file should be on disk
     assert!(engine_dir.join("plugins/myplugin.js").exists());
 }
 
@@ -527,7 +527,7 @@ fn test_import_aaoplug_global_skips_assets() {
     let dir = tempfile::tempdir().unwrap();
     let engine_dir = dir.path();
 
-    // Create a ZIP with JS + assets directory
+    // Build a ZIP holding JS and an assets directory
     let zip_path = dir.path().join("test.aaoplug");
     let file = fs::File::create(&zip_path).unwrap();
     let mut zip = zip::ZipWriter::new(file);
@@ -543,12 +543,12 @@ fn test_import_aaoplug_global_skips_assets() {
 
     let result = import_aaoplug_global_sync(&zip_path, engine_dir).unwrap();
     assert!(result.is_empty());
-    // Assets SHOULD be extracted to global plugins dir (unified storage)
+    // Assets should still be extracted into the global plugins dir (unified storage)
     assert!(engine_dir.join("plugins/assets/sound.mp3").exists());
 }
 
 // =====================================================================
-// Migration tests
+// Tests for migration
 // =====================================================================
 
 #[test]
@@ -556,7 +556,7 @@ fn test_migrate_case_plugins_to_global() {
     let dir = tempfile::tempdir().unwrap();
     let engine_dir = dir.path();
 
-    // Create a case with local plugins
+    // Create a case with case-local plugins
     let case_id = 77001u32;
     let case_dir = engine_dir.join("case").join(case_id.to_string());
     let local_plugins = case_dir.join("plugins");
@@ -566,7 +566,7 @@ fn test_migrate_case_plugins_to_global() {
     fs::create_dir_all(local_plugins.join("assets")).unwrap();
     fs::write(local_plugins.join("assets/sound.opus"), "fake audio").unwrap();
 
-    // Create case manifest
+    // Write the case manifest
     let manifest = CaseManifest {
         case_id, title: "Test".into(), author: "A".into(), language: "en".into(),
         download_date: "2025-01-01".into(), format: "v6".into(), sequence: None,
@@ -576,29 +576,29 @@ fn test_migrate_case_plugins_to_global() {
     };
     write_manifest(&manifest, &case_dir).unwrap();
 
-    // Run migration
+    // Run the migration
     let count = migrate_case_plugins_to_global(engine_dir).unwrap();
     assert_eq!(count, 1);
 
-    // Verify: plugin JS in global plugins/
+    // Check that the plugin JS sits in global plugins/
     assert!(engine_dir.join("plugins/my_plugin.js").exists());
     let content = fs::read_to_string(engine_dir.join("plugins/my_plugin.js")).unwrap();
     assert_eq!(content, "// old case plugin");
 
-    // Verify: assets copied
+    // Check that the assets were copied
     assert!(engine_dir.join("plugins/assets/sound.opus").exists());
 
-    // Verify: global manifest has the plugin scoped to this case
+    // Check that the global manifest scopes the plugin to this case
     let gm_text = fs::read_to_string(engine_dir.join("plugins/manifest.json")).unwrap();
     let gm: serde_json::Value = serde_json::from_str(&gm_text).unwrap();
     assert!(gm["scripts"].as_array().unwrap().iter().any(|s| s == "my_plugin.js"));
     let enabled = gm["plugins"]["my_plugin.js"]["scope"]["enabled_for"].as_array().unwrap();
     assert!(enabled.iter().any(|v| v.as_u64() == Some(77001)));
 
-    // Verify: case-local plugins/ deleted
+    // Check that the case-local plugins/ directory is gone
     assert!(!local_plugins.exists());
 
-    // Verify: case manifest has_plugins = false
+    // Check that the case manifest has has_plugins = false
     let updated = read_manifest(&case_dir).unwrap();
     assert!(!updated.has_plugins);
 }
@@ -608,11 +608,11 @@ fn test_migrate_idempotent() {
     let dir = tempfile::tempdir().unwrap();
     let engine_dir = dir.path();
 
-    // No case plugins — should do nothing
+    // With no case plugins, nothing should happen
     let count = migrate_case_plugins_to_global(engine_dir).unwrap();
     assert_eq!(count, 0);
 
-    // Create a case, run migration, run again
+    // Create a case, migrate it, then migrate again
     let case_dir = engine_dir.join("case/77002");
     let local_plugins = case_dir.join("plugins");
     fs::create_dir_all(&local_plugins).unwrap();
@@ -630,7 +630,7 @@ fn test_migrate_idempotent() {
     let c1 = migrate_case_plugins_to_global(engine_dir).unwrap();
     assert_eq!(c1, 1);
 
-    // Second run — should be 0 (plugins dir already deleted)
+    // A second run returns 0 because the plugins dir is already gone
     let c2 = migrate_case_plugins_to_global(engine_dir).unwrap();
     assert_eq!(c2, 0);
 }
@@ -640,7 +640,7 @@ fn test_migrate_merges_scopes() {
     let dir = tempfile::tempdir().unwrap();
     let engine_dir = dir.path();
 
-    // Two cases with the same plugin
+    // Two cases that share the same plugin
     for id in [77003u32, 77004] {
         let case_dir = engine_dir.join("case").join(id.to_string());
         let local_plugins = case_dir.join("plugins");
@@ -658,9 +658,9 @@ fn test_migrate_merges_scopes() {
     }
 
     let count = migrate_case_plugins_to_global(engine_dir).unwrap();
-    assert_eq!(count, 2); // 1 script per case, same plugin → 2 upserts
+    assert_eq!(count, 2); // One script per case with the same plugin gives 2 upserts
 
-    // Verify scope has both case IDs
+    // Check that the scope lists both case IDs
     let gm_text = fs::read_to_string(engine_dir.join("plugins/manifest.json")).unwrap();
     let gm: serde_json::Value = serde_json::from_str(&gm_text).unwrap();
     let enabled = gm["plugins"]["shared.js"]["scope"]["enabled_for"].as_array().unwrap();
@@ -675,22 +675,22 @@ fn test_disabled_for_overrides_collection_scope() {
     let plugins_dir = engine_dir.join("plugins");
     std::fs::create_dir_all(&plugins_dir).unwrap();
     std::fs::write(plugins_dir.join("a.js"), "// plugin").unwrap();
-    // Plugin enabled via collection, but case 55555 is in disabled_for
+    // The plugin is enabled through a collection, but case 55555 is in disabled_for
     std::fs::write(plugins_dir.join("manifest.json"),
         r#"{"scripts":["a.js"],"plugins":{"a.js":{"scope":{"all":false,"disabled_for":[55555],"enabled_for_collections":["col-1"]},"params":{},"origin":"global"}}}"#).unwrap();
 
-    // Set up collection with case 55555 and 55556
+    // Set up a collection holding cases 55555 and 55556
     std::fs::write(engine_dir.join("collections.json"),
         r#"{"collections":[{"id":"col-1","title":"Test Col","created_date":"2026-01-01","items":[{"type":"case","case_id":55555},{"type":"case","case_id":55556}]}]}"#).unwrap();
     std::fs::create_dir_all(engine_dir.join("case/55555")).unwrap();
     std::fs::create_dir_all(engine_dir.join("case/55556")).unwrap();
 
-    // Case 55555 should be EXCLUDED (in disabled_for)
+    // Case 55555 should be excluded because it's in disabled_for
     let resolved = resolve_plugins_for_case(55555, engine_dir).unwrap();
     assert_eq!(resolved["active"].as_array().unwrap().len(), 0, "case 55555 should be excluded by disabled_for");
     assert_eq!(resolved["available"].as_array().unwrap().len(), 1);
 
-    // Case 55556 should still be ACTIVE (in collection, not excluded)
+    // Case 55556 should remain active through the collection
     let resolved2 = resolve_plugins_for_case(55556, engine_dir).unwrap();
     assert_eq!(resolved2["active"].as_array().unwrap().len(), 1, "case 55556 should be active via collection");
 }
@@ -707,7 +707,7 @@ fn test_consolidate_removes_case_covered_by_collection() {
     std::fs::write(engine_dir.join("collections.json"),
         r#"{"collections":[{"id":"col-1","title":"Test","created_date":"2026-01-01","items":[{"type":"case","case_id":55555},{"type":"case","case_id":55556}]}]}"#).unwrap();
 
-    // Trigger consolidation via toggle (any no-op toggle works)
+    // Trigger consolidation with a toggle; any no-op toggle works
     toggle_plugin_for_scope("a.js", "collection", "col-1", true, engine_dir).unwrap();
 
     let text = fs::read_to_string(plugins_dir.join("manifest.json")).unwrap();
@@ -745,7 +745,7 @@ fn test_consolidate_removes_case_covered_by_sequence() {
     std::fs::write(plugins_dir.join("a.js"), "// plugin").unwrap();
     std::fs::write(plugins_dir.join("manifest.json"),
         r#"{"scripts":["a.js"],"plugins":{"a.js":{"scope":{"all":false,"enabled_for":[100,101],"enabled_for_sequences":["Tutorial"]},"params":{},"origin":"global"}}}"#).unwrap();
-    // Create case manifests with sequence info
+    // Write case manifests that carry sequence info
     let case100 = engine_dir.join("case/100");
     std::fs::create_dir_all(&case100).unwrap();
     std::fs::write(case100.join("manifest.json"),
@@ -779,10 +779,10 @@ fn test_consolidate_preserves_params() {
 
     let text = fs::read_to_string(plugins_dir.join("manifest.json")).unwrap();
     let val: serde_json::Value = serde_json::from_str(&text).unwrap();
-    // enabled_for should be empty (consolidated)
+    // enabled_for should be empty after consolidation
     let enabled = val["plugins"]["a.js"]["scope"]["enabled_for"].as_array().unwrap();
     assert!(enabled.is_empty(), "case should be consolidated");
-    // but params.by_case.55555 must still exist
+    // yet params.by_case.55555 must still be there
     let params = &val["plugins"]["a.js"]["params"]["by_case"]["55555"];
     assert_eq!(params["volume"].as_f64().unwrap(), 0.8, "params must be preserved after consolidation");
 }

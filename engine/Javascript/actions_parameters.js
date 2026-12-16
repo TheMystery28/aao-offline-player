@@ -1,26 +1,26 @@
 "use strict";
 /*
-Ace Attorney Online - Action parameters handler
+Ace Attorney Online - Action parameter handling
 
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'actions_parameters',
 	dependencies : ['expression_engine', 'objects'],
 	init : function() {}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 
 function handleScalarValuesRecursively(action_parameters, callback)
 {
 	/*
-	 * Callback function must take two arguments : the parent object and the name of the property to handle. 
-	 * It can edit the value of this property.
+	 * The callback takes two arguments: the parent object and the name of the property to handle.
+	 * It may modify that property's value.
 	 * 
-	 * As long as the callback function returns false or null, the recursive function will run through the whole tree, and return false at the end.
-	 * When the callback function returns true, the recursive function will stop and return true.
+	 * While the callback returns false or null, the recursive helper keeps walking the whole tree and returns false when it finishes.
+	 * Once the callback returns true, the recursion stops and returns true.
 	 */
 	
 	function recursiveHandle(params, i, callback)
@@ -29,7 +29,7 @@ function handleScalarValuesRecursively(action_parameters, callback)
 		{
 			if(callback(params, i))
 			{
-				// If callback returns true, recursive Handle does so as well.
+				// Propagate a true result from the callback.
 				return true;
 			}
 			return false;
@@ -40,7 +40,7 @@ function handleScalarValuesRecursively(action_parameters, callback)
 			{
 				if(recursiveHandle(params[i], j, callback))
 				{
-					// If recursiveHandle call returns true, then stop and return true as well
+					// Stop and return true when a child recursiveHandle call returns true.
 					return true;
 				}
 			}
@@ -67,12 +67,12 @@ function loadParameterScalar(value, env, literal_expressions)
 	value = value.toString();
 	if(value.startsWith('val='))
 	{
-		// val prefix indicates a raw value
+		// The val prefix marks a raw value
 		return value.substr(4);
 	}
 	else if(value.startsWith('xpr='))
 	{
-		// xpr prefix indicates an expression to evaluate
+		// The xpr prefix marks an expression to evaluate
 		if(literal_expressions)
 		{
 			return value.substr(4);
@@ -84,15 +84,15 @@ function loadParameterScalar(value, env, literal_expressions)
 	}
 	else
 	{
-		// This shouldn't happen in correctly imported trials.
+		// Correctly imported trials never reach this branch.
 		debugger;
 	}
 }
 
-//EXPORTED FUNCTIONS
+// Exported functions
 
-// Returns the parameters object where all scalar values are computed, using the given environment when expressions are evaluated
-// If literal_expressions is false, expressions are evaluated and replaced by their value; otherwise, expressions are litterally copied
+// Return the parameters object with all scalar values computed, evaluating expressions against the given environment
+// When literal_expressions is false, expressions are evaluated and replaced by their values; otherwise they're copied literally
 function computeParameters(action_parameters, env, literal_expressions)
 {
 	return handleScalarValuesRecursively(action_parameters, function(params, i)
@@ -101,7 +101,7 @@ function computeParameters(action_parameters, env, literal_expressions)
 	}).object;
 }
 
-// Returns the parameters object where all scalar values are prefixed by "val="
+// Return the parameters object with every scalar value prefixed by "val="
 function prefixRawParameters(action_parameters)
 {
 	return handleScalarValuesRecursively(action_parameters, function(params, i)
@@ -110,20 +110,20 @@ function prefixRawParameters(action_parameters)
 	}).object;
 }
 
-// Returns the parameters object where all scalar values are prefixed by "xpr="
-// If convert_scalars_from_raw is true, scalars will also be encapsulated as string constants in the expression.
+// Return the parameters object with every scalar value prefixed by "xpr="
+// When convert_scalars_from_raw is true, scalars are also wrapped as string constants in the expression.
 function prefixXprParameters(action_parameters, convert_scalars_from_raw)
 {
 	return handleScalarValuesRecursively(action_parameters, function(params, i)
 	{
 		if(convert_scalars_from_raw)
 		{
-			// Convert scalar to string, escape single quotes and encapsulate as string constant.
+			// Convert the scalar to a string, escape single quotes, and wrap it as a string constant.
 			params[i] = "xpr='" + (params[i] + '').replace(/'/g, "\\'") + "'";
 		}
 		else
 		{
-			// Just return as expression.
+			// Return it unchanged as an expression.
 			params[i] = 'xpr=' + params[i];
 		}
 	}).object;
@@ -141,7 +141,7 @@ function coerceParametersToRaw(action_parameters)
 	}).object;
 }
 
-// Returns true if all scalar values in the parameters object are raw, not expressions
+// Return true when every scalar value in the parameters object is raw, not an expression
 function areOnlyRawParameters(action_parameters)
 {
 	return !handleScalarValuesRecursively(action_parameters, function(params, i)
@@ -154,7 +154,7 @@ function areOnlyRawParameters(action_parameters)
 	}).status;
 }
 
-// Returns true if the parameters's type depends on variables
+// Return true when the parameter's type depends on variables
 function typeDependsOnVariables(param_def)
 {
 	if(param_def.type_param)
@@ -170,5 +170,5 @@ function typeDependsOnVariables(param_def)
 	return false;
 }
 
-//END OF MODULE
+// End of module
 Modules.complete('actions_parameters');

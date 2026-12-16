@@ -1,24 +1,24 @@
 "use strict";
 /*
-Ace Attorney Online - Event managers
+Ace Attorney Online - Event handler helpers
 
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'events',
 	dependencies : ['nodes'],
 	init : function() {}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 
-//EXPORTED VARIABLES
+// Exported variables
 
-//EXPORTED FUNCTIONS
+// Exported functions
 function registerEventHandler(element, event, handler, capture)
 {
-	//structure to store the event handlers on the object
+	// Storage for event handlers attached to an element
 	if(!element.event_handlers)
 	{
 		element.event_handlers = new Object();
@@ -28,16 +28,16 @@ function registerEventHandler(element, event, handler, capture)
 		element.event_handlers[event] = new Array();
 	}
 	
-	//store this precise event handler
+	// Record this exact handler entry
 	element.event_handlers[event].push(new Object({
 		handler: handler,
 		capture: capture
 	}));
 	
-	//add event listener
+	// Attach the DOM listener
 	element.addEventListener(event, handler, capture);
 	
-	//return index of the event in the list
+	// Return the handler's index in the list
 	return element.event_handlers[event].length - 1;
 }
 
@@ -45,10 +45,10 @@ function unregisterEventHandler(element, event, index)
 {
 	if(element.event_handlers && element.event_handlers[event] && element.event_handlers[event][index])
 	{
-		//remove event listener
+		// Detach the DOM listener
 		element.removeEventListener(event, element.event_handlers[event][index].handler, element.event_handlers[event][index].capture);
 		
-		//Delete event from the list
+		// Clear the list entry
 		element.event_handlers[event][index] = null;
 	}
 }
@@ -85,7 +85,7 @@ function triggerEvent(element, event)
 
 		for(var i = 0; i < element.event_handlers[event].length; i++)
 		{
-			// Skip null entries left by unregisterEventHandler
+			// Skip null slots left behind by unregisterEventHandler
 			if(element.event_handlers[event][i])
 			{
 				element.event_handlers[event][i].handler.bind(element)(fake_event);
@@ -99,8 +99,8 @@ function hasDefaultFocusEvent(element)
 	return (hasClass(element, 'select')) || ['select', 'option', 'input', 'button'].indexOf(element.tagName.toLowerCase()) > -1;
 }
 
-//Get the element that will be focused by a click on the given element.
-//Search can be restricted to a container - return null if no focus parent found.
+// Find the element a click on the given element would focus.
+// The search can stop at a container; return null when no focus parent is found.
 function getFocusParent(element, container)
 {
 	var focus_target = element;
@@ -114,8 +114,8 @@ function getFocusParent(element, container)
 	return contained ? focus_target : null;
 }
 
-//Fix for focus, addressing part of Webkit bugs...
-//cf. https://bugs.webkit.org/show_bug.cgi?id=22261
+// Fix focus behavior for part of Webkit's bugs...
+// See https://bugs.webkit.org/show_bug.cgi?id=22261
 registerEventHandler(document, 'mousedown', function(e){
 	var name = e.target.tagName.toLowerCase();
 	if(name == 'button' || (name == 'input' && e.target.type == 'color')) {
@@ -124,5 +124,5 @@ registerEventHandler(document, 'mousedown', function(e){
 	}
 }, true);
 
-//END OF MODULE
+// End of module
 Modules.complete('events');

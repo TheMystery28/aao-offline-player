@@ -1,12 +1,12 @@
 "use strict";
 /*
-Ace Attorney Online - Keyboard Controls
+Ace Attorney Online - Keyboard controls
 
-Listens to input:action events (emitted by InputManager) and maps
-action names to DOM button clicks.
+Listens for input:action events emitted by InputManager and maps action names
+to DOM button clicks.
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'keyboard_controls',
 	dependencies : ['engine_events', 'input_registry', 'events', 'page_loaded'],
@@ -23,8 +23,8 @@ Modules.load(new Object({
 
 		function isVisible(el) {
 			if (!el) return false;
-			// Must have layout (not display:none or parent hidden)
-			// AND not visibility:hidden (which keeps layout but is invisible/unclickable)
+			// Must have layout, meaning not display:none or inside a hidden parent
+			// It also must not use visibility:hidden, which keeps layout but blocks clicks
 			if (el.offsetWidth === 0 && el.offsetHeight === 0) return false;
 			return getComputedStyle(el).visibility !== 'hidden';
 		}
@@ -40,7 +40,7 @@ Modules.load(new Object({
 			return false;
 		}
 
-		// Escape key → click visible back button (#back or #examination-back)
+		// Escape clicks a visible back button (#back or #examination-back)
 		document.addEventListener('keydown', function(e) {
 			if (InputManager.isModuleDisabled('keyboard_controls', 'keyboard')) return;
 			if (InputManager.isActionDisabled('back_escape')) return;
@@ -51,7 +51,7 @@ Modules.load(new Object({
 			}
 		});
 
-		// Listen to input:action events from InputManager
+		// Listen for input:action events from InputManager
 		EngineEvents.on('input:action', function(data) {
 			if (InputManager.isModuleDisabled('keyboard_controls', 'keyboard')) return;
 			if (data.source !== 'keyboard') return;
@@ -78,5 +78,5 @@ Modules.load(new Object({
 	}
 }));
 
-//END OF MODULE
+// End of module
 Modules.complete('keyboard_controls');

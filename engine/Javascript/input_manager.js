@@ -1,13 +1,13 @@
 "use strict";
 /*
-Ace Attorney Online - Unified Input Manager
+Ace Attorney Online - Unified input manager
 
-Config-driven input mapping. Reads bindings from EngineConfig,
-handles keyboard events and gamepad polling, emits input:action/input:release.
-ES2017 max — no import/export, no ES2018+ features.
+Input mapping driven by config. Reads bindings from EngineConfig,
+handles keyboard events and gamepad polling, and emits input:action/input:release.
+Targets ES2017: no import/export and no ES2018+ features.
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'input_manager',
 	dependencies : ['engine_events', 'engine_config', 'input_registry', 'events', 'page_loaded'],
@@ -17,22 +17,22 @@ Modules.load(new Object({
 	}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 
 var InputManager = (function() {
-	// Reverse lookup maps: configValue → actionName
-	// For keyboard: event.code or event.key → action
-	// For gamepad: buttonIndex (as string) → action
+	// Reverse lookups from a config value to an action name
+	// Keyboard: event.code or event.key maps to an action
+	// Gamepad: buttonIndex as a string maps to an action
 	let keyboardLookup = {};
 	let gamepadLookup = {};
 
-	// Actions that allow key repeat (no pressed guard)
+	// Actions that allow key repeat without a pressed guard
 	const REPEAT_ACTIONS = {};
 
-	// Track pressed state to prevent repeat-firing
+	// Track pressed keys so actions don't fire repeatedly
 	const pressed = {};
 
-	// Gamepad polling state
+	// Gamepad polling and pressed-button state
 	let gamepadPolling = false;
 	const gamepadWasPressed = {};
 
@@ -63,7 +63,7 @@ var InputManager = (function() {
 				if (Array.isArray(buttons)) {
 					for (let j = 0; j < buttons.length; j++) {
 						const btnKey = String(buttons[j]);
-						// First action wins — don't overwrite if already mapped
+						// The first action wins; don't overwrite an existing mapping
 						if (!gamepadLookup[btnKey]) {
 							gamepadLookup[btnKey] = action;
 						}
@@ -73,7 +73,7 @@ var InputManager = (function() {
 		}
 	}
 
-	// Reusable action handlers (called from keyboard and gamepad)
+	// Shared action handlers used by both keyboard and gamepad
 	function handleSave() {
 		if (typeof getSaveString === 'undefined' || typeof player_status === 'undefined') return;
 		if (player_status.current_frame_index === 0) return;
@@ -128,7 +128,7 @@ var InputManager = (function() {
 		EngineConfig.set('display.fullscreen', !current);
 	}
 
-	// Hardcoded shortcuts (not config-driven)
+	// Hardcoded shortcuts that config doesn't control
 	var HARDCODED_SHORTCUTS = [
 		{ ctrl: true, codes: ['KeyD'], key: 'd', handler: function(e) { e.preventDefault(); EngineConfig.reset(); } },
 		{ ctrl: true, codes: ['KeyS'], key: 's', handler: function(e) { e.preventDefault(); handleSave(); } },
@@ -136,7 +136,7 @@ var InputManager = (function() {
 		{ ctrl: false, codes: ['F11'], key: 'F11', handler: function(e) { e.preventDefault(); handleFullscreenToggle(); } }
 	];
 
-	// Gamepad actions handled directly (not emitted as input:action events)
+	// Gamepad actions handled directly rather than emitted as input:action events
 	var GAMEPAD_SPECIAL_ACTIONS = {
 		'save': handleSave,
 		'loadLatest': handleLoadLatest,
@@ -144,11 +144,11 @@ var InputManager = (function() {
 	};
 
 	function onKeyDown(e) {
-		// Tab: always prevent default to disable browser focus navigation
+		// Always prevent Tab's default so browser focus navigation stays off
 		if (e.code === 'Tab' || e.key === 'Tab') {
 			e.preventDefault();
 		}
-		// Check hardcoded shortcuts
+		// Check the hardcoded shortcuts
 		for (var si = 0; si < HARDCODED_SHORTCUTS.length; si++) {
 			var s = HARDCODED_SHORTCUTS[si];
 			if (s.ctrl && !e.ctrlKey) continue;
@@ -159,14 +159,14 @@ var InputManager = (function() {
 			}
 		}
 
-		// Try event.code first (physical key), then event.key (logical key)
+		// Prefer event.code (physical key), then fall back to event.key (logical key)
 		const action = keyboardLookup[e.code] || keyboardLookup[e.key];
 		if (!action) return;
 
-		// Prevent default for mapped keys
+		// Block default behavior for mapped keys
 		e.preventDefault();
 
-		// Check repeat guard (skip action allows repeat)
+		// Apply the repeat guard; actions in REPEAT_ACTIONS may repeat
 		const guardKey = e.code || e.key;
 		if (!REPEAT_ACTIONS[action] && pressed[guardKey]) return;
 		pressed[guardKey] = true;
@@ -185,7 +185,7 @@ var InputManager = (function() {
 		}
 	}
 
-	// Long-press Start (button 9) to reset settings
+	// Holding Start (button 9) resets settings
 	var resetTimer = null;
 	var RESET_HOLD_MS = 500;
 
@@ -226,7 +226,7 @@ var InputManager = (function() {
 				if (gp.buttons[b] && gp.buttons[b].pressed) {
 					if (action && !gamepadWasPressed[key]) {
 						gamepadWasPressed[key] = true;
-						if (InputManager._disabledActions[action]) { /* swallowed */ }
+						if (InputManager._disabledActions[action]) { /* discarded */ }
 						else {
 							var specialHandler = GAMEPAD_SPECIAL_ACTIONS[action];
 							if (specialHandler) { specialHandler(); }
@@ -258,7 +258,7 @@ var InputManager = (function() {
 		_init: function() {
 			buildLookups();
 
-			// Listen for config changes to rebuild lookups and sync action toggles
+			// Watch config changes to rebuild lookups and sync action toggles
 			EngineEvents.on('config:changed', function(data) {
 				if (!data.path || data.path.indexOf('controls') === 0) {
 					buildLookups();
@@ -270,22 +270,22 @@ var InputManager = (function() {
 
 			InputManager.syncActionToggles();
 
-			// Register hardcoded shortcuts in the controls registry
+			// Add the hardcoded shortcuts to the controls registry
 			InputRegistry.register({ action: 'save', label: 'save', keyboard: 'Ctrl+S', gamepad: 'RT', source: 'engine', module: 'input_manager' });
 			InputRegistry.register({ action: 'loadLatest', label: 'load latest', keyboard: 'Ctrl+L', gamepad: 'LT', source: 'engine', module: 'input_manager' });
 			InputRegistry.register({ action: 'reset', label: 'reset settings', keyboard: 'Ctrl+D', gamepad: 'Start (hold)', source: 'engine', module: 'input_manager' });
 			InputRegistry.register({ action: 'fullscreen', label: 'fullscreen', keyboard: 'F11', gamepad: 'Select', source: 'engine', module: 'input_manager' });
 
-			// Keyboard event listeners
+			// Attach keyboard event listeners
 			document.addEventListener('keydown', onKeyDown);
 			document.addEventListener('keyup', onKeyUp);
 
-			// Gamepad: start polling when a gamepad connects
+			// Start gamepad polling when a gamepad connects
 			window.addEventListener('gamepadconnected', function() {
 				startGamepadPolling();
 			});
 
-			// Also start immediately if a gamepad is already connected
+			// Start polling immediately when a gamepad is already connected
 			if (navigator.getGamepads) {
 				const existing = navigator.getGamepads();
 				for (let i = 0; i < existing.length; i++) {
@@ -298,7 +298,7 @@ var InputManager = (function() {
 		},
 
 		/**
-		 * Get the current keyboard lookup map (for testing/debugging).
+		 * Return the current keyboard lookup map for testing and debugging.
 		 * @returns {Object} Map of configValue → actionName
 		 */
 		getKeyboardLookup: function() {
@@ -306,7 +306,7 @@ var InputManager = (function() {
 		},
 
 		/**
-		 * Get the current gamepad lookup map (for testing/debugging).
+		 * Return the current gamepad lookup map for testing and debugging.
 		 * @returns {Object} Map of buttonIndex → actionName
 		 */
 		getGamepadLookup: function() {
@@ -314,24 +314,24 @@ var InputManager = (function() {
 		},
 
 		/**
-		 * Force rebuild of lookup tables from current config.
-		 * Useful after EngineEvents.clear() destroys the config:changed listener.
+		 * Rebuild the lookup tables from the current config.
+		 * Useful after EngineEvents.clear() removes the config:changed listener.
 		 */
 		rebuildLookups: function() {
 			buildLookups();
 		},
 
 		/**
-		 * Module disable registry with per-source granularity.
+		 * Registry for disabled modules, with per-source granularity.
 		 * Plugins can disable built-in control modules by name and optionally
-		 * by input source ('keyboard' or 'gamepad').
+		 * limit it to one input source ('keyboard' or 'gamepad').
 		 *
 		 * disableModule('x')            → disable both sources
-		 * disableModule('x', 'keyboard') → disable keyboard only
+		 * disableModule('x', 'keyboard') → disable only keyboard
 		 * enableModule('x')             → enable both sources
-		 * enableModule('x', 'gamepad')  → enable gamepad only
-		 * isModuleDisabled('x')         → true only if BOTH disabled
-		 * isModuleDisabled('x', 'keyboard') → true if keyboard disabled
+		 * enableModule('x', 'gamepad')  → enable only gamepad
+		 * isModuleDisabled('x')         → true only when BOTH sources are disabled
+		 * isModuleDisabled('x', 'keyboard') → true when keyboard is disabled
 		 */
 		_disabledModules: {},
 
@@ -364,15 +364,15 @@ var InputManager = (function() {
 		isModuleDisabled: function(name, source) {
 			var entry = this._disabledModules[name];
 			if (!entry) return false;
-			// No source → true only if BOTH disabled (legacy compat)
+			// Without a source, return true only when BOTH are disabled for legacy compatibility
 			if (!source) return entry.keyboard && entry.gamepad;
 			return !!entry[source];
 		},
 
 		/**
-		 * Per-action disable registry.
-		 * Actions disabled here are swallowed in onKeyDown/pollGamepads
-		 * before any event is emitted.
+		 * Registry of disabled actions.
+		 * onKeyDown and pollGamepads drop actions disabled here
+		 * before emitting any event.
 		 */
 		_disabledActions: {},
 
@@ -391,7 +391,7 @@ var InputManager = (function() {
 		},
 
 		/**
-		 * Sync action toggles from EngineConfig features.action* keys.
+		 * Sync action toggles from the EngineConfig features.action* keys.
 		 */
 		syncActionToggles: function() {
 			var map = {
@@ -412,11 +412,11 @@ var InputManager = (function() {
 	};
 })();
 
-//EXPORTED VARIABLES
+// Exported variables
 
 
-//EXPORTED FUNCTIONS
+// Exported functions
 
 
-//END OF MODULE
+// End of module
 Modules.complete('input_manager');

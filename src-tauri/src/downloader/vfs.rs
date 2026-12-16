@@ -1,12 +1,13 @@
-//! VFS (Virtual File System) pointer utilities for asset deduplication.
+//! VFS (Virtual File System) pointer helpers for asset deduplication.
 //!
-//! When two canonical default assets have identical content (e.g., talking and still
-//! sprites that are the same GIF), the dedup system keeps one physical copy and replaces
-//! the other with a lightweight "VFS pointer" — a tiny text file containing:
+//! When two canonical default assets hold the same content (talking and still
+//! sprites that are the same GIF, for example), dedup keeps one physical copy
+//! and replaces the other with a lightweight "VFS pointer": a tiny text file
+//! containing:
 //!   `AAO_VFS_ALIAS:defaults/images/chars/Apollo/3.gif`
 //!
-//! The server's `resolve_path` follows these pointers transparently so the engine
-//! can request either path and get the correct file.
+//! The server's `resolve_path` follows these pointers transparently, so the
+//! engine can request either path and still get the right file.
 
 use std::collections::HashMap;
 use std::fs;
@@ -20,9 +21,9 @@ const VFS_PREFIX: &str = "AAO_VFS_ALIAS:";
 const MAX_RESOLVE_DEPTH: u8 = 5;
 const CACHE_MAX_ENTRIES: usize = 4096;
 
-/// Process-wide cache of VFS pointer probes: path → (mtime, size, target).
-/// Freshness is validated against the file's (mtime, size) on every read, so
-/// stale entries are impossible even when files are rewritten.
+/// Process-wide cache of VFS pointer probes keyed by path → (mtime, size, target).
+/// Every read checks the file's (mtime, size), so a stale entry can't be
+/// served even after a file is rewritten.
 struct VfsCache {
     inner: Mutex<HashMap<PathBuf, (Option<SystemTime>, u64, Option<String>)>>,
 }
@@ -64,19 +65,19 @@ fn vfs_cache() -> &'static VfsCache {
     VFS_CACHE.get_or_init(VfsCache::new)
 }
 
-/// Clear the process-wide VFS pointer cache (tests; also safe after bulk writes).
+/// Clear the process-wide VFS pointer cache, for tests (also safe after bulk writes).
 #[allow(dead_code)]
 pub fn vfs_cache_reset() {
     vfs_cache().clear();
 }
 
-/// Check if a file is a VFS pointer.
+/// Check whether a file is a VFS pointer.
 ///
-/// Returns the target relative path (forward-slash normalized) if it is a
-/// VFS pointer, or `None` if it is a regular file or if an error occurs.
+/// Returns the target relative path (forward-slash normalized) for a VFS
+/// pointer, or `None` for a regular file or when an error occurs.
 ///
-/// Results are cached per path with (mtime, size) freshness — the per-request
-/// probe file read is skipped when the file is unchanged.
+/// Results are cached per path, validated by (mtime, size), so the probe
+/// read is skipped whenever the file hasn't changed.
 pub fn read_vfs_pointer(path: &Path) -> Option<String> {
     let meta = fs::metadata(path).ok()?;
     if meta.len() >= 256 {
@@ -98,13 +99,13 @@ pub fn read_vfs_pointer(path: &Path) -> Option<String> {
     result
 }
 
-/// Write a VFS pointer file that redirects to the target path.
+/// Write a VFS pointer file that points at the target path.
 ///
-/// The target path is automatically normalized to use forward slashes.
+/// The target path is normalized to forward slashes automatically.
 ///
 /// # Errors
 ///
-/// Returns an `std::io::Result` if file creation or writing fails.
+/// Returns an `std::io::Result` when creating or writing the file fails.
 pub fn write_vfs_pointer(pointer_path: &Path, target_relative: &str) -> std::io::Result<()> {
     if let Some(parent) = pointer_path.parent() {
         fs::create_dir_all(parent)?;
@@ -115,9 +116,9 @@ pub fn write_vfs_pointer(pointer_path: &Path, target_relative: &str) -> std::io:
     Ok(())
 }
 
-/// Check if an asset file exists on disk, transparently following VFS pointers.
+/// Check whether an asset file exists on disk, following VFS pointers transparently.
 ///
-/// A VFS pointer is considered to exist only if its target file also exists.
+/// A VFS pointer counts as existing only when its target file also exists.
 pub fn asset_exists(data_dir: &Path, local_path: &str) -> bool {
     let disk_path = data_dir.join(local_path);
     if !disk_path.exists() {
@@ -129,20 +130,20 @@ pub fn asset_exists(data_dir: &Path, local_path: &str) -> bool {
     }
 }
 
-/// Resolve a file path to its physical location on disk.
+/// Resolve a file path to the physical file on disk.
 ///
-/// If the file is a VFS pointer, this function follows it recursively
-/// until a real file is found or the `MAX_RESOLVE_DEPTH` is reached.
+/// If the file is a VFS pointer, this follows it recursively until it finds
+/// a real file or hits `MAX_RESOLVE_DEPTH`.
 ///
 /// # Arguments
 ///
-/// * `path` - The initial path to resolve.
-/// * `data_dir` - The app's writable data directory.
-/// * `engine_dir` - The app's engine resources directory.
+/// * `path` - The starting path to resolve.
+/// * `data_dir` - Writable data directory for the app.
+/// * `engine_dir` - Engine resources directory for the app.
 ///
 /// # Returns
 ///
-/// The resolved `PathBuf` pointing to the physical file.
+/// A `PathBuf` pointing at the resolved physical file.
 pub fn resolve_path(path: &Path, data_dir: &Path, engine_dir: &Path) -> PathBuf {
     let mut current = path.to_path_buf();
     for _ in 0..MAX_RESOLVE_DEPTH {
@@ -220,13 +221,13 @@ mod tests {
     fn test_resolve_follows_pointer() {
         let dir = tempfile::tempdir().unwrap();
         let data = dir.path();
-        // Create real target
+        // Create the real target
         let target_dir = data.join("defaults/images/chars/Apollo");
         fs::create_dir_all(&target_dir).unwrap();
         let target = target_dir.join("3.gif");
         fs::write(&target, b"GIF89a real image data").unwrap();
 
-        // Create pointer
+        // Create the pointer file
         let pointer_dir = data.join("defaults/images/charsStill/Apollo");
         fs::create_dir_all(&pointer_dir).unwrap();
         let pointer = pointer_dir.join("3.gif");
@@ -249,7 +250,7 @@ mod tests {
     fn test_resolve_depth_limit() {
         let dir = tempfile::tempdir().unwrap();
         let data = dir.path();
-        // Create chain: p0 → p1 → p2 → ... → p9 (10 hops, exceeds MAX_RESOLVE_DEPTH=5)
+        // Build a chain p0 → p1 → p2 → ... → p9 (10 hops, past MAX_RESOLVE_DEPTH=5)
         for i in 0..10 {
             let p = data.join(format!("defaults/p{}.gif", i));
             fs::create_dir_all(p.parent().unwrap()).unwrap();
@@ -262,9 +263,9 @@ mod tests {
 
         let start = data.join("defaults/p0.gif");
         let resolved = resolve_path(&start, data, data);
-        // Should stop at depth 5 (p0→p1→p2→p3→p4→p5), not reach p9
-        // p5 is a pointer to p6, which is resolved and found to be a file (p5 itself is a pointer)
-        // The loop resolves: p0→p1→p2→p3→p4 (5 hops), landing on p5
+        // Should stop at depth 5 (p0→p1→p2→p3→p4→p5) rather than reaching p9
+        // p5 points to p6, which resolves to an actual file (p5 itself is still a pointer)
+        // The loop resolves p0→p1→p2→p3→p4 (5 hops) and lands on p5
         assert!(resolved != data.join("defaults/p9.gif"),
             "Should not reach the end of a 10-deep chain");
     }
@@ -275,7 +276,7 @@ mod tests {
         let pointer = dir.path().join("broken.gif");
         write_vfs_pointer(&pointer, "defaults/nonexistent/file.gif").unwrap();
         let resolved = resolve_path(&pointer, dir.path(), dir.path());
-        // Broken pointer: target doesn't exist, returns the pointer path itself
+        // Broken pointer: the target doesn't exist, so the pointer path comes back
         assert_eq!(resolved, pointer);
     }
 
@@ -292,11 +293,11 @@ mod tests {
     #[test]
     fn test_asset_exists_vfs_pointer() {
         let dir = tempfile::tempdir().unwrap();
-        // Create real target
+        // Create the real target
         let target = dir.path().join("defaults/images/chars/Apollo/3.gif");
         fs::create_dir_all(target.parent().unwrap()).unwrap();
         fs::write(&target, b"GIF89a real data").unwrap();
-        // Create VFS pointer
+        // Create the VFS pointer
         let pointer = dir.path().join("defaults/images/charsStill/Apollo/3.gif");
         write_vfs_pointer(&pointer, "defaults/images/chars/Apollo/3.gif").unwrap();
         assert!(asset_exists(dir.path(), "defaults/images/charsStill/Apollo/3.gif"));
@@ -307,7 +308,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let pointer = dir.path().join("defaults/images/charsStill/Apollo/3.gif");
         write_vfs_pointer(&pointer, "defaults/images/chars/Apollo/3.gif").unwrap();
-        // Target does NOT exist
+        // The target does NOT exist
         assert!(!asset_exists(dir.path(), "defaults/images/charsStill/Apollo/3.gif"));
     }
 
@@ -323,7 +324,7 @@ mod tests {
             Some("defaults/images/chars/Apollo/3.gif")
         );
 
-        // Overwrite with a DIFFERENT pointer (same size, changed mtime)
+        // Overwrite with a DIFFERENT pointer (same size, newer mtime)
         std::thread::sleep(std::time::Duration::from_millis(20));
         fs::write(&path, "AAO_VFS_ALIAS:defaults/images/chars/Edgeworth/1.gif").unwrap();
         assert_eq!(
@@ -339,11 +340,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("alias2.gif");
 
-        // Write a real (non-pointer) file and cache the "not a pointer" result
+        // Write a regular file and cache the "not a pointer" result
         fs::write(&path, "not a pointer text file").unwrap();
         assert_eq!(read_vfs_pointer(&path), None);
 
-        // Convert it into a pointer via the public writer — must be observed
+        // Turn it into a pointer with the public writer; the change must be seen
         std::thread::sleep(std::time::Duration::from_millis(20));
         write_vfs_pointer(&path, "defaults/images/chars/Apollo/3.gif").unwrap();
         assert_eq!(
@@ -359,7 +360,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("plain.txt");
         fs::write(&path, "plain").unwrap();
-        // First read populates the cache with None; second read must still be None
+        // First read caches None; the second read must still return None
         assert_eq!(read_vfs_pointer(&path), None);
         assert_eq!(read_vfs_pointer(&path), None);
     }

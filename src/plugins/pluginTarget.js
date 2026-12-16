@@ -1,8 +1,8 @@
 import { createModal, groupCasesBySequence } from '../helpers.js';
 
 /**
- * Plugin Target Modal — lets user select which cases to install a plugin into.
- * doImportPlugin — imports a .aaoplug file using the target modal.
+ * Plugin Target Modal: lets the user pick which cases receive a plugin.
+ * doImportPlugin imports a .aaoplug file through the target modal.
  */
 export function showPluginTargetModal(ctx, onConfirm) {
   const invoke = ctx.invoke;
@@ -25,7 +25,7 @@ export function showPluginTargetModal(ctx, onConfirm) {
 
     const checkboxes = [];
 
-    // Group by sequence
+    // Group cases by sequence.
     const grouped = groupCasesBySequence(cases);
     const sequenceGroups = {};
     let groupKeys = Object.keys(grouped.sequenceGroups);

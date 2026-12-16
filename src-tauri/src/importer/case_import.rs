@@ -1,8 +1,8 @@
-//! Logic for importing cases from `.aaocase` ZIP files.
+//! Importing cases from `.aaocase` ZIP files.
 //!
-//! This module handles extracting ZIP archives that contain one or more
-//! cases, including sequences and collections. It supports de-duplication
-//! during extraction and correctly routes assets to the global defaults pool.
+//! ZIP archives can hold one or more cases, including sequences and collections.
+//! Extraction deduplicates as it goes and routes assets to the right place in
+//! the global defaults pool.
 
 use std::fs;
 use std::io;
@@ -14,24 +14,25 @@ use crate::downloader::manifest::{CaseManifest, read_manifest, write_manifest};
 use crate::downloader::dedup::DedupIndex;
 use crate::error::AppError;
 
-// Cross-module calls (merge_plugin_param_overrides, etc.)
+// Helpers imported from sibling modules (merge_plugin_param_overrides, etc.)
 use super::*;
 use super::shared::{ImportResult, read_zip_text};
 
-/// Result of writing + dedup-checking a single ZIP entry.
+/// Outcome of writing one ZIP entry and checking it against the dedup index.
 enum ExtractResult {
-    /// File written to disk and registered in index.
+    /// The file landed on disk and is registered in the index.
     Written,
-    /// File was a duplicate — deleted from disk, returns (index_key, existing_path, size).
+    /// The entry duplicated existing content. The copy on disk is removed, and
+    /// the variant returns (index_key, existing_path, size).
     Deduped { index_key: String, existing_path: String, size: u64 },
-    /// Skipped (JSON metadata or directory).
+    /// Ignored because it's JSON metadata or a directory.
     Skipped,
 }
 
-/// Write a ZIP entry to disk, then check the dedup index.
-/// If a duplicate exists, delete the just-written file and return Deduped.
-/// If new, register in index and return Written.
-/// JSON files and directories return Skipped.
+/// Write a ZIP entry to disk, then check it against the dedup index.
+/// When a duplicate already exists, delete the file we just wrote and return
+/// `Deduped`. Otherwise register it and return `Written`. JSON files and
+/// directories return `Skipped`.
 fn extract_and_dedup(
     dest_path: &std::path::Path,
     entry_name: &str,
@@ -42,7 +43,7 @@ fn extract_and_dedup(
     if entry_name.ends_with(".json") {
         return ExtractResult::Skipped;
     }
-    // Reject VFS pointer files from ZIP imports (defensive — shouldn't happen with fixed exporter)
+    // Reject VFS pointer files in ZIP imports (defensive; a fixed exporter shouldn't produce them)
     if let Some(target) = crate::downloader::vfs::read_vfs_pointer(dest_path) {
         log::warn!(
             "[IMPORT WARN] Rejected VFS pointer in ZIP: {} -> {}. Asset may be missing.",
@@ -58,7 +59,7 @@ fn extract_and_dedup(
                 engine_dir, hash, idx, None,
             ) {
                 if existing != index_key {
-                    // Write VFS pointer instead of deleting — server resolves it transparently
+                    // Write a VFS pointer instead of plain deleting, since the server resolves it transparently
                     let _ = fs::remove_file(dest_path);
                     let _ = crate::downloader::vfs::write_vfs_pointer(dest_path, &existing);
                     return ExtractResult::Deduped {
@@ -74,20 +75,20 @@ fn extract_and_dedup(
     ExtractResult::Written
 }
 
-/// Import a case, sequence, or collection from a `.aaocase` ZIP file.
+/// Bring in a case, sequence, or collection from a `.aaocase` ZIP file.
 ///
-/// This function detects the ZIP's internal format and delegates to the
-/// appropriate specialized importer (single-case, multi-case, or collection).
+/// Detects the ZIP's internal format and hands off to the matching importer
+/// (single case, multi-case, or collection).
 ///
 /// # Arguments
 ///
-/// * `zip_path` - Path to the `.aaocase` or `.zip` file.
-/// * `engine_dir` - App's data directory.
-/// * `on_progress` - Optional progress callback.
+/// * `zip_path` - Path to the `.aaocase` or `.zip` archive.
+/// * `engine_dir` - Where the app keeps its data.
+/// * `on_progress` - Optional callback for progress updates.
 ///
 /// # Returns
 ///
-/// An `ImportResult` containing the manifest and metadata.
+/// An `ImportResult` holding the manifest and metadata.
 pub fn import_aaocase_zip(zip_path: &Path, engine_dir: &Path, dedup_index: Option<&DedupIndex>, on_progress: Option<&dyn Fn(usize, usize)>) -> Result<ImportResult, AppError> {
     let file = fs::File::open(zip_path)
         .map_err(|e| format!("Failed to open ZIP file: {}", e))?;
@@ -97,7 +98,7 @@ pub fn import_aaocase_zip(zip_path: &Path, engine_dir: &Path, dedup_index: Optio
     let total_entries = archive.len();
     if let Some(cb) = &on_progress { cb(0, total_entries); }
 
-    // Read saves.json if present (before consuming archive for case extraction)
+    // Read saves.json if present, before case extraction consumes the archive
     let saves = match read_zip_text(&mut archive, "saves.json") {
         Ok(text) => {
             log::info!("[IMPORT] Found saves.json ({} bytes)", text.len());
@@ -115,11 +116,11 @@ pub fn import_aaocase_zip(zip_path: &Path, engine_dir: &Path, dedup_index: Optio
         }
     };
 
-    // Check for collection format: presence of collection.json
+    // collection.json marks the collection format
     if let Ok(coll_json) = read_zip_text(&mut archive, "collection.json") {
         let output = import_collection_zip(&mut archive, &coll_json, engine_dir, dedup_index, on_progress)?;
 
-        // Create the collection in the collections store
+        // Add the collection to the collections store
         if let Some(collection) = output.collection {
             let mut coll_data = crate::collections::load_collections(engine_dir);
             coll_data.collections.push(collection);
@@ -133,15 +134,15 @@ pub fn import_aaocase_zip(zip_path: &Path, engine_dir: &Path, dedup_index: Optio
         return Ok(ImportResult { manifest: output.manifest, saves, missing_defaults, batch_manifests: Vec::new(), batch_errors: Vec::new(), dedup_saved_bytes: output.dedup_saved_bytes });
     }
 
-    // Check for multi-case format: presence of sequence.json
+    // sequence.json marks the multi-case format
     let output = if let Ok(seq_json) = read_zip_text(&mut archive, "sequence.json") {
         import_multi_case_zip(&mut archive, &seq_json, engine_dir, dedup_index, on_progress)?
     } else {
-        // Single-case format (legacy)
+        // Legacy single-case format
         import_single_case_zip(&mut archive, engine_dir, dedup_index, on_progress)?
     };
 
-    // Count missing defaults from manifest's asset_map.
+    // Count defaults listed in the manifest's asset_map that are missing on disk.
     let missing_defaults = output.manifest.asset_map.values()
         .filter(|p| p.starts_with("defaults/") && !engine_dir.join(p).is_file())
         .count();
@@ -149,11 +150,11 @@ pub fn import_aaocase_zip(zip_path: &Path, engine_dir: &Path, dedup_index: Optio
     Ok(ImportResult { manifest: output.manifest, saves, missing_defaults, batch_manifests: Vec::new(), batch_errors: Vec::new(), dedup_saved_bytes: output.dedup_saved_bytes })
 }
 
-/// Import case directories and shared defaults from a sequence or collection ZIP.
+/// Import the case directories and shared defaults from a sequence or collection ZIP.
 ///
-/// Extracts every `{case_id}/` tree, writes shared `defaults/` entries, applies
-/// deduplication pointers, and rewrites the manifests and trial data for any
-/// assets that were deduplicated. Returns the first manifest and the bytes saved.
+/// Walks every `{case_id}/` tree, writes shared `defaults/` entries, applies dedup
+/// pointers, and rewrites the manifests and trial data for deduplicated assets.
+/// Returns the first manifest along with the bytes saved.
 fn import_case_directories(
     archive: &mut zip::ZipArchive<fs::File>,
     case_ids: &[u32],
@@ -165,7 +166,7 @@ fn import_case_directories(
     let total_entries = archive.len();
     let mut progress_count: usize = 0;
 
-    // Use the shared instance when provided; otherwise open one (test/legacy path).
+    // Reuse the shared instance when given one; otherwise open our own (test/legacy path).
     let fallback_index: Option<DedupIndex>;
     let dedup_index: Option<&DedupIndex> = match dedup_index {
         Some(idx) => Some(idx),
@@ -175,7 +176,7 @@ fn import_case_directories(
         }
     };
     let mut dedup_saved_bytes: u64 = 0;
-    // (case_id, old_index_key, new_dedup_path)
+    // Tuples of (case_id, old_index_key, new_dedup_path)
     let mut deduped_assets: Vec<(u32, String, String)> = Vec::new();
 
     for &case_id in case_ids {
@@ -249,7 +250,7 @@ fn import_case_directories(
         }
     }
 
-    // Extract defaults/ into the shared engine directory.
+    // Unpack defaults/ into the shared engine directory.
     for i in 0..archive.len() {
         let mut entry = archive
             .by_index(i)
@@ -277,7 +278,7 @@ fn import_case_directories(
             .map_err(|e| format!("Failed to write {}: {}", entry_name, e))?;
         drop(outfile);
 
-        // Defaults are canonical, so register them without deduplicating.
+        // Defaults are canonical and get registered without dedup.
         let index_key = crate::downloader::paths::normalize_path(&entry_name);
         if let Some(ref idx) = dedup_index {
             if let Ok(hash) = crate::downloader::dedup::hash_file(&dest_path) {
@@ -344,8 +345,8 @@ fn import_case_directories(
     Ok((first_manifest, dedup_saved_bytes))
 }
 
-/// Import all cases from a multi-case ZIP with sequence.json.
-/// Returns the first case's manifest.
+/// Import all cases from a multi-case ZIP that carries a sequence.json.
+/// Returns the manifest of the first case.
 fn import_multi_case_zip(
     archive: &mut zip::ZipArchive<fs::File>,
     seq_json: &str,
@@ -381,8 +382,8 @@ fn import_multi_case_zip(
     Ok(super::shared::ImportOutput { manifest, collection: None, dedup_saved_bytes })
 }
 
-/// Import all cases from a collection ZIP with collection.json.
-/// Returns the first case's manifest and the reconstructed Collection object.
+/// Import all cases from a collection ZIP that carries a collection.json.
+/// Returns the first case's manifest and the rebuilt Collection object.
 fn import_collection_zip(
     archive: &mut zip::ZipArchive<fs::File>,
     coll_json: &str,
@@ -403,8 +404,8 @@ fn import_collection_zip(
         None => Vec::new(),
     };
 
-    // Scan the ZIP for all case directories (entries like "{case_id}/manifest.json")
-    // to find every case included, regardless of whether they're standalone or in sequences.
+    // Scan the ZIP for case directories (entries like "{case_id}/manifest.json") so
+    // every included case is found, whether it stands alone or belongs to a sequence.
     let mut case_ids: Vec<u32> = Vec::new();
     for i in 0..archive.len() {
         if let Ok(entry) = archive.by_index(i) {
@@ -434,7 +435,7 @@ fn import_collection_zip(
     let manifest = first_manifest
         .ok_or_else(|| AppError::Other("No cases were imported from the collection ZIP".to_string()))?;
 
-    // Build the Collection object
+    // Assemble the Collection object
     let collection = crate::collections::Collection {
         id: crate::collections::generate_id(),
         title,
@@ -446,14 +447,14 @@ fn import_collection_zip(
 }
 
 
-/// Import a single case from a legacy .aaocase ZIP.
+/// Import a single case from a legacy `.aaocase` ZIP.
 fn import_single_case_zip(
     archive: &mut zip::ZipArchive<fs::File>,
     engine_dir: &Path,
     dedup_index: Option<&DedupIndex>,
     on_progress: Option<&dyn Fn(usize, usize)>,
 ) -> Result<super::shared::ImportOutput, AppError> {
-    // 1. Read manifest.json from ZIP to get case_id
+    // 1. Read manifest.json from the ZIP to get the case_id
     let manifest_json = read_zip_text(archive, "manifest.json")?;
     let zip_manifest: CaseManifest = serde_json::from_str(&manifest_json)
         .map_err(|e| format!("Failed to parse manifest.json from ZIP: {}", e))?;
@@ -471,7 +472,7 @@ fn import_single_case_zip(
     fs::create_dir_all(&case_dir)
         .map_err(|e| format!("Failed to create case directory: {}", e))?;
 
-    // Use the shared instance when provided; otherwise open one (test/legacy path).
+    // Reuse the shared instance when given one; otherwise open our own (test/legacy path).
     let fallback_index: Option<DedupIndex>;
     let dedup_index: Option<&DedupIndex> = match dedup_index {
         Some(idx) => Some(idx),
@@ -482,11 +483,11 @@ fn import_single_case_zip(
     };
     let mut dedup_saved_bytes: u64 = 0;
 
-    // 2. Extract all files from ZIP
-    //    - defaults/* entries go to engine_dir/defaults/* (shared across cases)
-    //    - everything else goes to case_dir/ (case-specific)
+    // 2. Unpack every file from the ZIP
+    //    - defaults/* entries land in engine_dir/defaults/* (shared across cases)
+    //    - everything else lands in case_dir/ (case-specific)
     let total = archive.len();
-    let mut deduped_assets: Vec<(String, String)> = Vec::new(); // (old_index_key, new_dedup_path)
+    let mut deduped_assets: Vec<(String, String)> = Vec::new(); // Pairs of (old_index_key, new_dedup_path)
     for i in 0..archive.len() {
         let mut entry = archive
             .by_index(i)
@@ -494,24 +495,24 @@ fn import_single_case_zip(
 
         let entry_name = entry.name()?.to_string();
 
-        // Route defaults/ entries to engine_dir, plugins/ to global plugins/
+        // Send defaults/ entries to engine_dir and plugins/ entries to the global plugins/ folder
         let is_default = entry_name.starts_with("defaults/");
         let is_plugin = entry_name.starts_with("plugins/");
         let dest_path = if is_default {
             engine_dir.join(&entry_name)
         } else if is_plugin {
-            engine_dir.join(&entry_name) // plugins/ → engine_dir/plugins/ (global)
+            engine_dir.join(&entry_name) // plugins/ maps to engine_dir/plugins/ (global)
         } else {
             case_dir.join(&entry_name)
         };
 
-        // Skip directories
+        // Directories only need to exist
         if entry.is_dir() {
             let _ = fs::create_dir_all(&dest_path);
             continue;
         }
 
-        // Write file
+        // Write the file to disk
         if let Some(parent) = dest_path.parent() {
             fs::create_dir_all(parent)
                 .map_err(|e| format!("Failed to create directory for {}: {}", entry_name, e))?;
@@ -523,7 +524,7 @@ fn import_single_case_zip(
             .map_err(|e| format!("Failed to write {}: {}", entry_name, e))?;
         drop(outfile);
 
-        // Skip dedup for plugin files — they're not case assets
+        // Skip dedup for plugin files, since they aren't case assets
         if is_plugin {
             if let Some(cb) = &on_progress { cb(i + 1, total); }
             continue;
@@ -547,18 +548,18 @@ fn import_single_case_zip(
         if let Some(cb) = &on_progress { cb(i + 1, total); }
     }
 
-    // 3. Detect case_config. Plugins are now in the global pool.
+    // 3. Detect case_config. Plugins live in the global pool now.
     let has_case_config = case_dir.join("case_config.json").is_file();
 
-    // If plugins were extracted to the global pool, register them in the global manifest
+    // When plugins were extracted into the global pool, register them in the global manifest
     let global_plugins_manifest = engine_dir.join("plugins").join("manifest.json");
     if global_plugins_manifest.exists() || engine_dir.join("plugins").is_dir() {
-        // Read the extracted plugin manifest to find script names
+        // Read the extracted plugin manifest for its script names
         let plugin_manifest_path = engine_dir.join("plugins").join("manifest.json");
         if plugin_manifest_path.exists() {
             if let Ok(text) = fs::read_to_string(&plugin_manifest_path) {
                 if let Ok(pm) = serde_json::from_str::<serde_json::Value>(&text) {
-                    // Only register if this looks like a simple aaoplug manifest (has scripts but no plugins config)
+                    // Register only when this looks like a simple aaoplug manifest, with scripts and no plugins config
                     if pm.get("scripts").is_some() && pm.get("plugins").is_none() {
                         let scripts: Vec<String> = pm.get("scripts")
                             .and_then(|s| s.as_array())
@@ -575,18 +576,18 @@ fn import_single_case_zip(
         }
     }
 
-    // 4. Read the manifest we just extracted (or use the one from the ZIP)
+    // 4. Load the manifest we just extracted, falling back to the copy from the ZIP
     let final_manifest_path = case_dir.join("manifest.json");
     let mut manifest = if final_manifest_path.exists() {
         read_manifest(&case_dir)?
     } else {
         zip_manifest
     };
-    manifest.has_plugins = false; // Plugins are global now
+    manifest.has_plugins = false; // Plugins live in the global pool now
     manifest.has_case_config = has_case_config;
     write_manifest(&manifest, &case_dir)?;
 
-    // Import plugin param overrides from plugin_params.json if present
+    // Import param overrides from plugin_params.json when it's present
     let plugin_params_path = case_dir.join("plugin_params.json");
     if plugin_params_path.exists() {
         if let Ok(text) = fs::read_to_string(&plugin_params_path) {
@@ -594,11 +595,11 @@ fn import_single_case_zip(
                 merge_plugin_param_overrides(&overrides, engine_dir);
             }
         }
-        // Remove the import-only file from the case dir
+        // Delete the import-only file from the case directory
         let _ = fs::remove_file(&plugin_params_path);
     }
 
-    // Rewrite manifest and trial_data for any assets deduped during extraction
+    // Rewrite the manifest and trial_data for assets deduped during extraction
     if !deduped_assets.is_empty() {
         for (old_key, new_path) in &deduped_assets {
             let old_local = old_key.strip_prefix(&crate::downloader::asset_paths::case_prefix(case_id))

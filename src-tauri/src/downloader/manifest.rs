@@ -1,7 +1,7 @@
-//! Logic for creating and reading case manifests (`manifest.json`).
+//! Creating and reading case manifests (`manifest.json`).
 //!
-//! The manifest is the single source of truth for a downloaded case,
-//! containing metadata, asset mappings, and failure logs.
+//! The manifest is the single source of truth for a downloaded case: it
+//! holds the metadata, the asset mappings, and the failure logs.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -12,24 +12,24 @@ use crate::error::AppError;
 use super::CaseInfo;
 use super::asset_downloader::DownloadedAsset;
 
-/// An asset present in the manifest but whose file is missing on disk.
+/// An asset listed in the manifest whose file is missing from disk.
 #[derive(Debug, Clone, Serialize)]
 pub struct MissingAsset {
     pub url: String,
     pub local_path: String,
 }
 
-/// An asset that failed to download.
+/// An asset whose download failed.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FailedAsset {
     pub url: String,
     pub asset_type: String,
-    /// What the local path would have been (empty for external assets).
+    /// The local path the file would have taken (empty for external assets).
     pub local_path: String,
     pub error: String,
 }
 
-/// Case metadata and asset mappings, persisted as `manifest.json`.
+/// Case metadata and asset mappings, stored as `manifest.json`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CaseManifest {
     pub case_id: u32,
@@ -40,15 +40,15 @@ pub struct CaseManifest {
     pub format: String,
     pub sequence: Option<serde_json::Value>,
     pub assets: AssetSummary,
-    /// Maps original asset URL to local relative path (e.g. "assets/filename-hash.ext").
+    /// Maps each original asset URL to its local relative path (e.g. "assets/filename-hash.ext").
     pub asset_map: HashMap<String, String>,
-    /// Assets that failed to download (empty if all succeeded).
+    /// Assets that failed to download (empty when everything succeeded).
     #[serde(default)]
     pub failed_assets: Vec<FailedAsset>,
-    /// Whether the case has bundled plugins in case/{id}/plugins/
+    /// Whether the case includes plugins bundled under case/{id}/plugins/
     #[serde(default)]
     pub has_plugins: bool,
-    /// Whether the case has a case_config.json for plugin configuration
+    /// Whether the case has a case_config.json to configure its plugins
     #[serde(default)]
     pub has_case_config: bool,
 }
@@ -61,7 +61,7 @@ pub struct AssetSummary {
     pub total_size_bytes: u64,
 }
 
-/// Build a manifest from case info and downloaded assets.
+/// Build a manifest from the case info and the downloaded assets.
 pub fn build_manifest(
     case_info: &CaseInfo,
     downloaded: &[DownloadedAsset],
@@ -76,7 +76,7 @@ pub fn build_manifest(
         asset_map.insert(asset.original_url.clone(), asset.local_path.clone());
     }
 
-    // ISO 8601 timestamp without chrono dependency
+    // ISO 8601 timestamp without pulling in chrono
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
@@ -104,11 +104,11 @@ pub fn build_manifest(
     }
 }
 
-/// Persist a manifest to disk as pretty-printed JSON.
+/// Write a manifest to disk as pretty-printed JSON.
 ///
 /// # Errors
 ///
-/// Returns an `AppError` if serialization or file writing fails.
+/// Returns an `AppError` when serialization or writing the file fails.
 pub fn write_manifest(manifest: &CaseManifest, case_dir: &Path) -> Result<(), AppError> {
     let json = serde_json::to_string_pretty(manifest)
         .map_err(|e| format!("Failed to serialize manifest: {}", e))?;
@@ -117,11 +117,11 @@ pub fn write_manifest(manifest: &CaseManifest, case_dir: &Path) -> Result<(), Ap
     Ok(())
 }
 
-/// Rewrite asset paths in trial_data.json using the manifest as single source of truth.
+/// Rewrite asset paths in trial_data.json with the manifest as the single source of truth.
 ///
-/// For each entry in `asset_map`, computes the server-resolvable path and replaces
-/// occurrences in the trial_data JSON tree. This ensures trial_data always agrees
-/// with the manifest — no separate rewrite maps needed.
+/// For every `asset_map` entry, this computes the server-resolvable path and
+/// replaces matching occurrences throughout the trial_data JSON tree. That keeps
+/// trial_data in agreement with the manifest, with no separate rewrite maps.
 pub fn rewrite_trial_data_from_manifest(
     trial_data: &mut serde_json::Value,
     case_id: u32,
@@ -130,7 +130,7 @@ pub fn rewrite_trial_data_from_manifest(
     use crate::downloader::dedup::rewrite_value_recursive;
 
     for (key, local_path) in &manifest.asset_map {
-        // Skip defaults/ entries that map to themselves (default sprites, voices, places)
+        // Leave alone defaults/ entries that point at themselves (default sprites, voices, places)
         if key == local_path && local_path.starts_with("defaults/") {
             continue;
         }
@@ -143,16 +143,16 @@ pub fn rewrite_trial_data_from_manifest(
             local_path.clone()
         };
 
-        // Replace the key (original URL or "assets/filename") with the server path
+        // Replace the key (an original URL or "assets/filename") with its server path
         rewrite_value_recursive(trial_data, key, &server_path);
     }
 }
 
-/// Load a manifest from the given case directory.
+/// Load the manifest from a case directory.
 ///
 /// # Errors
 ///
-/// Returns an `AppError` if the file is missing or contains invalid JSON.
+/// Returns an `AppError` when the file is missing or isn't valid JSON.
 pub fn read_manifest(case_dir: &Path) -> Result<CaseManifest, AppError> {
     let data = std::fs::read_to_string(case_dir.join("manifest.json"))
         .map_err(|e| format!("Failed to read manifest.json: {}", e))?;
@@ -233,14 +233,14 @@ mod tests {
 
     #[test]
     fn test_format_timestamp_known_date() {
-        // 2025-01-01T00:00:00Z = 1735689600
+        // 2025-01-01T00:00:00Z equals 1735689600
         assert_eq!(format_timestamp(1735689600), "2025-01-01T00:00:00Z");
     }
 
     #[test]
     fn test_format_timestamp_iso8601_format() {
         let ts = format_timestamp(1000000000);
-        // Must match YYYY-MM-DDTHH:MM:SSZ pattern
+        // Must match the YYYY-MM-DDTHH:MM:SSZ pattern
         assert_eq!(ts.len(), 20);
         assert!(ts.ends_with('Z'));
         assert_eq!(&ts[4..5], "-");
@@ -250,9 +250,9 @@ mod tests {
         assert_eq!(&ts[16..17], ":");
     }
 
-    // --- New tests ---
+    // --- Additional tests ---
 
-    /// Manifest with sequence: None roundtrips through write/read.
+    /// A manifest with sequence: None survives a write and read.
     #[test]
     fn test_manifest_without_sequence() {
         let info = test_case_info();
@@ -268,7 +268,7 @@ mod tests {
         assert_eq!(loaded.title, manifest.title);
     }
 
-    /// Manifest with failed_assets roundtrips correctly.
+    /// failed_assets entries survive a roundtrip.
     #[test]
     fn test_manifest_with_failed_assets_roundtrip() {
         let info = test_case_info();
@@ -292,7 +292,7 @@ mod tests {
         assert_eq!(loaded.failed_assets[1].asset_type, "sprite");
     }
 
-    /// Manifest with many entries in asset_map roundtrips correctly.
+    /// A large asset_map survives a roundtrip.
     #[test]
     fn test_manifest_large_asset_map() {
         let info = test_case_info();
@@ -314,14 +314,14 @@ mod tests {
 
         assert_eq!(loaded.asset_map.len(), 100);
         assert_eq!(loaded.assets.total_downloaded, 100);
-        // Verify a specific entry roundtripped
+        // Check that one specific entry made the roundtrip
         assert_eq!(
             loaded.asset_map["http://example.com/asset_42.png"],
             "assets/asset_42-hash.png"
         );
     }
 
-    /// Manifest with empty asset_map works correctly.
+    /// An empty asset_map behaves correctly.
     #[test]
     fn test_manifest_empty_asset_map() {
         let info = test_case_info();

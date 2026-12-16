@@ -85,7 +85,7 @@
 	border-top-left-radius:var(--radius-button-bar);
 }
 
-/* Psyche locks button */
+/* Button for Psyche locks */
 #locks
 {
 	border: 2px solid #d8d8d8;
@@ -104,7 +104,7 @@
 	background: #a0a0a0;
 }
 
-/* Options */
+/* Options and inputs */
 #options a,
 #inputs input {
 	background:var(--color-bg-game-options);

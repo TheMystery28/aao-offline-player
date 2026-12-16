@@ -1,8 +1,7 @@
-//! Commands for launching the AAO engine and managing the game state.
+//! Commands for launching the AAO engine and managing game state.
 //!
-//! This module handles generating the URLs used to load the AAO player
-//! in the WebView, as well as providing diagnostic information about
-//! local files used by the engine.
+//! Builds the URLs that load the AAO player into the WebView and provides
+//! diagnostics for the local files the engine uses.
 
 use tauri::State;
 
@@ -10,9 +9,9 @@ use crate::app_state::{AppPaths, MutableConfig};
 use crate::error::AppError;
 use crate::importer;
 
-/// Protocol base URL — platform-dependent.
-/// Windows/Android: WebView2 transforms custom protocols to http://[scheme].localhost
-/// macOS/iOS/Linux: WebKitGTK keeps the scheme intact as [scheme]://localhost
+/// Platform-dependent protocol base URL.
+/// Windows/Android: WebView2 rewrites custom protocols to http://[scheme].localhost
+/// macOS/iOS/Linux: WebKitGTK keeps the scheme as [scheme]://localhost
 pub(crate) fn protocol_base_url() -> &'static str {
     if cfg!(any(target_os = "windows", target_os = "android")) {
         "http://aao.localhost"
@@ -21,12 +20,12 @@ pub(crate) fn protocol_base_url() -> &'static str {
     }
 }
 
-/// Build the player URL for a given case using the custom protocol.
+/// Build the player URL for a case on the custom protocol.
 ///
-/// When `audio_port` is non-zero, appends `&audio_port={port}` so the engine
-/// routes `<audio>` element requests through the real localhost HTTP server
-/// instead of the custom protocol (works around Chromium Android WebView bug
-/// where `shouldInterceptRequest` mangles Range responses for media files).
+/// With a non-zero `audio_port`, the URL gains `&audio_port={port}` so the
+/// engine sends `<audio>` requests to the real localhost HTTP server instead
+/// of the custom protocol. This works around a Chromium Android WebView bug
+/// where `shouldInterceptRequest` mangles Range responses for media files.
 pub(crate) fn build_game_url(case_id: u32, lang: &str, audio_port: u16) -> String {
     let mut url = format!(
         "{}/player.html?trial_id={}&lang={}",
@@ -40,43 +39,43 @@ pub(crate) fn build_game_url(case_id: u32, lang: &str, audio_port: u16) -> Strin
     url
 }
 
-/// Build the server base URL using the custom protocol.
+/// Return the server base URL on the custom protocol.
 pub(crate) fn build_server_url() -> String {
     protocol_base_url().to_string()
 }
 
-/// Returns the URL for playing a specific case, including language preference.
+/// Return the URL for playing a case, including the language preference.
 ///
-/// This builds a URL using the custom `aao://` (or `http://aao.localhost`)
-/// protocol that the app's internal server handles.
+/// Builds a URL on the custom `aao://` protocol (or `http://aao.localhost`)
+/// that the app's internal server handles.
 ///
 /// # Arguments
 ///
-/// * `case_id` - The ID of the case to play.
+/// * `case_id` - ID of the case to play.
 ///
 /// # Returns
 ///
-/// A string containing the full URL to load in the WebView.
+/// The full URL string to load in the WebView.
 #[tauri::command]
 pub fn open_game(paths: State<'_, AppPaths>, config: State<'_, MutableConfig>, case_id: u32) -> Result<String, AppError> {
     let lang = config.0.lock().map_err(|e| e.to_string())?.language.clone();
-    // Resolve which global plugins apply to this case (writes resolved_plugins.json)
+    // Resolve which global plugins apply to this case and write resolved_plugins.json.
     let _ = importer::resolve_plugins_for_case(case_id, &paths.data_dir);
     Ok(build_game_url(case_id, &lang, paths.server_port))
 }
 
-/// Returns the asset server's base URL (custom protocol).
+/// Return the asset server's base URL on the custom protocol.
 ///
-/// This is used by the frontend to construct URLs for assets not directly
-/// linked to a specific case (e.g., global UI images).
+/// The frontend uses it to build URLs for assets that aren't tied to a specific
+/// case, such as global UI images.
 #[tauri::command]
 pub fn get_server_url() -> Result<String, AppError> {
     Ok(build_server_url())
 }
 
-/// Returns the localhost HTTP server URL.
-/// On Android this is always available (for audio serving).
-/// On desktop it's only available during localStorage migration.
+/// Return the localhost HTTP server URL.
+/// On Android it's always available for audio serving.
+/// On desktop it exists only during localStorage migration.
 #[tauri::command]
 pub fn get_localhost_server_url(paths: State<'_, AppPaths>) -> Result<String, AppError> {
     if paths.server_port == 0 {
@@ -87,8 +86,8 @@ pub fn get_localhost_server_url(paths: State<'_, AppPaths>) -> Result<String, Ap
     Ok(format!("http://localhost:{}", paths.server_port))
 }
 
-/// Debug command: check if a file exists on disk and return diagnostic info.
-/// Returns full path details in debug builds, "debug only" in release.
+/// Debug helper that checks whether a file exists and returns diagnostic details.
+/// Debug builds get full path information; release builds return a "debug only" message.
 #[tauri::command]
 pub fn debug_check_file(
     paths: State<'_, AppPaths>,

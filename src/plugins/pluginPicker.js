@@ -1,7 +1,7 @@
 import { createModal } from '../helpers.js';
 
 /**
- * Plugin Picker Modal — lets user select one plugin from a list of script names.
+ * Plugin Picker Modal: lets the user choose one plugin from a list of script names.
  */
 export function showPluginPickerModal(ctx, scripts, onSelect) {
   const m = createModal("<strong>Select Plugin</strong>");

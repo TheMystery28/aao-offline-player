@@ -1,7 +1,7 @@
 /**
  * Custom Voice Blips v2 (Standalone)
- * Replaces default voice blip sounds with custom audio files.
- * Assets are downloaded automatically when this plugin is attached to a case.
+ * Swaps the default voice blip sounds for custom audio files.
+ * The plugin downloads its assets automatically when attached to a case.
  *
  * @assets
  * voice_blip1.opus = https://BeyondTimeAxis.github.io/aao/contest/5/voice_blip1.opus

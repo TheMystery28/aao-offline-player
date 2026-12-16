@@ -1,60 +1,60 @@
 "use strict";
 /**
- * SettingsPanel regression tests.
- * Do NOT call EngineEvents.clear() — use targeted on/off.
+ * Regression tests for SettingsPanel.
+ * Do NOT call EngineEvents.clear(); use targeted on/off instead.
  */
 function testSettingsPanel() {
 	TestHarness.suite('SettingsPanel');
 
-	// Clean state
+	// Start with a clean state
 	window.localStorage.removeItem('aao_engine_config');
 	EngineConfig.reset();
 	EngineConfig._init();
 
-	// Module is loaded
+	// The module is loaded
 	TestHarness.assertEqual(
 		Modules.request_list['settings_panel'], 3,
 		'settings_panel module is loaded (status 3)'
 	);
 
-	// SettingsPanel global exists
+	// SettingsPanel is exposed globally
 	TestHarness.assertDefined(SettingsPanel, 'SettingsPanel global is defined');
 
-	// Re-init the panel since the DOM was rebuilt after module init
+	// Re-init the panel because the DOM was rebuilt after module init
 	var container = document.getElementById('player_settings');
 	if (container) {
 		SettingsPanel._init();
 	}
 
-	// --- Settings controls render in #player_settings ---
+	// --- Settings controls render inside #player_settings ---
 	(function() {
 		if (!container) {
 			TestHarness.assert(false, 'Settings container #player_settings not found (skipping)');
 			return;
 		}
 
-		// Check that sections were created (using <details> elements)
+		// Look for the created sections (rendered as <details> elements)
 		var sections = container.querySelectorAll('details');
 		TestHarness.assert(sections.length >= 3, 'Settings panel has at least 3 sections (Display, Layout, Controls)');
 
-		// Check that checkboxes were created
+		// Look for the created checkboxes
 		var checkboxes = container.querySelectorAll('input[type="checkbox"]');
 		TestHarness.assert(checkboxes.length >= 4, 'Settings panel has at least 4 checkboxes');
 
-		// Check that sliders were created
+		// Look for the created sliders
 		var sliders = container.querySelectorAll('input[type="range"]');
 		TestHarness.assert(sliders.length >= 2, 'Settings panel has at least 2 sliders');
 
-		// Check that a select dropdown exists
+		// Look for a select dropdown
 		var selects = container.querySelectorAll('select');
 		TestHarness.assert(selects.length >= 1, 'Settings panel has at least 1 select dropdown');
 
-		// Check that reset button exists
+		// Look for the reset button
 		var buttons = container.querySelectorAll('button');
 		TestHarness.assert(buttons.length >= 1, 'Settings panel has at least 1 button (reset)');
 	})();
 
-	// --- Toggle checkbox updates config ---
+	// --- Toggling a checkbox writes to config ---
 	(function() {
 		if (!container) return;
 
@@ -75,7 +75,7 @@ function testSettingsPanel() {
 		EngineConfig.set('display.mute', origValue);
 	})();
 
-	// --- specific sliders exist ---
+	// --- Each expected slider is present ---
 	(function() {
 		if (!container) return;
 		var sliders = container.querySelectorAll('input[type="range"]');
@@ -93,7 +93,7 @@ function testSettingsPanel() {
 		TestHarness.assert(labels.indexOf('settings_width') !== -1, 'Settings width slider exists');
 	})();
 
-	// --- layout picker ---
+	// --- Layout picker ---
 	(function() {
 		if (!container) return;
 		var picker = container.querySelector('.layout-picker');
@@ -102,7 +102,7 @@ function testSettingsPanel() {
 		TestHarness.assertEqual(thumbs.length, 6, 'Layout picker has 6 row thumbnails');
 	})();
 
-	// --- narrowMode select ---
+	// --- narrowMode dropdown ---
 	(function() {
 		if (!container) return;
 		var selects = container.querySelectorAll('select');
@@ -120,7 +120,7 @@ function testSettingsPanel() {
 		}
 	})();
 
-	// --- body width slider dynamic bounds ---
+	// --- Dynamic bounds on the body width slider ---
 	(function() {
 		if (!container) return;
 		var bwLabel = container.querySelector('[data-locale-content="body_width"]');
@@ -135,7 +135,7 @@ function testSettingsPanel() {
 		TestHarness.assert(max <= 2.0 && max > 0, 'Body width slider max is a valid positive number (got ' + max + ')');
 	})();
 
-	// --- hide header and fullscreen checkboxes ---
+	// --- Hide header and fullscreen checkboxes ---
 	(function() {
 		if (!container) return;
 		var allLabels = container.querySelectorAll('[data-locale-content]');
@@ -147,7 +147,7 @@ function testSettingsPanel() {
 		TestHarness.assert(found['fullscreen'] === true, 'Fullscreen checkbox exists');
 	})();
 
-	// --- updateLayoutTier visibility ---
+	// --- Visibility driven by updateLayoutTier ---
 	(function() {
 		if (!container) return;
 		SettingsPanel.updateLayoutTier('wide', true);
@@ -159,14 +159,14 @@ function testSettingsPanel() {
 		if (layoutDetails) {
 			TestHarness.assertEqual(layoutDetails.style.display, 'none', 'updateLayoutTier narrow: Layout section hidden');
 		}
-		// Restore
+		// Put the wide layout back
 		SettingsPanel.updateLayoutTier('wide', true);
 	})();
 
-	// --- Regression: pin behavior ---
+	// --- Regression checks that pin current behavior ---
 	(function() {
 		if (!container) return;
-		// Reset button exists
+		// The reset button is there
 		var buttons = container.querySelectorAll('button');
 		var resetBtn = null;
 		for (var i = 0; i < buttons.length; i++) {
@@ -174,7 +174,7 @@ function testSettingsPanel() {
 		}
 		TestHarness.assert(resetBtn !== null, 'Regression: Reset button exists');
 
-		// Display section has expected control count
+		// The Display section has the expected number of controls
 		var displayDetails = container.querySelector('details:nth-of-type(1)');
 		if (displayDetails) {
 			var controls = displayDetails.querySelectorAll('input, select');
@@ -182,7 +182,7 @@ function testSettingsPanel() {
 		}
 	})();
 
-	// --- updateLayoutTier with tabs+wideIsPossible ---
+	// --- updateLayoutTier when tabs and wideIsPossible are both on ---
 	(function() {
 		if (!container) return;
 		SettingsPanel.updateLayoutTier('tabs', true);
@@ -194,7 +194,7 @@ function testSettingsPanel() {
 		SettingsPanel.updateLayoutTier('wide', true);
 	})();
 
-	// --- tab mode hides row-picker legend, keeps tab legend ---
+	// --- Tab mode hides the row-picker legend and keeps the tab legend ---
 	(function() {
 		if (!container) return;
 		var rowLegend = container.querySelector('.layout-picker-wrapper .layout-picker-legend');
@@ -207,15 +207,15 @@ function testSettingsPanel() {
 		TestHarness.assert(getComputedStyle(rowLegend).display !== 'none', 'wide mode: Screen/Evidence/Settings legend visible');
 	})();
 
-	// Cleanup
+	// Reset config before the tab position checks
 	EngineConfig.reset();
 	window.localStorage.removeItem('aao_engine_config');
 
-	// --- tab position picker ---
+	// --- Tab position picker ---
 	(function() {
 		if (!container) return;
-		// Fresh panel build with defaults only — the default thumb must already be
-		// selected/outlined (row-picker parity), before any user interaction.
+		// A fresh panel build with defaults only should already mark the default thumb
+		// selected/outlined (row-picker parity), before any user interaction happens.
 		EngineConfig.reset();
 		window.localStorage.removeItem('aao_engine_config');
 		SettingsPanel._init();
@@ -248,7 +248,7 @@ function testSettingsPanel() {
 			'Tab position picker has a legend'
 		);
 
-		// Selection highlight follows the current config (row-picker parity)
+		// The highlight tracks the current config (row-picker parity)
 		var leftThumb = picker.querySelector('.layout-thumb[data-value="left"]');
 		var rightThumb = picker.querySelector('.layout-thumb[data-value="right"]');
 		EngineConfig.set('layout.tabPosition', 'left');
@@ -268,7 +268,7 @@ function testSettingsPanel() {
 		EngineConfig.reset();
 	})();
 
-	// --- updateLayoutTier: tab position picker visible only in tabs ---
+	// --- updateLayoutTier shows the tab position picker only in tabs mode ---
 	(function() {
 		if (!container) return;
 		var picker = container.querySelector('.tab-position-picker');
@@ -279,16 +279,16 @@ function testSettingsPanel() {
 			picker.style.display !== 'none',
 			'updateLayoutTier tabs: tab position picker visible'
 		);
-		// Becoming visible must re-apply the selection so the default thumb is
-		// already outlined the moment tab mode shows the picker.
+		// Showing the picker has to re-apply the selection, so the default thumb is
+		// already outlined the moment tab mode reveals it.
 		var rightThumb = picker.querySelector('.layout-thumb[data-value="right"]');
 		TestHarness.assert(
 			rightThumb && rightThumb.classList.contains('selected'),
 			'updateLayoutTier tabs: default thumb selected when picker becomes visible'
 		);
 
-		// Even if the selection was lost (panel rebuilt, classes cleared), showing
-		// the picker must restore it from the current config.
+		// Even when the selection got lost (panel rebuilt, classes cleared), showing
+		// the picker should restore it from the current config.
 		var allThumbs = picker.querySelectorAll('.layout-thumb');
 		for (var ti = 0; ti < allThumbs.length; ti++) {
 			allThumbs[ti].classList.remove('selected');
@@ -311,7 +311,7 @@ function testSettingsPanel() {
 			'updateLayoutTier narrow: tab position picker hidden'
 		);
 
-		// Restore
+		// Put wide mode back
 		SettingsPanel.updateLayoutTier('wide', true);
 	})();
 }

@@ -1,7 +1,7 @@
-//! Logic for extracting asset URLs from AAO trial data.
+//! Extracting asset URLs from AAO trial data.
 //!
-//! This module scans the `trial_data` JSON for any fields that contain
-//! URLs to images, audio, or other external assets.
+//! This module scans the `trial_data` JSON for fields that hold URLs to
+//! images, audio, and other external assets.
 
 mod helpers;
 mod defaults;
@@ -20,10 +20,10 @@ use std::collections::HashSet;
 use super::default_data::DefaultData;
 use super::{AssetRef, SitePaths};
 
-/// Extract all asset URLs from the given trial data.
+/// Pull every asset URL out of the given trial data.
 ///
-/// This is the primary entry point for asset discovery. It uses various
-/// specialized extractors to find URLs in different parts of the trial data.
+/// This is the main entry point for asset discovery. Dedicated extractors
+/// look through the different sections of the trial data for URLs.
 pub fn extract_asset_urls(
     trial_data: &Value,
     site_paths: &SitePaths,
@@ -45,10 +45,10 @@ pub fn extract_asset_urls(
     assets
 }
 
-/// Classify assets into case-specific and shared/default categories.
+/// Split assets into case-specific and shared/default groups.
 ///
-/// - Case-specific: Stored in `{case_dir}/assets/`.
-/// - Shared/Default: Stored in the global `defaults/` cache.
+/// - Case-specific assets go in `{case_dir}/assets/`.
+/// - Shared/default assets go in the global `defaults/` cache.
 pub fn classify_assets(assets: Vec<AssetRef>) -> (Vec<AssetRef>, Vec<AssetRef>) {
     let mut case_specific = Vec::new();
     let mut shared = Vec::new();

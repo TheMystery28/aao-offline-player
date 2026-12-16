@@ -1,35 +1,35 @@
 "use strict";
 /*
-Ace Attorney Online - CR icons display engine
+Ace Attorney Online - Court record icons display engine
 
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'display_engine_cr_icons',
 	dependencies : ['display_engine_globals', 'frame_data', 'events', 'objects'],
 	init : function() {}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 
-//EXPORTED VARIABLES
+// Exported variables
 
-//EXPORTED FUNCTIONS
-// Can be linked to a ScreenDisplay to enable auto positioning
+// Exported functions
+// May link to a ScreenDisplay so icons can auto-position
 function CrIconsDisplay(screen_display)
 {
 	var self = this;
 	
 	self.last_frame_was_merged = false;
 	
-	// DOM structure
-	self.render = document.createElement('div'); // Parent element to be included in the page
+	// DOM layout
+	self.render = document.createElement('div'); // Root element that gets added to the page
 	addClass(self.render, 'display_engine_cr_icons');
 	
-	self.displayed_icons = new Object(); // Currently displayed icons
+	self.displayed_icons = new Object(); // Icons currently on screen
 	
-	// Add an icon
+	// Show an icon
 	self.showCrIcon = function(icon)
 	{
 		var position = icon.position;
@@ -38,13 +38,13 @@ function CrIconsDisplay(screen_display)
 		var element_data = getRowById(element_desc.type, element_desc.id);
 		var icon_def = position + '_' + element_desc.type + '_' + element_desc.id;
 		
-		// If element doesn't exist or icon is already displayed, do nothing
+		// Do nothing when the element is missing or the icon is already shown
 		if(element_data && !(icon_def in self.displayed_icons))
 		{
 			var img_container = document.createElement('div');
 			var img = new Image();
 			
-			// Set image position
+			// Position the image
 			switch(position)
 			{
 				case 'topright':
@@ -76,7 +76,7 @@ function CrIconsDisplay(screen_display)
 					break;
 			}
 			
-			// Set image size dynamically to enable transition
+			// Size the image dynamically so transitions can run
 			img_container.style.width = 0;
 			img_container.style.height = 0;
 			registerEventHandler(img, 'load', function(){
@@ -85,7 +85,7 @@ function CrIconsDisplay(screen_display)
 				img_container.appendChild(img);
 			}, false);
 			
-			// Set image URL
+			// Set the image URL
 			switch(element_desc.type)
 			{
 				case 'profiles':
@@ -101,16 +101,16 @@ function CrIconsDisplay(screen_display)
 					break;
 			}
 			
-			// Add the image
+			// Add the icon container
 			self.displayed_icons[icon_def] = img_container;
 			self.render.insertBefore(img_container, null);
 		}
 	};
 	
-	// Remove all icons
+	// Remove every icon
 	self.clearIcons = function(exceptions)
 	{
-		// Process list of exceptions to get definition strings
+		// Turn the exception list into definition strings
 		var exceptions_def = new Array();
 		if(exceptions)
 		{
@@ -122,23 +122,23 @@ function CrIconsDisplay(screen_display)
 		
 		var removed_icons = new Array();
 		
-		// Go through all icons
+		// Walk through every displayed icon
 		for(var icon_def in self.displayed_icons)
 		{
-			// Except for given exceptions
+			// Skip icons on the exception list
 			if(exceptions_def.indexOf(icon_def) == -1)
 			{
-				// Transition back to null size
+				// Animate back to zero size
 				self.displayed_icons[icon_def].style.width = 0;
 				self.displayed_icons[icon_def].style.height = 0;
 				
-				// And remove from screen data
+				// Remove the icon from the screen data
 				removed_icons.push(self.displayed_icons[icon_def]);
 				delete self.displayed_icons[icon_def];
 			}
 		}
 		
-		// Actually remove the icons after a while
+		// Delete the icon elements after the transition
 		window.setTimeout((function(icons){
 			for(var i = 0; i < icons.length; i++)
 			{
@@ -147,7 +147,7 @@ function CrIconsDisplay(screen_display)
 		}).bind(undefined, removed_icons), 300);
 	};
 	
-	// Export and restore state of cr icons display engine.
+	// Export and restore the court record icon display state.
 	Object.defineProperty(self, 'state', {
 		get: function()
 		{
@@ -178,5 +178,5 @@ function CrIconsDisplay(screen_display)
 	});
 }
 
-//END OF MODULE
+// End of module
 Modules.complete('display_engine_cr_icons');

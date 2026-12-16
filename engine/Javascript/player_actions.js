@@ -1,10 +1,10 @@
 "use strict";
 /*
-Ace Attorney Online - Player actions handler
+Ace Attorney Online - Player action handler
 
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'player_actions',
 	dependencies : ['display_engine_place', 'expression_engine', 'frame_data', 'objects', 'player_courtrecord', 'player_debug'],
@@ -12,20 +12,20 @@ Modules.load(new Object({
 	{
 		registerEventHandler(document.getElementById('present-center'), 'click', function()
 		{
-			// Click on present button
+			// Handle a click on the present button
 			
-			// Load selected evidence from the evidence display element
+			// Read the selected evidence from the evidence display element
 			var selected_evidence = document.getElementById('evidence-display').getAttribute('data-selected-elt', '');
 			
 			if(selected_evidence != '')
 			{
-				// If a piece of evidence is selected
+				// When a piece of evidence is selected
 				
-				// Load target frames from this element
+				// Read the target frames from this element
 				var target_frame_by_element = JSON.parse(this.getAttribute('data-target-by-elt'));
 				var failure_frame = this.getAttribute('data-fail-target');
 				
-				// Match to get destination frame
+				// Find the destination frame
 				var destination_frame;
 				if(selected_evidence in target_frame_by_element)
 				{
@@ -39,12 +39,12 @@ Modules.load(new Object({
 				readFrame(getRowIndexById('frames', destination_frame));
 			}
 			
-			// Else, no piece of evidence selected : do nothing
+			// With no evidence selected, do nothing
 		}, false);
 		
 		registerEventHandler(document.getElementById('present-topright'), 'click', function()
 		{
-			// Click on CE present button : generate real present interface
+			// The cross-examination present button builds the present interface
 			generatePresentEvidence(
 				'all', 
 				JSON.parse(this.getAttribute('data-target-by-elt')), 
@@ -53,7 +53,7 @@ Modules.load(new Object({
 			);
 		}, false);
 		
-		// Prepare form to input values
+		// Set up the form for value input
 		var input_form = document.getElementById('inputs');
 		registerEventHandler(input_form, 'submit', function(e){
 			for(var var_name in input_form.input_map)
@@ -66,46 +66,46 @@ Modules.load(new Object({
 			e.preventDefault();
 		}, false);
 		
-		// Lets expression engine return player health.
+		// Let the expression engine return the player's health.
 		register_custom_function('player_health', function(){
 			return player_status.health;
 		});
 	}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 
-// Set the health bar display
+// Update the health bar display
 function refreshHealthBar()
 {
-	// Old saves don't have flash_health status, so those flash 0.
+	// Old saves lack flash_health, so treat their flash value as 0.
 	var flash = player_status.hasOwnProperty("flash_health") ? Math.min(player_status.flash_health, player_status.health) : 0;
 	document.getElementById('lifebar-green').style.width = player_status.health - flash + 'px';
 	document.getElementById('lifebar-flash').style.width = flash + 'px';
 	document.getElementById('lifebar-red').style.width = (120 - player_status.health) + 'px';
 }
 
-// Generate the panel to select an area/object in a place
+// Build the panel for selecting an area or object in a place
 function generateExaminePlace(place_id, target_frame_by_area, target_frame_by_object)
 {
-	// Generate pointing area
+	// Prepare the pointing area
 	var examination_container = document.getElementById('examination');
 	emptyNode(examination_container);
 	var place = getPlace(place_id);
 	
-	// Generate the place display
+	// Create the place display
 	var place_display = new PlaceDisplay();
 	examination_container.appendChild(place_display.render);
 	place_display.setPlace(place);
 	
-	// Set clickable areas
+	// Bind the clickable areas
 	for(var area in target_frame_by_area)
 	{
 		var area_elt = place_display.getClickableArea(area);
 		area_elt.href = 'javascript:readFrame(' + getRowIndexById('frames', target_frame_by_area[area]) + ');';
 	}
 	
-	// Set clickable objects
+	// Bind the clickable objects
 	for(var object_str in target_frame_by_object)
 	{
 		var obj_split = object_str.split('#');
@@ -113,14 +113,14 @@ function generateExaminePlace(place_id, target_frame_by_area, target_frame_by_ob
 	}
 }
 
-// Generate the panel to select an area/object in a place
+// Build the panel for selecting an area or object in a place
 function generateExaminePicture(img_uri, target_frame_by_area)
 {
-	// Generate pointing area
+	// Prepare the pointing area
 	var examination_container = document.getElementById('examination');
 	emptyNode(examination_container);
 	
-	// Generate image map for the pointing areas
+	// Build an image map for the pointing areas
 	var map = document.createElement('map');
 	map.name = 'examination_map';
 	examination_container.appendChild(map);
@@ -140,7 +140,7 @@ function generateExaminePicture(img_uri, target_frame_by_area)
 		
 		area.href = 'javascript: readFrame(' + getRowIndexById('frames', target_frame_by_area[area_desc]) + ');';
 		
-		// Firefox matches area from first to last : make sure default is last.
+		// Firefox checks areas from first to last, so the default area must come last.
 		if(shape == 'default')
 		{
 			map.appendChild(area);
@@ -151,12 +151,12 @@ function generateExaminePicture(img_uri, target_frame_by_area)
 		}
 	}
 	
-	// Generate rendering area
+	// Create the rendering container
 	var render = document.createElement('div');
 	render.id = 'render';
 	examination_container.appendChild(render);
 	
-	// Generate background
+	// Add the background image
 	var background = new Image();
 	background.src = img_uri;
 	background.useMap = '#examination_map';
@@ -165,24 +165,24 @@ function generateExaminePicture(img_uri, target_frame_by_area)
 
 function generatePresentEvidence(type_lock, target_frame_by_element, failure_frame, back_frame, back_action)
 {
-	// No evidence currently selected
+	// Clear the current evidence selection
 	var evidence_display = document.getElementById('evidence-display');
 	emptyNode(evidence_display);
 	evidence_display.setAttribute('data-selected-elt', '');
 	
-	// Store target frames as a property of the present button
+	// Store the target frames on the present button
 	var present_button = document.getElementById('present-center');
 	present_button.setAttribute('data-target-by-elt', JSON.stringify(target_frame_by_element));
 	present_button.setAttribute('data-fail-target', failure_frame);
 	
-	// Switch to select evidence mode
+	// Enter evidence selection mode
 	setClass(bottom_screen, 'present');
 	var content = document.getElementById('content');
 	var _keepStack = content.classList.contains('layout-stack');
 	setClass(content, 'cr-select cr-' + type_lock);
 	if (_keepStack) content.classList.add('layout-stack');
 	
-	// Display back button if needed
+	// Show the back button when needed
 	if(back_frame > 0)
 	{
 		var back = document.getElementById('back');
@@ -192,16 +192,16 @@ function generatePresentEvidence(type_lock, target_frame_by_element, failure_fra
 	}
 }
 
-//EXPORTED VARIABLES
+// Exported variables
 
 
-//EXPORTED FUNCTIONS
+// Exported functions
 
-// Auto-continue helper: if the current case is part of a sequence and there's a next part,
-// redirect to it. Returns true if redirecting, false if no next part (caller should show end screen).
+// Auto-continue helper: redirect to the next part when the current case belongs to a sequence.
+// Returns true after redirecting, or false when no next part exists (the caller shows the end screen).
 function tryGoToNextPart()
 {
-	// Only applies if we're in a sequence with a list of parts
+	// Applies only to a sequence with a part list
 	if(!trial_information || !trial_information.sequence || !trial_information.sequence.list)
 	{
 		return false;
@@ -214,7 +214,7 @@ function tryGoToNextPart()
 	{
 		if(part_list[i].id == trial_information.id)
 		{
-			// Found current part — next part is at index i + 1
+			// The current part sits at index i, so the next part is at i + 1
 			target_part = part_list[i + 1].id;
 			break;
 		}
@@ -222,11 +222,11 @@ function tryGoToNextPart()
 
 	if(target_part == 0)
 	{
-		// No next part found (we're the last part, or not in the list)
+		// No next part exists: this is the last part or it isn't in the list
 		return false;
 	}
 
-	// Prepare minimal save data for the part jump (no data transfer)
+	// Prepare minimal save data for the part jump without transferring data
 	var saveData = getSaveData();
 	saveData.trial_id = target_part;
 	saveData.current_music_id = MUSIC_STOP;
@@ -240,31 +240,31 @@ function tryGoToNextPart()
 	saveData.trial_data_diffs = {};
 	saveData.trial_data_base_dates = {};
 
-	// Cancel any pending wait timer before redirecting
+	// Cancel any pending wait timer before the redirect
 	if(typeof wait_timer !== 'undefined' && wait_timer) { window.clearTimeout(wait_timer); wait_timer = null; }
-	// Redirect to next part
+	// Redirect to the next part
 	window.location.href = '?trial_id=' + target_part + '&save_data=' + encodeURIComponent(Base64.encode(JSON.stringify(saveData)));
 	return true;
 }
 
 function runFrameActionBefore(frame_data, computed_parameters)
 {
-	// Show the skip button if needed - use the wait button otherwise.
+	// Show the skip button when appropriate, or the wait button otherwise.
 	function showSkipButton()
 	{
 		if(player_status.proceed_timer)
 		{
-			setClass(bottom_screen, 'wait'); // Show wait filler "button"
+			setClass(bottom_screen, 'wait'); // Show the wait filler "button"
 		}
 		else
 		{
-			setClass(bottom_screen, 'skip'); // Show skip button
+			setClass(bottom_screen, 'skip'); // Show the skip button
 		}
 	}
 	
 	switch(frame_data.action_name)
 	{
-		// Actions to manipulate the court records
+		// Actions that change the court records
 		
 		case 'HideElements':
 		case 'RevealElements':
@@ -287,13 +287,13 @@ function runFrameActionBefore(frame_data, computed_parameters)
 			showSkipButton();
 			break;
 		
-		// Actions to manipulate the game flow
+		// Actions that control game flow
 		
 		case 'HideFrame':
 		case 'RevealFrame':
 			var hidden = frame_data.action_name == 'HideFrame' ? true : false;
 		
-			var frames = computed_parameters.multiple.frame; // List of frames to update
+			var frames = computed_parameters.multiple.frame; // Frames to update
 			for(var i = 0; i < frames.length; i++)
 			{
 				var frame = getRowById('frames', frames[i].target);
@@ -400,7 +400,7 @@ function runFrameActionBefore(frame_data, computed_parameters)
 				if(dialogue.locks)
 				{
 					dialogue.locks.hidden = hidden;
-					//TODO : add psyche locks to debugger
+					// TODO : add psyche locks to the debugger
 				}
 			}
 
@@ -412,7 +412,7 @@ function runFrameActionBefore(frame_data, computed_parameters)
 			showSkipButton();
 			break;
 			
-		// Psyche locks actions
+		// Psyche lock actions
 		
 		case 'LocksShow':
 			var dialogue_desc = computed_parameters.context.parent_dialogue;
@@ -436,12 +436,12 @@ function runFrameActionBefore(frame_data, computed_parameters)
 			break;
 			
 		case 'LocksHide':
-			// TODO : add action parameter to decide whether to animate
+			// TODO : add an action parameter that controls whether to animate
 			top_screen.locks_display.hideLocks(true);
 			showSkipButton();
 			break;
 		
-		// Actions to manipulate health
+		// Actions that change health
 		
 		case 'FlashHealth':
 			player_status.flash_health = parseInt(computed_parameters.global.points);
@@ -449,10 +449,10 @@ function runFrameActionBefore(frame_data, computed_parameters)
 			showSkipButton();
 			break;
 		
-		// Actions to handle CEs
+		// Actions that handle cross-examinations
 		
 		case 'CEStatement':
-			// Display CE wait and skip buttons 
+			// Show the cross-examination wait and skip buttons
 			setClass(bottom_screen, 'ce-skip');
 			break;
 		
@@ -464,20 +464,20 @@ function runFrameActionBefore(frame_data, computed_parameters)
 
 function runFrameActionAfter(frame_data, computed_parameters)
 {
-	// Show the proceed button if needed - use the wait button otherwise.
+	// Show the proceed button when appropriate, or the wait button otherwise.
 	function showProceedButton()
 	{
 		if(player_status.proceed_click)
 		{
-			setClass(bottom_screen, 'proceed'); // Show proceed button
+			setClass(bottom_screen, 'proceed'); // Show the proceed button
 		}
 		else
 		{
-			setClass(bottom_screen, 'wait'); // Show wait button
+			setClass(bottom_screen, 'wait'); // Show the wait button
 		}
 	}
 	
-	// If passing null as argument, no action
+	// A null frame means there is no action to run
 	if(!frame_data)
 	{
 		showProceedButton();
@@ -486,7 +486,7 @@ function runFrameActionAfter(frame_data, computed_parameters)
 	
 	switch(frame_data.action_name)
 	{		
-		// Actions to manipulate the game flow
+		// Actions that control game flow
 		
 		case 'GoTo':
 			player_status.next_frame_index = getRowIndexById('frames', computed_parameters.global.target);
@@ -498,14 +498,14 @@ function runFrameActionAfter(frame_data, computed_parameters)
 			var target_part = 0;
 			var target_frame = 0;
 			
-			// Even if a proceed commmand is triggered, don't go to a frame.
+			// Don't advance to a frame even if a proceed command fires.
 			player_status.next_frame_index = 0;
 			
 			switch(parseInt(computed_parameters.global.action))
 			{
 				case 0:
-					// Action is to end and do nothing
-					// Auto-continue: if in a collection with a next part, redirect instead
+					// End the case without doing anything
+					// Auto-continue when the collection has a next part
 					if(!tryGoToNextPart())
 					{
 						window.setTimeout(readFrame.bind(undefined, 0), 0);
@@ -513,79 +513,79 @@ function runFrameActionAfter(frame_data, computed_parameters)
 					break;
 				
 				case 1:
-					// Action is to go to next part : just set target part to next and jump into next case.
+					// Go to the next part: set the target part and jump to the next case.
 					
 					var part_list = trial_information.sequence.list;
 					for(var i = 0; !target_part && i < part_list.length - 1; i++)
 					{
 						if(part_list[i].id == trial_information.id)
 						{
-							// If current trial is part at index i
+							// Current trial is the part at index i
 							
-							// Set target part to id of part i + 1
+							// Use the id of the part at index i + 1
 							target_part = part_list[i + 1].id;
-							// And do not set a target frame (leave it to 0)
+							// Leave the target frame at 0
 						}
 					}
 					
 					if(target_part == 0)
 					{
-						// If no target part was found, revert to do nothing
+						// With no target part found, fall back to doing nothing
 						window.setTimeout(readFrame.bind(undefined, 0), 0);
 						break;
 					}
-					// Else, jump into next case
+					// Otherwise jump to the next case
 				
 				case 2:
-					// Action is to go to a given part and frame : generate URL and redirect
+					// Go to a specific part and frame by building a URL and redirecting
 					
-					// If target not set by above case, load from parameters
+					// When the previous case didn't set a target, read it from the parameters
 					if(!target_part)
 					{
 						target_part = computed_parameters.global.target_part;
 						target_frame = computed_parameters.global.target_frame;
 					}
 					
-					// Prepare save data that will be used for part jump.
+					// Prepare the save data for the part jump
 					var saveData = getSaveData();
 					saveData.trial_id = target_part;
-					saveData.current_music_id = MUSIC_STOP; // Don't carry over music, since we can't be sure it exists in the next part
-					saveData.top_screen_state = null; // No top screen information saved
+					saveData.current_music_id = MUSIC_STOP; // Don't carry over music; it may not exist in the next part
+					saveData.top_screen_state = null; // Save no top screen state
 					saveData.player_status = new Object({
 						game_env: saveData.player_status.game_env,
 						health: saveData.player_status.health,
 						flash_health: saveData.player_status.flash_health,
 						game_over_target: 0
-					}); // Player status is stripped of trial-level information that becomes meaningless on transfer.
+					}); // Keep only player state that stays meaningful after transferring to another part
 					
-					// Set next frame, if it makes sense to do so
+					// Set the next frame when applicable
 					if(target_frame > 0)
 					{
 						saveData.player_status.next_frame_id = target_frame;
 					}
 					
-					// Filter data transfer
+					// Filter the transferred data
 					if(computed_parameters.global.data_transfer != 2)
 					{
-						// If not full transfer
+						// Partial transfer
 						
-						// Filter out health
+						// Reset health
 						saveData.player_status.health = 120;
 						saveData.player_status.flash_health = 0;
 						
-						// Filter out trial diffs
+						// Drop trial diffs
 						saveData.trial_data_diffs = {};
 						saveData.trial_data_base_dates = {};
 					}
 					if(computed_parameters.global.data_transfer == 0)
 					{
-						// If no transfer at all, also filter out variables
+						// With no transfer at all, drop variables too
 						saveData.player_status.game_env = new VariableEnvironment(global_env);
 					}
 					
-					// Save data computed : launch redirection !
-					// Cancel any pending wait timer to prevent it from firing after
-					// the redirect and overwriting the location with a different URL.
+					// Save data is ready, so redirect now
+					// Cancel any pending wait timer so it can't fire after the redirect
+					// and overwrite the location with a different URL.
 					if(wait_timer) { window.clearTimeout(wait_timer); wait_timer = null; }
 					window.location.href = '?trial_id=' + target_part + '&save_data=' + encodeURIComponent(Base64.encode(JSON.stringify(saveData)));
 
@@ -594,7 +594,7 @@ function runFrameActionAfter(frame_data, computed_parameters)
 			
 			break;
 		
-		// Actions to manipulate health
+		// Actions that change health
 		
 		case 'SetHealth': case 'ReduceHealth': case 'IncreaseHealth':
 			
@@ -631,44 +631,44 @@ function runFrameActionAfter(frame_data, computed_parameters)
 			}
 			break;
 		
-		// Actions to get player input
+		// Actions that request player input
 		
 		case 'MultipleChoices':
 			var options_element = document.getElementById('options');
-			emptyNode(options_element); // Empty the list of options
+			emptyNode(options_element); // Clear the option list
 			
-			// Create the list of options
+			// Populate the option list
 			var answers = computed_parameters.multiple.answer;
 			for(var i = 0; i < answers.length; i++)
 			{
 				var answer_element = document.createElement('a');
-				setNodeTextContents(answer_element, answers[i].answer_text); // Set option text
+				setNodeTextContents(answer_element, answers[i].answer_text); // Set the option text
 				registerEventHandler(answer_element, 'click', readFrame.bind(undefined, getRowIndexById('frames', answers[i].answer_dest)), false);
 				
 				options_element.appendChild(answer_element);
 			}
-			setClass(bottom_screen, 'options'); // Display the options panel
+			setClass(bottom_screen, 'options'); // Show the options panel
 			
-			// Set the back button if needed
+			// Set up the back button when needed
 			if(computed_parameters.global && computed_parameters.global.locks_show_return === "true")
 			{
-				// Fetch data of the parent dialogue
+				// Read the parent dialogue data
 				var parent_dialogue = computed_parameters.context.parent_dialogue;
 				var scene = getById(trial_data[parent_dialogue.scene_type], parent_dialogue.scene_id);
 				var dialogue = getById(scene[parent_dialogue.section_type], parent_dialogue.section_id);
 				
-				// Set back button to the talk frame of the dialogue
+				// Point the back button at the dialogue's talk frame
 				var back = document.getElementById('back');
 				back.setAttribute('data-target-frame', getRowIndexById('frames', dialogue.talk));
 				back.setAttribute('data-target-action', 'hide_locks');
-				addClass(bottom_screen, 'back'); // Display the button
+				addClass(bottom_screen, 'back'); // Show the button
 			}
 			
 			break;
 		
 		case 'AskForEvidence':
 			
-			// Get list of destinations
+			// Build the destination map
 			var target_frame_by_element = new Object();
 			
 			var elements = computed_parameters.multiple.element;
@@ -677,12 +677,12 @@ function runFrameActionAfter(frame_data, computed_parameters)
 				target_frame_by_element[elements[i].element_desc.type + '_' + elements[i].element_desc.id] = elements[i].element_dest;
 			}
 			
-			// Get back frame data
+			// Read the back frame data
 			var back_frame = 0;
 			var back_action = '';
 			if(computed_parameters.global.locks_show_return === "true")
 			{
-				// Load data from the parent dialogue
+				// Read the parent dialogue data
 				var dialogue_desc = computed_parameters.context.parent_dialogue;
 				var scene = getById(trial_data[dialogue_desc.scene_type], dialogue_desc.scene_id);
 				var dialogue = getById(scene[dialogue_desc.section_type], dialogue_desc.section_id);
@@ -703,7 +703,7 @@ function runFrameActionAfter(frame_data, computed_parameters)
 		
 		case 'PointArea':
 			
-			// Collect data for all targets
+			// Collect target data for every area
 			var target_frame_by_area = new Object();
 			var target_frame_by_object = new Object();
 			
@@ -713,12 +713,12 @@ function runFrameActionAfter(frame_data, computed_parameters)
 			{
 				if(is_scalar(areas[i].area_def))
 				{
-					// Area def is a shape for the image map
+					// A scalar area definition is an image map shape
 					target_frame_by_area[areas[i].area_def] = areas[i].area_dest;
 				}
 				else
 				{
-					// Area def is an object descriptor
+					// An object area definition describes a place object
 					target_frame_by_object[areas[i].area_def.layer + '#' + areas[i].area_def.id] = areas[i].area_dest;
 				}
 			}
@@ -728,10 +728,10 @@ function runFrameActionAfter(frame_data, computed_parameters)
 				target_frame_by_area['default'] = computed_parameters.global.failure_dest;
 			}
 			
-			// Generate Examine window
+			// Build the examination view
 			if(computed_parameters.global.background.match(/^-?\d+$/))
 			{
-				// If background is a place ID
+				// A numeric background is a place ID
 				generateExaminePlace(computed_parameters.global.background, 
 					target_frame_by_area, 
 					target_frame_by_object
@@ -739,7 +739,7 @@ function runFrameActionAfter(frame_data, computed_parameters)
 			}
 			else
 			{
-				// Else, background is a URL
+				// Any other background is a URL
 				generateExaminePicture(computed_parameters.global.background, 
 					target_frame_by_area
 				);
@@ -747,10 +747,10 @@ function runFrameActionAfter(frame_data, computed_parameters)
 			
 			setClass(bottom_screen, 'examination');
 			
-			// Display return button if needed
+			// Show the return button when needed
 			if(computed_parameters.global.locks_show_return === "true")
 			{
-				// Load data from the parent dialogue
+				// Read the parent dialogue data
 				var dialogue_desc = computed_parameters.context.parent_dialogue;
 				var scene = getById(trial_data[dialogue_desc.scene_type], dialogue_desc.scene_id);
 				var dialogue = getById(scene[dialogue_desc.section_type], dialogue_desc.section_id);
@@ -789,14 +789,14 @@ function runFrameActionAfter(frame_data, computed_parameters)
 			
 			break;
 		
-		// Psyche locks actions
+		// Psyche lock actions
 		
 		case 'LocksEnd':
 		
-			// Hide the locks
+			// Hide the psyche locks
 			top_screen.locks_display.hideLocks(true);
 			
-			// Redirect to dialogue talk frame
+			// Redirect to the dialogue's talk frame
 			var dialogue_desc = computed_parameters.context.parent_dialogue;
 			var scene = getById(trial_data[dialogue_desc.scene_type], dialogue_desc.scene_id);
 			var dialogue = getById(scene[dialogue_desc.section_type], dialogue_desc.section_id);
@@ -806,7 +806,7 @@ function runFrameActionAfter(frame_data, computed_parameters)
 			
 			break;
 		
-		// Actions to manipulate variables
+		// Actions that change variables
 			
 		case 'DefineVars':
 			var variables = computed_parameters.multiple.variable;
@@ -821,26 +821,26 @@ function runFrameActionAfter(frame_data, computed_parameters)
 		case 'TestExprValue':
 			var global_params = computed_parameters.global;
 			
-			// Evaluate the expression value
+			// Evaluate the expression
 			var expression_value;
 			switch(global_params.expr_type)
 			{
-				case 'expression': // As an expression
+				case 'expression': // Evaluate as an expression
 					expression_value = evaluate_expression(global_params.expression, player_status.game_env);
 					break;
 				
-				case 'var_name': // As a variable name
+				case 'var_name': // Read as a variable name
 					expression_value = player_status.game_env.get(global_params.var_name);
 					break;
 			}
 			
-			var matched = false; // Flag : has one value matched ?
+			var matched = false; // Flag tracking whether any value matched
 			var values = computed_parameters.multiple.values;
 			for(var i = 0; i < values.length && !matched; i++)
 			{
 				if(expression_value == values[i].value)
 				{
-					// If match, redirect to success frame
+					// On a match, redirect to the success frame
 					player_status.next_frame_index = getRowIndexById('frames', values[i].value_dest);
 					matched = true;
 				}
@@ -848,7 +848,7 @@ function runFrameActionAfter(frame_data, computed_parameters)
 			
 			if(!matched)
 			{
-				// If no match, redirect to failure frame
+				// With no match, redirect to the failure frame
 				player_status.next_frame_index = getRowIndexById('frames', global_params.failure_dest);
 			}
 			
@@ -857,13 +857,13 @@ function runFrameActionAfter(frame_data, computed_parameters)
 		
 		case 'EvaluateConditions':
 			
-			var matched = false; // Flag : has one condition matched ?
+			var matched = false; // Flag tracking whether any condition matched
 			var conditions = computed_parameters.multiple.condition;
 			for(var i = 0; i < conditions.length && !matched; i++)
 			{
 				if(evaluate_expression(conditions[i].expression, player_status.game_env))
 				{
-					// If condition met, redirect to success frame
+					// When the condition holds, redirect to the success frame
 					player_status.next_frame_index = getRowIndexById('frames', conditions[i].cond_dest);
 					matched = true;
 				}
@@ -871,20 +871,20 @@ function runFrameActionAfter(frame_data, computed_parameters)
 			
 			if(!matched)
 			{
-				// If no condition matched, redirect to failure frame
+				// With no matching condition, redirect to the failure frame
 				player_status.next_frame_index = getRowIndexById('frames', computed_parameters.global.failure_dest);
 			}
 			
 			showProceedButton();
 			break;
 		
-		// Actions to handle CEs
+		// Actions that handle cross-examinations
 		
 		case 'CERestart':
 			
 			var ce = getRowById('cross_examinations', computed_parameters.context.ce_desc);
 			
-			// Redirect to start of the CE
+			// Redirect to the start of the cross-examination
 			player_status.next_frame_index = getRowIndexById('frames', ce.start);
 			
 			showProceedButton();
@@ -892,24 +892,24 @@ function runFrameActionAfter(frame_data, computed_parameters)
 			break;
 		
 		case 'CEReturnAfter':
-			// Get statement data
+			// Read the statement data
 			var statement_desc = computed_parameters.context.statement_desc;
 			var ce = getRowById('cross_examinations', statement_desc.ce_id);
 			var statement_index = getIndexById(ce.statements, statement_desc.statement_id);
 			
 			if(statement_index < ce.statements.length - 1)
 			{
-				// If not the last statement, redirect to next
+				// When this isn't the last statement, redirect to the next one
 				player_status.next_frame_index = getRowIndexById('frames', ce.statements[statement_index + 1].id);
 			}
 			else if(ce.cocouncil_start != 0)
 			{
-				// If there is a cocouncil conversation, redirect to it
+				// When a cocouncil conversation exists, redirect to it
 				player_status.next_frame_index = getRowIndexById('frames', ce.cocouncil_start);
 			}
 			else
 			{
-				// Else, redirect to start of the CE
+				// Otherwise redirect to the start of the cross-examination
 				player_status.next_frame_index = getRowIndexById('frames', ce.start);
 			}
 			
@@ -919,14 +919,14 @@ function runFrameActionAfter(frame_data, computed_parameters)
 		
 		case 'CEStatement':
 			
-				// If in CE mode, get statement data
+				// In cross-examination mode, read the statement data
 				var statement_desc = computed_parameters.context.statement_desc;
 				var ce = getRowById('cross_examinations', statement_desc.ce_id);
 				var statement = getById(ce.statements, statement_desc.statement_id);
 				
-				setClass(bottom_screen, 'ce'); // Show ce buttons
+				setClass(bottom_screen, 'ce'); // Show the cross-examination buttons
 				
-				// Get target frames for each contradiction
+				// Map each contradiction to its target frame
 				var target_frame_by_element = new Object();
 				for(var i = 0; i < statement.contradictions.length; i++)
 				{
@@ -934,7 +934,7 @@ function runFrameActionAfter(frame_data, computed_parameters)
 				}
 				var failure_frame = ce.failure_conv_start || ce.start;
 				
-				// Set that information onto the present button
+				// Store that information on the present button
 				var present_topright = document.getElementById('present-topright');
 				present_topright.setAttribute('data-target-by-elt', JSON.stringify(target_frame_by_element));
 				present_topright.setAttribute('data-fail-target', failure_frame);
@@ -942,16 +942,16 @@ function runFrameActionAfter(frame_data, computed_parameters)
 				
 				if(statement.pressing_conv_start != 0)
 				{
-					// If there is a pressing conversation
+					// When a pressing conversation exists
 					
-					// Set press button to the start of the conversation
+					// Point the press button at the start of that conversation
 					document.getElementById('press').setAttribute('data-target-frame', getRowIndexById('frames', statement.pressing_conv_start));
-					addClass(bottom_screen, 'press'); // Display the button
+					addClass(bottom_screen, 'press'); // Show the button
 				}
 			
 			break;
 		
-		// Actions to handle dialogues
+		// Actions that handle dialogues
 		
 		case 'DialogueMenu':
 			
@@ -961,11 +961,11 @@ function runFrameActionAfter(frame_data, computed_parameters)
 			
 			if(dialogue_desc.scene_type == 'scenes')
 			{
-				//If in a regular scene, display buttons for this dialogue and current examination of the scene
+				// In a regular scene, show buttons for this dialogue and the scene's current examination
 				
-				var examination = getById(scene.examinations, scene.current_examination); // Get data for the current examination of the place
+				var examination = getById(scene.examinations, scene.current_examination); // Read the current examination data for the place
 				
-				// Set buttons to their target frame
+				// Point each button at its target frame
 				document.getElementById('options-investigation-examine').setAttribute('data-target-frame', getRowIndexById('frames', examination.examine));
 				document.getElementById('options-investigation-move').setAttribute('data-target-frame', getRowIndexById('frames', scene.move));
 				document.getElementById('options-investigation-talk').setAttribute('data-target-frame', getRowIndexById('frames', dialogue.talk));
@@ -975,7 +975,7 @@ function runFrameActionAfter(frame_data, computed_parameters)
 			}
 			else
 			{
-				console.warn('AAI scenes not yet implemented'); // TODO : implement AAI scenes
+				console.warn('AAI scenes not yet implemented'); // TODO : add support for AAI scenes
 			}
 			
 			break;
@@ -987,7 +987,7 @@ function runFrameActionAfter(frame_data, computed_parameters)
 			var dialogue = getById(scene[dialogue_desc.section_type], dialogue_desc.section_id);
 			
 			var options_element = document.getElementById('options');
-			emptyNode(options_element); // Empty the list of options
+			emptyNode(options_element); // Clear the option list
 			
 			for(var i = 0; i < dialogue.talk_topics.length; i++)
 			{
@@ -995,19 +995,19 @@ function runFrameActionAfter(frame_data, computed_parameters)
 				if(!topic.hidden)
 				{
 					var topic_element = document.createElement('a');
-					setNodeTextContents(topic_element, topic.title); // Set option text
+					setNodeTextContents(topic_element, topic.title); // Set the option text
 					registerEventHandler(topic_element, 'click', readFrame.bind(undefined, getRowIndexById('frames', topic.start)), false);
 					
 					options_element.appendChild(topic_element);
 				}
 			}
 			
-			// Set back button to the main frame of the dialogue
+			// Point the back button at the dialogue's main frame
 			document.getElementById('back').setAttribute('data-target-frame', getRowIndexById('frames', dialogue.main));
 			
-			setClass(bottom_screen, 'options back'); // Display the options panel and back button
+			setClass(bottom_screen, 'options back'); // Show the options panel and back button
 			
-			// Set the psyche locks button if needed
+			// Set up the psyche locks button when needed
 			if(dialogue.locks && !dialogue.locks.hidden)
 			{
 				document.getElementById('locks').setAttribute('data-target-frame', getRowIndexById('frames', dialogue.locks.start));
@@ -1041,7 +1041,7 @@ function runFrameActionAfter(frame_data, computed_parameters)
 			
 			break;
 		
-		// Actions to handle examinations
+		// Actions that handle examinations
 		
 		case 'ExaminationExamine':
 			
@@ -1049,7 +1049,7 @@ function runFrameActionAfter(frame_data, computed_parameters)
 			var scene = getById(trial_data[examination_desc.scene_type], examination_desc.scene_id);
 			var examination = getById(scene[examination_desc.section_type], examination_desc.section_id);
 			
-			// Generate examination panel container
+			// Build the examination panel
 			var target_frame_by_area = new Object();
 			var target_frame_by_object = new Object();
 			for(var i = 0; i < examination.examine_conversations.length; i++)
@@ -1057,32 +1057,32 @@ function runFrameActionAfter(frame_data, computed_parameters)
 				var conv = examination.examine_conversations[i];
 				if(conv.area === null)
 				{
-					// Null means default area
+					// A null area is the default area
 					target_frame_by_area['default'] = conv.start;
 				}
 				else if(is_scalar(conv.area))
 				{
-					// Area string
+					// An area string
 					target_frame_by_area[conv.area] = conv.start;
 				}
 				else
 				{
-					// Object descriptor
+					// An object descriptor
 					target_frame_by_object[conv.area.layer + '#' + conv.area.id] = conv.start;
 				}
 			}
 			generateExaminePlace(examination.place, target_frame_by_area, target_frame_by_object);
 			
-			// Set back button to the main frame of the current dialogue
+			// Point the back button at the current dialogue's main frame
 			var dialogue = getById(scene.dialogues, scene.current_dialogue);
 			
 			document.getElementById('examination-back').setAttribute('data-target-frame', getRowIndexById('frames', dialogue.main));
 			
-			setClass(bottom_screen, 'examination examination-back'); // Display the examination panel
+			setClass(bottom_screen, 'examination examination-back'); // Show the examination panel
 			
 			break;
 		
-		// Actions to handle scenes
+		// Actions that handle scenes
 		
 		case 'SceneMove':
 			
@@ -1090,7 +1090,7 @@ function runFrameActionAfter(frame_data, computed_parameters)
 			var scene = getById(trial_data[scene_desc.scene_type], scene_desc.scene_id);
 			
 			var options_element = document.getElementById('options');
-			emptyNode(options_element); // Empty the list of options
+			emptyNode(options_element); // Clear the option list
 			
 			for(var i = 0; i < scene.move_list.length; i++)
 			{
@@ -1101,19 +1101,19 @@ function runFrameActionAfter(frame_data, computed_parameters)
 				if(target_scene && !target_scene.hidden)
 				{
 					var move_element = document.createElement('a');
-					setNodeTextContents(move_element, move.name_override || target_scene.name); // Set option text
+					setNodeTextContents(move_element, move.name_override || target_scene.name); // Set the option text
 					registerEventHandler(move_element, 'click', readFrame.bind(undefined, getRowIndexById('frames', target_scene.start)), false);
 					
 					options_element.appendChild(move_element);
 				}
 			}
 			
-			// Set back button to the main frame of the current dialogue
+			// Point the back button at the current dialogue's main frame
 			var dialogue = getById(scene.dialogues, scene.current_dialogue);
 			
 			document.getElementById('back').setAttribute('data-target-frame', getRowIndexById('frames', dialogue.main));
 			
-			setClass(bottom_screen, 'options back'); // Display the options panel and back button
+			setClass(bottom_screen, 'options back'); // Show the options panel and back button
 			
 			break;
 		
@@ -1123,5 +1123,5 @@ function runFrameActionAfter(frame_data, computed_parameters)
 	}
 }
 
-//END OF MODULE
+// End of module
 Modules.complete('player_actions');

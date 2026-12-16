@@ -1,36 +1,36 @@
 /**
  * @typedef {Object} AppContext
- * @property {function(string, Object=): Promise} invoke - Tauri invoke for calling Rust commands
- * @property {new(): {onmessage: function}} Channel - Tauri Channel constructor for streaming events
- * @property {HTMLElement} statusMsg - Status message element
- * @property {HTMLElement} caseList - Case list container
- * @property {HTMLElement} emptyLibrary - Empty library placeholder
- * @property {HTMLElement} libraryLoading - Library loading indicator
- * @property {Set<number>} knownCaseIds - Currently loaded case IDs
- * @property {function(): Promise} loadLibrary - Refresh library UI
- * @property {function(number): void} startDownload - Start downloading a case
- * @property {function(number): void} startUpdate - Start updating a case
- * @property {function(number, boolean): void} updateCase - Update case with redownload option
- * @property {function(number): void} retryCase - Retry failed assets
- * @property {function(Array<number>, string): void} startSequenceDownload - Download a sequence
- * @property {function(): boolean} isDownloadInProgress - Check if download is active
- * @property {function(number, string): void} playCase - Open case in player
+ * @property {function(string, Object=): Promise} invoke - Call Tauri Rust commands
+ * @property {new(): {onmessage: function}} Channel - Tauri Channel constructor for event streams
+ * @property {HTMLElement} statusMsg - Element that shows status messages
+ * @property {HTMLElement} caseList - Container for the case list
+ * @property {HTMLElement} emptyLibrary - Placeholder shown when the library is empty
+ * @property {HTMLElement} libraryLoading - Indicator shown while the library loads
+ * @property {Set<number>} knownCaseIds - Case IDs currently in the library
+ * @property {function(): Promise} loadLibrary - Refresh the library UI
+ * @property {function(number): void} startDownload - Download one case
+ * @property {function(number): void} startUpdate - Update one case
+ * @property {function(number, boolean): void} updateCase - Update a case, optionally redownloading its assets
+ * @property {function(number): void} retryCase - Retry a case's failed assets
+ * @property {function(Array<number>, string): void} startSequenceDownload - Download every part of a sequence
+ * @property {function(): boolean} isDownloadInProgress - Report whether a download is running
+ * @property {function(number, string): void} playCase - Open a case in the player
  * @property {function(number): void} deleteCase - Delete a case
- * @property {function(number): void} exportCase - Export a case
- * @property {function(): void} showLauncher - Return to launcher from player
+ * @property {function(number): void} exportCase - Export a case to a file
+ * @property {function(): void} showLauncher - Close the player and return to the launcher
  * @property {function(Object): Promise} writeGameSaves - Write saves to localStorage
  * @property {function(Object): Promise} readGameSaves - Read saves from localStorage
- * @property {function(): void} showPasteSaveModal - Show paste-save modal
+ * @property {function(): void} showPasteSaveModal - Open the paste-save modal
  * @property {function(string): void} doImportSave - Import a save file
  * @property {function(string): void} doImportPlugin - Import a plugin file
- * @property {HTMLElement} progressContainer - Download progress container
- * @property {HTMLElement} progressPhase - Download phase text
- * @property {HTMLElement} progressBarInner - Progress bar fill element
- * @property {HTMLElement} progressText - Progress text element
+ * @property {HTMLElement} progressContainer - Container for the download progress display
+ * @property {HTMLElement} progressPhase - Text showing the current download phase
+ * @property {HTMLElement} progressBarInner - Fill element for the progress bar
+ * @property {HTMLElement} progressText - Text showing progress details
  */
 
 const { invoke, Channel } = window.__TAURI__.core;
-// helpers.js imports are used by the extracted modules (library.js, collections.js), not directly here
+// The extracted modules (library.js, collections.js) import helpers.js; this file doesn't use it directly.
 import { createKnownIds } from './knownIds.js';
 import { debugLog } from './debug.js';
 import { initSettings } from './settings.js';
@@ -43,13 +43,13 @@ import { initLibrary } from './library.js';
 import { initCollections } from './collections/init.js';
 
 /**
- * One-time migration of localStorage data from the old http://localhost origin
- * to the new aao:// protocol origin.
- * 
+ * Migrate localStorage data once from the old http://localhost origin to the
+ * new aao:// protocol origin.
+ *
  * Opens a hidden iframe to the localhost HTTP server, reads game_saves and
- * engine config, and writes them to the current origin. Completes silently
- * if no old data exists or if migration was already done.
- * 
+ * engine config, then writes both to the current origin. Finishes silently
+ * when no old data exists or the migration already ran.
+ *
  * @returns {Promise<void>}
  */
 async function migrateLocalStorage() {
@@ -97,7 +97,7 @@ async function migrateLocalStorage() {
           done = true;
           window.removeEventListener("message", onMsg);
           cleanup();
-          // Mark complete even on timeout (no old data or server unreachable)
+          // Mark migration complete even on timeout, when there's no old data or the server is unreachable.
           invoke("save_settings", {
             settings: Object.assign({}, settings, { migration_complete: true })
           }).then(resolve).catch(resolve);
@@ -113,8 +113,8 @@ async function migrateLocalStorage() {
 }
 
 window.addEventListener("DOMContentLoaded", async function () {
-  // Run one-time localStorage migration before initializing the app.
-  // This ensures old saves are available in the new protocol origin.
+  // Run the one-time localStorage migration before the app starts so old saves
+  // are available under the new protocol origin.
   await migrateLocalStorage();
   initApp();
 
@@ -124,12 +124,12 @@ window.addEventListener("DOMContentLoaded", async function () {
   const emptyLibrary = document.getElementById("empty-library");
   const libraryLoading = document.getElementById("library-loading");
 
-  // Track known case IDs for duplicate detection
+  // Track downloaded case IDs so duplicate downloads can be detected.
   const knownCaseIds = createKnownIds();
 
-  // --- Shared context bag ---
-  // All modules access cross-module functions through this object at call-time.
-  // This resolves circular dependencies (library <-> collections).
+  // --- Shared context ---
+  // Modules reach each other's functions through this object at call time, which
+  // breaks circular dependencies (library <-> collections).
   const ctx = {
     invoke: invoke,
     Channel: Channel,
@@ -140,7 +140,7 @@ window.addEventListener("DOMContentLoaded", async function () {
     knownCaseIds: knownCaseIds
   };
 
-  // --- Saves ---
+  // --- Saves module ---
   const savesFns = initSaves({
     invoke: invoke,
     statusMsg: statusMsg,
@@ -159,7 +159,7 @@ window.addEventListener("DOMContentLoaded", async function () {
   ctx.promptExportOptions = savesFns.promptExportOptions;
   ctx.copyTrialLink = savesFns.copyTrialLink;
 
-  // --- Player ---
+  // --- Player module ---
   const playerFns = initPlayer({
     invoke: invoke,
     statusMsg: statusMsg,
@@ -173,7 +173,7 @@ window.addEventListener("DOMContentLoaded", async function () {
   ctx.showLauncher = playerFns.showLauncher;
   ctx.getRuntimeFailedAssets = playerFns.getRuntimeFailedAssets;
 
-  // --- Plugins ---
+  // --- Plugins module ---
   const pluginsFns = initPlugins({
     invoke: invoke,
     statusMsg: statusMsg,
@@ -192,7 +192,7 @@ window.addEventListener("DOMContentLoaded", async function () {
   ctx.pluginsPanel = pluginsFns.pluginsPanel;
   ctx.pluginsToggle = pluginsFns.pluginsToggle;
 
-  // --- Download ---
+  // --- Download module ---
   const downloadFns = initDownload({
     invoke: invoke,
     Channel: Channel,
@@ -211,7 +211,7 @@ window.addEventListener("DOMContentLoaded", async function () {
   ctx.progressBarInner = downloadFns.progressBarInner;
   ctx.progressText = downloadFns.progressText;
 
-  // --- Library ---
+  // --- Library module ---
   const libraryFns = initLibrary(ctx);
   ctx.loadLibrary = libraryFns.loadLibrary;
   ctx.getCachedCases = libraryFns.getCachedCases;
@@ -223,7 +223,7 @@ window.addEventListener("DOMContentLoaded", async function () {
   ctx.withExportProgress = libraryFns.withExportProgress;
   ctx.showInspectModal = libraryFns.showInspectModal;
 
-  // --- Collections ---
+  // --- Collections module ---
   const collectionsFns = initCollections(ctx);
   ctx.appendCollectionGroup = collectionsFns.appendCollectionGroup;
   ctx.appendSequenceGroupInto = collectionsFns.appendSequenceGroupInto;
@@ -231,13 +231,13 @@ window.addEventListener("DOMContentLoaded", async function () {
   ctx.exportCollection = collectionsFns.exportCollection;
   ctx.showEditCollectionModal = collectionsFns.showEditCollectionModal;
 
-  // --- Settings ---
+  // --- Settings module ---
   const settingsFns = initSettings(invoke, Channel, statusMsg);
   ctx.loadSettings = settingsFns.loadSettings;
   ctx.loadStorageInfo = settingsFns.loadStorageInfo;
   ctx.getTheme = settingsFns.getTheme;
 
-  // --- Import ---
+  // --- Import module ---
   initImport({
     invoke: invoke,
     Channel: Channel,
@@ -254,8 +254,8 @@ window.addEventListener("DOMContentLoaded", async function () {
     isDownloadInProgress: ctx.downloadInProgress
   });
 
-  // --- Init ---
+  // --- Startup ---
   ctx.loadLibrary();
   settingsFns.loadSettings();
-  } // end initApp
+  } // initApp ends
 });

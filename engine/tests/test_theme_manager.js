@@ -1,29 +1,29 @@
 "use strict";
 /**
- * ThemeManager regression tests.
- * Do NOT call EngineEvents.clear() — use targeted on/off.
- * After config changes, call ThemeManager.reapply() since the config:changed
- * listener may have been cleared by previous test suites.
+ * Regression tests for ThemeManager.
+ * Do NOT call EngineEvents.clear(); use targeted on/off instead.
+ * After config changes, call ThemeManager.reapply(), because earlier test suites
+ * may have cleared the config:changed listener.
  */
 function testThemeManager() {
 	TestHarness.suite('ThemeManager');
 
-	// Clean state
+	// Start from a clean state
 	window.localStorage.removeItem('aao_engine_config');
 	EngineConfig.reset();
 	EngineConfig._init();
 
-	// Module is loaded
+	// The module is loaded
 	TestHarness.assertEqual(
 		Modules.request_list['theme_manager'], 3,
 		'theme_manager module is loaded (status 3)'
 	);
 
-	// ThemeManager global exists
+	// ThemeManager is exposed globally
 	TestHarness.assertDefined(ThemeManager, 'ThemeManager global is defined');
 	TestHarness.assertType(ThemeManager.reapply, 'function', 'ThemeManager.reapply is a function');
 
-	// --- Night mode toggles body class ---
+	// --- Night mode flips the body class ---
 	(function() {
 		document.body.classList.remove('night-mode');
 		EngineConfig.set('display.nightMode', true);
@@ -41,7 +41,7 @@ function testThemeManager() {
 		);
 	})();
 
-	// --- Pixelated toggles screens class ---
+	// --- Pixelated flips the screens class ---
 	(function() {
 		var screens = document.getElementById('screens');
 		if (screens) {
@@ -62,7 +62,7 @@ function testThemeManager() {
 		}
 	})();
 
-	// --- CSS custom properties set on :root ---
+	// --- CSS custom properties land on :root ---
 	(function() {
 		EngineConfig.set('layout.screenScale', 1.5);
 		ThemeManager.reapply();
@@ -81,7 +81,7 @@ function testThemeManager() {
 		);
 	})();
 
-	// --- Custom CSS injection ---
+	// --- Injecting custom CSS ---
 	(function() {
 		EngineConfig.set('theme.customCSS', '.test-custom { color: red; }');
 		ThemeManager.reapply();
@@ -99,7 +99,7 @@ function testThemeManager() {
 		}
 	})();
 
-	// --- Mute handler calls Howler.mute ---
+	// --- Mute handler triggers Howler.mute ---
 	(function() {
 		if (typeof Howler === 'undefined') return;
 		var muteCalled = false;
@@ -115,7 +115,7 @@ function testThemeManager() {
 		Howler.mute = origMute;
 	})();
 
-	// --- NEW: Pixelated CSS effect (Fix 1) ---
+	// --- NEW: Pixelated CSS effect, Fix 1 ---
 	(function() {
 		var screens = document.getElementById('screens');
 		if (!screens) return;
@@ -131,7 +131,7 @@ function testThemeManager() {
 		ThemeManager.reapply();
 	})();
 
-	// --- NEW: Screen scale CSS effect (Fix 2) — auto-fit computed properties ---
+	// --- NEW: Screen scale CSS effect, Fix 2: auto-fit computed properties ---
 	(function() {
 		var screens = document.getElementById('screens');
 		if (!screens) return;
@@ -140,15 +140,15 @@ function testThemeManager() {
 		var rootStyle = getComputedStyle(document.documentElement);
 		var autoWidth = rootStyle.getPropertyValue('--screen-auto-width').trim();
 		var contentScale = rootStyle.getPropertyValue('--screen-content-scale').trim();
-		// In the test environment the section may have 0 height, so auto-fit may
-		// not produce meaningful values. Just verify the CSS custom properties exist
-		// and that --screen-scale was set correctly.
+		// The section can have 0 height in the test environment, so auto-fit may
+		// not yield meaningful values. We only check that the CSS custom properties
+		// exist and that --screen-scale got set correctly.
 		var scaleVal = rootStyle.getPropertyValue('--screen-scale').trim();
 		TestHarness.assertEqual(
 			scaleVal, '1.5',
 			'Screen scale CSS: --screen-scale is 1.5 when screenScale is 1.5'
 		);
-		// --screen-auto-width should be a px value (either computed or fallback 256px)
+		// --screen-auto-width should be a px value, either computed or the 256px fallback
 		TestHarness.assert(
 			autoWidth.indexOf('px') !== -1,
 			'Screen scale CSS: --screen-auto-width is a px value'
@@ -157,7 +157,7 @@ function testThemeManager() {
 		ThemeManager.reapply();
 	})();
 
-	// --- NEW: Expand descriptions class toggle (Fix 3) ---
+	// --- NEW: Expand descriptions class toggle, Fix 3 ---
 	(function() {
 		var cr = document.getElementById('courtrecord');
 		if (!cr) return;
@@ -175,7 +175,7 @@ function testThemeManager() {
 		);
 	})();
 
-	// --- NEW: Blip volume handler (Fix 4) ---
+	// --- NEW: Blip volume handler, Fix 4 ---
 	(function() {
 		if (typeof SoundHowler === 'undefined') return;
 		var setCalled = false;
@@ -190,20 +190,20 @@ function testThemeManager() {
 		SoundHowler.setSoundVolume = origSetVol;
 	})();
 
-	// (courtRecordPosition test removed — config key no longer exists, replaced by panelArrangement)
+	// (The courtRecordPosition test was removed: the key no longer exists and panelArrangement replaced it.)
 
-	// --- NEW: Text speed config accessible (Fix 5) ---
+	// --- NEW: Text speed config stays accessible, Fix 5 ---
 	(function() {
 		var val = EngineConfig.get('display.textSpeed');
 		TestHarness.assertType(val, 'number', 'Text speed: EngineConfig.get(display.textSpeed) returns a number');
 		TestHarness.assertEqual(val, 1.0, 'Text speed: default value is 1.0');
 	})();
 
-	// --- body width ---
-	// Note: updateLayoutMode may override --body-max-width to 100vw in non-wide mode.
-	// Test the CSS var on :root directly which is set by applyBodyWidth before override.
+	// --- Body width ---
+	// Note: outside wide mode, updateLayoutMode can override --body-max-width to 100vw.
+	// We check the :root CSS var directly, which applyBodyWidth sets before that override.
 	(function() {
-		// Test the calculation: 85 * scale, capped at 100
+		// Check the formula: 85 * scale, capped at 100
 		var check = function(scale, expected, msg) {
 			var vw = Math.round(85 * scale);
 			if (vw > 100) vw = 100;
@@ -214,23 +214,23 @@ function testThemeManager() {
 		check(1.5, '100vw', 'applyBodyWidth: bodyWidth 1.5 caps at 100vw');
 	})();
 
-	// --- panel widths ---
-	// Note: updateLayoutMode overrides flex values in non-wide mode.
-	// Test the math directly instead of reading CSS vars.
+	// --- Panel widths ---
+	// Note: updateLayoutMode overrides flex values outside wide mode.
+	// So check the math directly rather than reading CSS vars.
 	(function() {
 		var EVIDENCE_BASE = 0.7;
 		var SETTINGS_BASE = 0.4;
 
-		// evidenceWidth 2.0 → 0.7 * 2.0 = 1.4
+		// evidenceWidth 2.0 gives 0.7 * 2.0 = 1.4
 		var eRaw = EVIDENCE_BASE * 2.0;
 		TestHarness.assertEqual(eRaw, 1.4, 'applyPanelWidths: evidenceWidth 2.0 → evidence-flex 1.4');
 
-		// settingsWidth 0.5 → 0.4 * 0.5 = 0.2
+		// settingsWidth 0.5 gives 0.4 * 0.5 = 0.2
 		var sRaw = SETTINGS_BASE * 0.5;
 		TestHarness.assertEqual(sRaw, 0.2, 'applyPanelWidths: settingsWidth 0.5 → settings-flex 0.2');
 
-		// Normalization: evidenceWidth 0.3 + settingsWidth 0.3
-		// 0.7*0.3 + 0.4*0.3 = 0.21 + 0.12 = 0.33 → normalize: scale = 1/0.33
+		// Normalization with evidenceWidth 0.3 plus settingsWidth 0.3:
+		// 0.7*0.3 + 0.4*0.3 = 0.21 + 0.12 = 0.33, so the scale becomes 1/0.33
 		var rawE = EVIDENCE_BASE * 0.3;
 		var rawS = SETTINGS_BASE * 0.3;
 		var sum = rawE + rawS;
@@ -242,7 +242,7 @@ function testThemeManager() {
 		TestHarness.assert(rawE + rawS >= 0.99, 'applyPanelWidths: flex sum normalized to >= 1 (got ' + (rawE + rawS).toFixed(2) + ')');
 	})();
 
-	// --- panel arrangement ---
+	// --- Panel arrangement ---
 	(function() {
 		var section = document.querySelector('#content > section');
 		if (!section) return;
@@ -261,7 +261,7 @@ function testThemeManager() {
 		EngineConfig.reset();
 	})();
 
-	// --- hide header ---
+	// --- Hide header ---
 	(function() {
 		var header = document.querySelector('header.compact');
 		if (!header) return;
@@ -274,10 +274,11 @@ function testThemeManager() {
 		EngineConfig.reset();
 	})();
 
-	// --- fullscreen config ---
+	// --- Fullscreen config ---
 	(function() {
-		// applyFullscreen sends postMessage to parent — in test context (no iframe),
-		// parent === window. Verify the function runs without error and config is accessible.
+		// applyFullscreen posts a message to parent, and in this test context there's
+		// no iframe, so parent === window. Check that the function runs cleanly and
+		// the config stays readable.
 		EngineConfig.set('display.fullscreen', true);
 		TestHarness.assertEqual(EngineConfig.get('display.fullscreen'), true, 'applyFullscreen: config set to true');
 		EngineConfig.set('display.fullscreen', false);
@@ -285,7 +286,7 @@ function testThemeManager() {
 		EngineConfig.reset();
 	})();
 
-	// --- expand descriptions ---
+	// --- Expand descriptions ---
 	(function() {
 		var cr = document.getElementById('courtrecord');
 		if (!cr) return;
@@ -298,12 +299,12 @@ function testThemeManager() {
 		EngineConfig.reset();
 	})();
 
-	// --- getMinBodyScale / getMaxBodyScale ---
+	// --- getMinBodyScale and getMaxBodyScale ---
 	(function() {
 		var min = ThemeManager.getMinBodyScale();
 		TestHarness.assertType(min, 'number', 'getMinBodyScale: returns a number');
 		TestHarness.assert(min > 0 && min <= 2.0, 'getMinBodyScale: value is > 0 and <= 2.0 (got ' + min + ')');
-		// Stability: calling twice gives same result (no side effects)
+		// Stability: two consecutive calls return the same value (no side effects)
 		var min2 = ThemeManager.getMinBodyScale();
 		TestHarness.assertEqual(min, min2, 'getMinBodyScale: stable across consecutive calls');
 		var max = ThemeManager.getMaxBodyScale();
@@ -311,29 +312,29 @@ function testThemeManager() {
 		TestHarness.assertEqual(max, 1.18, 'getMaxBodyScale: returns 1.18 (ceil(100/85*100)/100)');
 	})();
 
-	// --- computeTier math verification ---
+	// --- Checking the computeTier math ---
 	(function() {
-		// Tier logic: wide if screens+250+280 <= 85vw, medium if screens+250 <= 100vw, else narrow
-		// With scaledScreensWidth=400: wide threshold=930, medium threshold=650
-		// At 1200px viewport: 85vw=1020 >= 930 → wide
+		// Tier rules: wide when screens+250+280 <= 85vw, medium when screens+250 <= 100vw,
+		// otherwise narrow. With scaledScreensWidth=400, wide needs 930 and medium needs 650.
+		// At a 1200px viewport, 85vw=1020 >= 930, so wide applies.
 		var wideCheck = (400 + 250 + 280 <= 1200 * 0.85);
 		TestHarness.assert(wideCheck, 'computeTier math: 400px screens fits wide at 1200px viewport');
-		// At 800px viewport: 85vw=680 < 930 → not wide; 100vw=800 >= 650 → medium
+		// At an 800px viewport, 85vw=680 < 930, so it's not wide; 100vw=800 >= 650 gives medium
 		var mediumCheck = (400 + 250 + 280 > 800 * 0.85) && (400 + 250 <= 800);
 		TestHarness.assert(mediumCheck, 'computeTier math: 400px screens is medium at 800px viewport');
-		// At 500px viewport: 100vw=500 < 650 → narrow
+		// At a 500px viewport, 100vw=500 < 650 yields narrow
 		var narrowCheck = (400 + 250 > 500);
 		TestHarness.assert(narrowCheck, 'computeTier math: 400px screens is narrow at 500px viewport');
 	})();
 
-	// --- cycleTab ---
+	// --- cycleTab is part of the API ---
 	(function() {
 		TestHarness.assertType(ThemeManager.cycleTab, 'function', 'cycleTab: is a function on public API');
 	})();
 
-	// --- Regression: pin current behavior ---
+	// --- Regression checks that pin current behavior ---
 	(function() {
-		// screenScale CSS property
+		// The screenScale CSS property
 		EngineConfig.set('layout.screenScale', 1.5);
 		ThemeManager.reapply();
 		var ss = getComputedStyle(document.documentElement).getPropertyValue('--screen-scale').trim();
@@ -343,7 +344,7 @@ function testThemeManager() {
 	})();
 
 	(function() {
-		// nightMode class toggle
+		// The nightMode class toggle
 		EngineConfig.set('display.nightMode', true);
 		ThemeManager.reapply();
 		TestHarness.assert(document.body.classList.contains('night-mode'), 'Regression: nightMode true adds night-mode class');
@@ -355,14 +356,14 @@ function testThemeManager() {
 	})();
 
 	(function() {
-		// Public API methods exist
+		// The public API methods are present
 		TestHarness.assertType(ThemeManager.reapply, 'function', 'Regression: reapply is a function');
 		TestHarness.assertType(ThemeManager.getMinBodyScale, 'function', 'Regression: getMinBodyScale is a function');
 		TestHarness.assertType(ThemeManager.getMaxBodyScale, 'function', 'Regression: getMaxBodyScale is a function');
 		TestHarness.assertType(ThemeManager.cycleTab, 'function', 'Regression: cycleTab is a function');
 	})();
 
-	// --- Accessibility tests ---
+	// --- Accessibility behavior ---
 	(function() {
 		EngineConfig.set('accessibility.reduceMotion', true);
 		ThemeManager.reapply();
@@ -408,7 +409,7 @@ function testThemeManager() {
 		ThemeManager.reapply();
 	})();
 
-	// Cleanup
+	// Clean up the state before the tab position checks
 	EngineConfig.reset();
 	ThemeManager.reapply();
 	window.localStorage.removeItem('aao_engine_config');
@@ -421,14 +422,14 @@ function testThemeManager() {
 	document.documentElement.style.removeProperty('--font-scale');
 	document.documentElement.style.removeProperty('--line-spacing');
 
-	// --- tab position (order swap while tabbed zone exists) ---
+	// --- Tab position: order swaps when a tabbed zone exists ---
 	(function() {
 		var section = document.querySelector('#content > section');
 		var courtrecord = document.getElementById('courtrecord');
 		var screens = document.getElementById('screens');
 		if (!section || !courtrecord || !screens) return;
 
-		// No tab bar → applyTabPosition must clear any inline orders
+		// Without a tab bar, applyTabPosition has to clear any inline orders
 		EngineConfig.set('layout.tabPosition', 'left');
 		ThemeManager.reapply();
 		TestHarness.assertEqual(
@@ -440,7 +441,7 @@ function testThemeManager() {
 			'tabPosition: no tabbed zone → screens inline order cleared'
 		);
 
-		// Fake a tabbed zone (same DOM signal createTabbedZone maintains)
+		// Fake the tabbed zone with the same DOM signal createTabbedZone maintains
 		var fakeBar = document.createElement('div');
 		fakeBar.className = 'tabbed-zone-bar';
 		courtrecord.insertBefore(fakeBar, courtrecord.firstChild);
@@ -467,7 +468,7 @@ function testThemeManager() {
 			'tabPosition: right → courtrecord order 2'
 		);
 
-		// Removing the tab bar clears orders again (arrangement classes take over)
+		// Taking the tab bar out clears the orders again, letting arrangement classes take over
 		courtrecord.removeChild(fakeBar);
 		ThemeManager.reapply();
 		TestHarness.assertEqual(
@@ -479,7 +480,7 @@ function testThemeManager() {
 			'tabPosition: tabbed zone removed → screens inline order cleared'
 		);
 
-		// Public API exposure
+		// Check what the public API exposes
 		TestHarness.assertType(
 			ThemeManager.applyTabPosition, 'function',
 			'applyTabPosition is a function on public API'

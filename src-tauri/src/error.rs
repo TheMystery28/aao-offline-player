@@ -1,8 +1,8 @@
-/// Unified error type for all Tauri commands and internal functions.
+/// Shared error type for Tauri commands and internal helpers.
 ///
-/// Replaces `.map_err(|e| format!(...))` boilerplate across the codebase.
-/// Serialized as a plain string to the frontend (same contract as the previous
-/// `Result<T, String>` pattern — no JS changes needed).
+/// This replaces `.map_err(|e| format!(...))` boilerplate throughout the
+/// codebase. It serializes as a plain string for the frontend, matching the
+/// earlier `Result<T, String>` contract so no JS changes are needed.
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
     #[error("IO error: {0}")]
@@ -38,29 +38,30 @@ pub enum AppError {
     #[error("URL parse error: {0}")]
     Url(#[from] url::ParseError),
 
-    /// HTTP error with a non-success status code, at the URL that failed.
+    /// HTTP response with a non-success status code, recorded with the URL that failed.
     #[error("HTTP {status}")]
     HttpStatus { status: u16, url: String },
 
-    /// Request timed out (message keeps the historical "timeout: " prefix).
+    /// Request timed out. The message keeps the historical "timeout: " prefix.
     #[error("timeout: {0}")]
     Timeout(String),
 
-    /// Connection-level failure (message keeps the historical "connection error: " prefix).
+    /// Connection-level failure. The message keeps the historical "connection error: " prefix.
     #[error("connection error: {0}")]
     Network(String),
 
-    /// Operation was cancelled by the user.
+    /// The user cancelled the operation.
     #[error("Cancelled")]
     Cancelled,
 
-    /// Catch-all for contextual error messages and gradual migration.
+    /// Catch-all for contextual messages and gradual migration.
     #[error("{0}")]
     Other(String),
 }
 
-/// Required by Tauri — command error types must implement serde::Serialize.
-/// Serializes as a plain string (same format the frontend already expects).
+/// Tauri requires command error types to implement serde::Serialize.
+///
+/// Serializes as a plain string in the format the frontend already expects.
 impl serde::Serialize for AppError {
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where
@@ -70,7 +71,7 @@ impl serde::Serialize for AppError {
     }
 }
 
-/// Allow `?` from String errors (gradual migration support).
+/// Lets `?` convert String errors for gradual migration.
 impl From<String> for AppError {
     fn from(s: String) -> Self {
         AppError::Other(s)
@@ -78,8 +79,8 @@ impl From<String> for AppError {
 }
 
 impl AppError {
-    /// Stable machine-readable classifier for the error.
-    /// The frontend can branch on this without parsing message strings.
+    /// Stable machine-readable error classifier.
+    /// The frontend can branch on this value instead of parsing messages.
     pub fn kind(&self) -> &'static str {
         match self {
             AppError::Io(_) => "io",
@@ -176,10 +177,10 @@ mod tests {
 
     #[test]
     fn test_kind_covers_all_variants() {
-        // Every variant whose inner error has a public constructor.
-        // reqwest::Error and the redb error types have NO public constructor,
-        // so their kind() arms are guaranteed by the exhaustive match in kind()
-        // (the compiler rejects a missing arm).
+        // Each variant whose inner error has a public constructor.
+        // reqwest::Error and the redb error types have no public constructor,
+        // so the exhaustive match in kind() guarantees their arms (the
+        // compiler rejects a missing arm).
         let cases: Vec<AppError> = vec![
             AppError::Io(std::io::Error::new(std::io::ErrorKind::NotFound, "x")),
             AppError::Json(serde_json::from_str::<serde_json::Value>("nope").unwrap_err()),

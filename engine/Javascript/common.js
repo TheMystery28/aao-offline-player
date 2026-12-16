@@ -26,13 +26,13 @@ var _GET;
 defineGET();
 
 /*
-Get the file version to use for code resources.
+Return the version to use for a code resource file.
 */
 function getFileVersion(path_components)
 {
 	if(typeof file_versions != 'object')
 	{
-		// If the global file_versions definition is not available, assume file exists and try to force to use latest version of the target file.
+		// Without a global file_versions definition, assume the file exists and use the latest version of the target file.
 		return new Date();
 	}
 	
@@ -43,7 +43,7 @@ function getFileVersion(path_components)
 		
 		if(!(path_component in parent_object))
 		{
-			// If the target file does not exist, return null.
+			// Return null when the target file doesn't exist.
 			return null;
 		}
 		parent_object = parent_object[path_component];

@@ -1,12 +1,12 @@
 "use strict";
 /*
-Ace Attorney Online - Gamepad Controls
+Ace Attorney Online - Gamepad controls
 
-Listens to input:action events (emitted by InputManager) and maps
-action names to DOM button clicks and court record toggling.
+Listens for input:action events emitted by InputManager and maps action names
+to DOM button clicks and court record toggling.
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'gamepad_controls',
 	dependencies : ['engine_events', 'events', 'page_loaded'],
@@ -21,8 +21,8 @@ Modules.load(new Object({
 
 		function isVisible(el) {
 			if (!el) return false;
-			// Must have layout (not display:none or parent hidden)
-			// AND not visibility:hidden (which keeps layout but is invisible/unclickable)
+			// Must have layout, meaning not display:none or inside a hidden parent
+			// It also must not use visibility:hidden, which keeps layout but blocks clicks
 			if (el.offsetWidth === 0 && el.offsetHeight === 0) return false;
 			return getComputedStyle(el).visibility !== 'hidden';
 		}
@@ -47,7 +47,7 @@ Modules.load(new Object({
 			return false;
 		}
 
-		// Listen to input:action events from InputManager
+		// Listen for input:action events from InputManager
 		EngineEvents.on('input:action', function(data) {
 			if (InputManager.isModuleDisabled('gamepad_controls', 'gamepad')) return;
 			if (data.source !== 'gamepad') return;
@@ -60,7 +60,7 @@ Modules.load(new Object({
 					break;
 				case 'back':
 				case 'backStatement':
-					// Try statement back first, then back buttons (#back, #examination-back)
+					// Try the statement back button first, then back buttons (#back, #examination-back)
 					if (!clickById(backId)) {
 						clickFirstVisible(backButtonIds);
 					}
@@ -79,5 +79,5 @@ Modules.load(new Object({
 	}
 }));
 
-//END OF MODULE
+// End of module
 Modules.complete('gamepad_controls');

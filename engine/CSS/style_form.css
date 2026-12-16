@@ -1,4 +1,4 @@
-/* Input */
+/* Form inputs */
 
 input[type="number"] { width:5em; }
 
@@ -43,7 +43,7 @@ textarea.bad_value {
 	background: #fdd;
 }
 
-/* Wrapped selects */
+/* Select wrappers */
 .select-wrapper
 {
 	display: inline-block;
@@ -55,7 +55,7 @@ textarea.bad_value {
 	width: 50%;
 }
 
-/* Labels */
+/* Form labels */
 
 label {
 	display: block;
@@ -86,7 +86,7 @@ label.regular_label > .form_element_container > * {
 	width: 100%;
 }
 
-/* Custom select element */
+/* Custom select control */
 
 .select {
 	display: inline-block;
@@ -170,7 +170,7 @@ label.regular_label > .form_element_container > * {
 }
 
 .select .select-list:focus {
-	/* Obsolete now that display is managed by JS *
+	/* Obsolete: JS now manages the display *
 	position: absolute;
 	min-width: 100%;
 	max-height: 400px;
@@ -232,7 +232,7 @@ label.regular_label > .form_element_container > * {
 }
 
 .select .select-list:focus li .select-input {
-	display: inline-block; /* Not display:none because contents have to be focusable.*/
+	display: inline-block; /* Not display:none, because the contents have to stay focusable. */
 	width: 0;
 	height: 0;
 	overflow: hidden;
@@ -251,7 +251,7 @@ label.regular_label > .form_element_container > * {
 	font-style: italic;
 }
 
-/* Special select for pictures with preview */
+/* Select control for pictures with previews */
 .select.picture-select .select-list:focus li {
 	float: left;
 	width: 100px;
@@ -310,7 +310,7 @@ label.regular_label > .form_element_container > * {
 	background: url(../img/sound_preview_playing.gif) no-repeat;
 }
 
-/* Coordinates picker */
+/* Coordinate picker */
 .coords-picker
 {
 	display: inline-block;
@@ -329,7 +329,7 @@ label.regular_label > .form_element_container > * {
 	width: 30%;
 }
 
-/* Fixed "popup" panel */
+/* Fixed panel that acts as a popup */
 .fixed-panel
 {
 	display: block;
@@ -341,7 +341,7 @@ label.regular_label > .form_element_container > * {
 	color: black;
 }
 
-/* DB search field */
+/* Search field for DB lookups */
 .db-search-field
 {
 	display: inline-block;

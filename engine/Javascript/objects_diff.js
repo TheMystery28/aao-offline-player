@@ -1,71 +1,71 @@
 "use strict";
 /*
-Ace Attorney Online - Object diffs and patch algorithm.
+Ace Attorney Online - Object diff and patch algorithms.
 
-Should also include 3-way merge algorithm at some point, cf.
-Re-used and rewritten algorithm from https://github.com/dominictarr/adiff && https://github.com/dominictarr/xdiff.
-Cf diff3 algo http://www.cis.upenn.edu/~bcpierce/papers/diff3-short.pdf
+A 3-way merge algorithm should be added here at some point, cf.
+Algorithm reused and rewritten from https://github.com/dominictarr/adiff && https://github.com/dominictarr/xdiff.
+See the diff3 algorithm at http://www.cis.upenn.edu/~bcpierce/papers/diff3-short.pdf
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'objects_diff',
 	dependencies : ['objects'],
 	init : function() {}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 
 /*
  * DIFF GENERATION.
- * Methods to generate a diff from an original element to a modified one.
+ * Helpers that generate a diff from an original element to a modified one.
  */
 
-// Get diff from one original object to a target object.
+// Build a diff from an original object to a target object.
 function getObjectDiff(originalObject, targetObject)
 {
 	var diff = {};
 	
-	// Go through all target object properties.
+	// Visit every property of the target object.
 	for(var propertyName in targetObject)
 	{
 		var targetProperty = targetObject[propertyName];
 		
 		if(propertyName in originalObject)
 		{
-			// If property exists in the source object...
+			// When the property exists in the source object...
 			var originalProperty = originalObject[propertyName];
 			
 			var propDiff = getDiff(originalProperty, targetProperty);
 			if(propDiff != null)
 			{
-				// ...and its diff is not null, store it.
+				// ...store its diff when it isn't null.
 				diff[propertyName] = propDiff;
 			}
 		}
 		else
 		{
-			// If property was added, store its value in the diff.
+			// Record the value of an added property in the diff.
 			diff[propertyName] = targetProperty;
 		}
 	}
 	
 	if(Object.keys(diff).length > 0)
 	{
-		// If there are changed properties in the diff, return it.
+		// Return the diff when it contains changed properties.
 		return diff;
 	}
 	else
 	{
-		// If empty diff, return null.
+		// Return null for an empty diff.
 		return null;
 	}
 }
 
-// Get diff from one original array to a target array.
+// Build a diff from an original array to a target array.
 function getArrayDiff(originalArray, targetArray, id_attribute)
 {
-	// Returns 0 for false, 1 for "same", 2 for "verified as completely equal".
+	// Return 0 for false, 1 for "same", and 2 for "verified as completely equal".
 	function isSameElement(a, b, id_attribute)
 	{
 		if(a === null)
@@ -88,7 +88,7 @@ function getArrayDiff(originalArray, targetArray, id_attribute)
 	
 	function getOriginalElementForMapping(targetIndex)
 	{
-		// Go through all unmapped elements in the original array.
+		// Scan every unmapped element of the original array.
 		for(var i in unmappedOriginalIndexes)
 		{
 			var areSame = isSameElement(originalArray[i], targetArray[targetIndex], id_attribute);
@@ -96,8 +96,8 @@ function getArrayDiff(originalArray, targetArray, id_attribute)
 			
 			if(areSame)
 			{
-				// If objects are the same, map this new on this original.
-				// TODO : improve algorithm in case several objects match to minimise the number of shift blocks.
+				// Map this new element onto the original when the two objects match.
+				// TODO : improve the algorithm for cases where several objects match, to minimise the number of shift blocks.
 				return {
 					original_index: i,
 					areEqual: areEqual
@@ -110,25 +110,25 @@ function getArrayDiff(originalArray, targetArray, id_attribute)
 	
 	function hasEdits(diff)
 	{
-		// Check for length edit
+		// Check for a length change
 		if(diff.length != originalArray.length)
 		{
 			return true;
 		}
 		
-		// Check for original row edits
+		// Check for edits to original rows
 		if(Object.keys(diff.originalRowEdits).length > 0)
 		{
 			return true;
 		}
 		
-		// Check for actual block edits
+		// Check for block-level edits
 		for(var i = 0; i < diff.blockEdits.length; i++)
 		{
 			var blockEdit = diff.blockEdits[i];
 			if(('shift' in blockEdit && blockEdit.shift != 0) || 'inserts' in blockEdit)
 			{
-				// If there is a block edit which is either insert or shift by non-0, there are block edits.
+				// An insert block or a block with a non-0 shift counts as a block edit.
 				return true;
 			}
 		}
@@ -141,30 +141,30 @@ function getArrayDiff(originalArray, targetArray, id_attribute)
 		length: targetArray.length
 	};
 	
-	// Create object which has all original array indexes as keys. It represents the "still unmapped original indexes".
+	// Create an object keyed by every original array index, representing the "still unmapped original indexes".
 	var unmappedOriginalIndexes = {};
 	for(var i = 0; i < originalArray.length; i++)
 	{
 		unmappedOriginalIndexes[i] = 1;
 	}
 	
-	// Go through all elements of the target array, to find out how to rebuild each one from the original array.
+	// Visit each element of the target array to determine how to rebuild it from the original array.
 	for(var i = 0; i < targetArray.length; i++)
 	{
 		var originalElt = getOriginalElementForMapping(i);
 		
 		if(originalElt)
 		{
-			// If an original element can be mapped, perform the mapping.
+			// Perform the mapping when an original element can be matched.
 			var j = originalElt.original_index;
 			var areEqual = originalElt.areEqual;
 			
-			// Update the block edits if required.
+			// Update the block edits when needed.
 			var shift = i - j;
 			if(diff.blockEdits.length == 0 ||
 				diff.blockEdits[diff.blockEdits.length - 1].shift != shift)
 			{
-				// If the last block edit does not match the expected shift, append a new one.
+				// Start a new block edit when the last block's shift differs from the expected one.
 				diff.blockEdits.push({
 					start_index: i,
 					end_index: i,
@@ -173,7 +173,7 @@ function getArrayDiff(originalArray, targetArray, id_attribute)
 			}
 			else
 			{
-				// If shift matches the last block, update the last block to include this index.
+				// Extend the last block when its shift matches.
 				var lastBlock = diff.blockEdits[diff.blockEdits.length - 1];
 				lastBlock.end_index = i;
 			}
@@ -188,17 +188,17 @@ function getArrayDiff(originalArray, targetArray, id_attribute)
 				}
 			}
 			
-			// Remove the index we just mapped from the unmapped list.
+			// Drop the mapped index from the unmapped list.
 			delete unmappedOriginalIndexes[j];
 		}
 		else
 		{
-			// Element cannot be mapped to an original : it is an inserted row.
+			// An element with no matching original is an inserted row.
 			
 			if(diff.blockEdits.length == 0 ||
 				!('inserts' in diff.blockEdits[diff.blockEdits.length - 1]))
 			{
-				// If the last block edit is not an insert, append a new one.
+				// Start a new insert block when the last block isn't an insert.
 				diff.blockEdits.push({
 					start_index: i,
 					end_index: i,
@@ -207,7 +207,7 @@ function getArrayDiff(originalArray, targetArray, id_attribute)
 			}
 			else
 			{
-				// If last block is an insert, update it to include this new row.
+				// Append the new row to the last insert block.
 				var lastBlock = diff.blockEdits[diff.blockEdits.length - 1];
 				lastBlock.end_index = i;
 				lastBlock.inserts.push(targetArray[i]);
@@ -227,36 +227,36 @@ function getArrayDiff(originalArray, targetArray, id_attribute)
 
 /*
  * DIFF PATCHING.
- * Methods to patch a diff onto an original element and return the target one.
- * Original object is untouched.
+ * Helpers that apply a diff to an original element and return the target element.
+ * The original object stays untouched.
  */
 
 function patchObject(originalObject, diff)
 {
 	if(diff === null)
 	{
-		// Null diff means target object is identical : clone the original.
+		// A null diff means the target matches the original, so clone it.
 		return objClone(originalObject);
 	}
 	
 	var result = {};
 	
-	// Properties from the diff are processed and added to the result.
+	// Apply each property from the diff to the result.
 	for(var propertyName in diff)
 	{
 		if(propertyName in originalObject)
 		{
-			// If overriding existing property, treat it as a diff to patch.
+			// Patch an existing property by treating its value as a nested diff.
 			result[propertyName] = patch(originalObject[propertyName], diff[propertyName]);
 		}
 		else
 		{
-			// If new property, simply set it.
+			// Copy a new property straight into the result.
 			result[propertyName] = diff[propertyName];
 		}
 	}
 	
-	// Properties from the original object that were not present in the diff are deeply cloned over.
+	// Deep-clone every original property that the diff doesn't mention.
 	for(var propertyName in originalObject)
 	{
 		if(!(propertyName in result))
@@ -270,19 +270,19 @@ function patchObject(originalObject, diff)
 
 function fixLegacyArrayDiff(originalArray, diff)
 {
-	// Legacy diff can use -1 to indicate unchanged length from original array.
+	// Legacy diffs may use -1 to mean the length matches the original array.
 	if(diff.length === -1)
 	{
 		diff.length = originalArray.length;
 	}
 	
-	// Legacy diff can contain unordered block edits. Sort them now.
+	// Legacy diffs may have unsorted block edits, so sort them here.
 	diff.blockEdits.sort(function(a, b){
 		return a.start_index - b.start_index;
 	});
 	
-	// Legacy diff can contain indexes not mapped into blockEdits.
-	// Declare them as in a blockEdit of shift 0.
+	// Legacy diffs may have indexes missing from blockEdits.
+	// Treat those indexes as part of a blockEdit with shift 0.
 	var last_mapped_index = -1;
 	var newBlockEdits = [];
 	for(var i = 0; i < diff.blockEdits.length; i++)
@@ -290,7 +290,7 @@ function fixLegacyArrayDiff(originalArray, diff)
 		var blockEdit = diff.blockEdits[i];
 		if(blockEdit.startIndex > last_mapped_index + 1)
 		{
-			// If there is unmapped space before this blockEdit, insert a new one.
+			// Fill unmapped space before this blockEdit with a new one.
 			newBlockEdits.push({
 				start_index: last_mapped_index + 1,
 				end_index: blockEdit.startIndex -1,
@@ -298,11 +298,11 @@ function fixLegacyArrayDiff(originalArray, diff)
 			});
 		}
 		
-		// Update last mapped index.
+		// Track the last mapped index.
 		last_mapped_index = blockEdit.end_index;
 	}
 	
-	// If there is unmapped space after the last blockEdit, insert a new one.
+	// Fill unmapped space after the last blockEdit with a new one.
 	if(last_mapped_index < diff.length - 1)
 	{
 		newBlockEdits.push({
@@ -314,7 +314,7 @@ function fixLegacyArrayDiff(originalArray, diff)
 	
 	if(newBlockEdits.length > 0)
 	{
-		// Insert new blockEdits and re-sort if needed.
+		// Add the new blockEdits and re-sort when necessary.
 		Array.prototype.push.apply(diff.blockEdits, newBlockEdits);
 		diff.blockEdits.sort(function(a, b){
 			return a.start_index - b.start_index;
@@ -326,7 +326,7 @@ function patchArray(originalArray, diff)
 {
 	if(diff === null)
 	{
-		// Null diff means target object is identical : clone the original.
+		// A null diff means the array is unchanged, so clone the original.
 		return objClone(originalArray);
 	}
 	
@@ -336,7 +336,7 @@ function patchArray(originalArray, diff)
 	
 	var currentBlockEditIndex = 0;
 	
-	// Diff indicates target length : all these indexes need to be filled one by one.
+	// The diff gives the target length; fill each index in turn.
 	for(var i = 0; i < diff.length; i++)
 	{
 		if(diff.blockEdits[currentBlockEditIndex].end_index < i)
@@ -348,23 +348,23 @@ function patchArray(originalArray, diff)
 		
 		if('shift' in currentBlockEdit)
 		{
-			// If index is in shift block, resolve underlying element and patch it.
+			// For a shift block, locate the source element and patch it.
 			var originalIndex = i - currentBlockEdit.shift;
 			
 			if(originalIndex in diff.originalRowEdits)
 			{
-				// If row was edited, patch it.
+				// Patch the row when it has an edit.
 				result.push(patch(originalArray[originalIndex], diff.originalRowEdits[originalIndex]));
 			}
 			else
 			{
-				// Else, clone from original.
+				// Otherwise clone the original row.
 				result.push(objClone(originalArray[originalIndex]));
 			}
 		}
 		else
 		{
-			// If index is in inserts block, resolve row from the block's inserts list and clone it.
+			// For an inserts block, take the row from the block's inserts list and clone it.
 			result.push(objClone(currentBlockEdit.inserts[i - currentBlockEdit.start_index]));
 		}
 	}
@@ -372,51 +372,51 @@ function patchArray(originalArray, diff)
 	return result;
 }
 
-//EXPORTED VARIABLES
+// Exported variables
 
-//EXPORTED FUNCTIONS
+// Exported functions
 
-/* Generate a diff from a given original element to a target element.
+/* Generate a diff from an original element to a target element.
  */
 function getDiff(originalElement, targetElement)
 {
 	if(Array.isArray(originalElement))
 	{
-		// Array : get array diff.
+		// Arrays use the array diff.
 		return getArrayDiff(originalElement, targetElement, 'id');
 	}
 	else if(originalElement != null && !is_scalar(originalElement))
 	{
-		// Non-null, non-array Object : get object diff.
+		// Non-null objects that aren't arrays use the object diff.
 		return getObjectDiff(originalElement, targetElement);
 	}
 	else
 	{
-		// Scalar : new value if changed, null if same.
+		// Scalars produce the new value when changed and null when unchanged.
 		return originalElement == targetElement ? null : targetElement;
 	}
 }
 
-/* Patch a diff onto an original element to get the transformed one.
+/* Apply a diff to an original element and return the transformed element.
  */
 function patch(originalElement, diff)
 {
 	if(Array.isArray(originalElement))
 	{
-		// Array : patch array diff.
+		// Arrays use the array patch.
 		return patchArray(originalElement, diff);
 	}
 	else if(originalElement != null && !is_scalar(originalElement))
 	{
-		// Non-null, non-array Object : patch object diff.
+		// Non-null objects that aren't arrays use the object patch.
 		return patchObject(originalElement, diff);
 	}
 	else
 	{
-		// Scalar : original element if null, new value otherwise.
+		// Scalars keep the original element for a null diff and take the new value otherwise.
 		return diff == null ? originalElement : diff;
 	}
 }
 
-//END OF MODULE
+// End of module
 Modules.complete('objects_diff');

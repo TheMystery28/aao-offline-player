@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
-# Run AAO engine regression tests.
+# Runs the AAO engine regression tests.
 #
-# Usage:
-#   1. Start the app:  npm run tauri dev
-#   2. In another terminal:  bash scripts/run-tests.sh
+# How to use it:
+#   1. Start the app first:  npm run tauri dev
+#   2. In a second terminal:  bash scripts/run-tests.sh
 #
-# The script:
-#   - Syncs engine/tests/ into the dev resource directory
-#   - Reads the server port from .server_port
-#   - Opens the test runner in the default browser
+# What it does:
+#   - Copies engine/tests/ into the dev resource directory
+#   - Reads the server port out of .server_port
+#   - Opens the test runner in your default browser
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# --- Sync tests into the dev resource directory ---
-# In dev mode, Tauri serves from target/debug/engine/ (not source engine/).
-# The tests/ dir isn't in tauri.conf.json resources, so we sync it manually.
+# --- Copy tests into the dev resource directory ---
+# In dev mode, Tauri serves from target/debug/engine/, not from the source engine/ tree.
+# The tests/ dir isn't listed in tauri.conf.json resources, so this script syncs it by hand.
 TARGETS=(
     "src-tauri/target/debug/engine/tests"
     "src-tauri/target/release/engine/tests"
@@ -25,7 +25,7 @@ synced=false
 for target_dir in "${TARGETS[@]}"; do
     parent="$(dirname "$target_dir")"
     if [ -d "$parent" ]; then
-        # Use cp -r to sync (overwrite existing)
+        # Sync with cp -r, which overwrites the existing copy
         rm -rf "$target_dir"
         cp -r engine/tests "$target_dir"
         echo "[run-tests] Synced engine/tests/ -> $target_dir"
@@ -38,7 +38,7 @@ if [ "$synced" = false ]; then
     echo "            Make sure 'npm run tauri dev' has been run at least once."
 fi
 
-# --- Find the server port ---
+# --- Locate the server port ---
 PORT_FILE=""
 for pf in "src-tauri/target/debug/engine/.server_port" "src-tauri/target/release/engine/.server_port"; do
     if [ -f "$pf" ]; then
@@ -63,7 +63,7 @@ URL="http://localhost:${PORT}/tests/test_runner.html"
 echo "[run-tests] Server port: $PORT"
 echo "[run-tests] Opening: $URL"
 
-# --- Open in default browser ---
+# --- Open the test runner in the default browser ---
 case "$(uname -s)" in
     MINGW*|MSYS*|CYGWIN*) start "$URL" ;;
     Darwin*)               open "$URL" ;;

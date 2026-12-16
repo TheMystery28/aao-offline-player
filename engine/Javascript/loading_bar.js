@@ -1,23 +1,23 @@
 "use strict";
 /*
-Ace Attorney Online - Loading bars
+Ace Attorney Online - Loading bar widget
 
 */
 
-//MODULE DESCRIPTOR
+// Module descriptor
 Modules.load(new Object({
 	name : 'loading_bar',
 	dependencies : ['nodes', 'events'],
 	init : function() {}
 }));
 
-//INDEPENDENT INSTRUCTIONS
+// Module internals
 
 
-//EXPORTED VARIABLES
+// Exported variables
 
 
-//EXPORTED FUNCTIONS
+// Exported functions
 function LoadingBar()
 {
 	var self = this;
@@ -39,9 +39,9 @@ function LoadingBar()
 	var current_timeout = null;
 	var rafPending = false;
 
-	// Batch DOM updates into requestAnimationFrame to avoid 400+ style mutations
-	// during loading. Counter updates (addOne/loadedOne/failedOne) are immediate,
-	// but actual style changes are batched to ~60 updates/sec.
+	// Coalesce DOM updates into requestAnimationFrame so 400+ style mutations don't run
+	// during loading. Counter updates from addOne, loadedOne, and failedOne run immediately,
+	// while style changes are batched to roughly 60 updates per second.
 	self.updateDisplay = function()
 	{
 		if (!rafPending)
@@ -59,11 +59,11 @@ function LoadingBar()
 				{
 					window.clearTimeout(current_timeout);
 					current_timeout = window.setTimeout(function(){
-						// Recheck with latest values in case more items were added
+						// Recheck with fresh values in case more items were added
 						var recheck = (current_target > 0 ? current_loaded / current_target : 1);
 						if(recheck == 1)
 						{
-							// If everything loaded properly and nothing new to load, trigger a loadComplete event
+							// When everything loaded and nothing new remains, fire a loadComplete event
 							triggerEvent(self.element, 'loadComplete');
 						}
 					}, 100);
@@ -73,7 +73,7 @@ function LoadingBar()
 	};
 
 
-	// Add an object to load
+	// Register one more object to load
 	self.addOne = function()
 	{
 		current_target++;
@@ -81,7 +81,7 @@ function LoadingBar()
 	};
 
 
-	// Note one object as loaded
+	// Record one object as loaded
 	self.loadedOne = function()
 	{
 		current_loaded++;
@@ -89,13 +89,13 @@ function LoadingBar()
 	};
 
 
-	// Note one object as failed to load
+	// Record one object as failed
 	self.failedOne = function(resource_id)
 	{
 		current_failed++;
 		if (typeof resource_id !== "undefined") {
 			console.log("Failed to load: " + resource_id);
-			// Notify parent frame (launcher) so Inspect modal can show runtime failures
+			// Tell the parent frame (the launcher) so the Inspect modal can show runtime failures
 			if (window.parent && window.parent !== window) {
 				window.parent.postMessage({
 					type: 'aao-asset-failed',
@@ -106,8 +106,8 @@ function LoadingBar()
 		self.updateDisplay();
 	};
 
-	self.updateDisplay(); // Trigger display update at least once, and load complete event even if nothing to load
+	self.updateDisplay(); // Run a display update at least once so loadComplete fires even when there's nothing to load
 }
 
-//END OF MODULE
+// End of module
 Modules.complete('loading_bar');

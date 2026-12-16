@@ -1,7 +1,7 @@
-//! Commands for importing cases and sequences from external files.
+//! Commands that import cases and sequences from external files.
 //!
-//! This module handles importing cases from `.aaocase` ZIP files, 
-//! `aaoffline` download directories, and game saves from `.aaosave` files.
+//! Imports cases from `.aaocase` ZIP archives and `aaoffline` download
+//! directories, plus game saves from `.aaosave` files.
 
 use std::fs;
 use std::path::PathBuf;
@@ -13,12 +13,12 @@ use crate::downloader::asset_downloader::DownloadEvent;
 use crate::error::AppError;
 use crate::importer;
 
-/// Import a case or sequence from a file or directory.
+/// Load a case or sequence from a file or directory.
 ///
-/// Supported formats:
-/// - `.aaocase` ZIP file: Contains case data, assets, and optionally saves.
-/// - `aaoffline` directory: A directory containing `index.html` and assets.
-/// - Batch import: A directory containing multiple `aaoffline` case subfolders.
+/// Accepted formats:
+/// - `.aaocase` ZIP file: holds case data, assets, and optionally saves.
+/// - `aaoffline` directory: a directory with `index.html` and assets.
+/// - Batch import: a directory holding several `aaoffline` case subfolders.
 ///
 /// # Arguments
 ///
@@ -27,7 +27,7 @@ use crate::importer;
 ///
 /// # Returns
 ///
-/// An `ImportResult` containing metadata about the imported case(s).
+/// An `ImportResult` with metadata about the imported case or cases.
 #[tauri::command]
 pub async fn import_case(
     app: tauri::AppHandle,
@@ -38,8 +38,9 @@ pub async fn import_case(
     let data_dir = paths.data_dir.clone();
     let dedup_index = paths.dedup_index.clone();
 
-    // On Android, the file picker returns content:// URIs which aren't regular filesystem paths.
-    // Copy the file to a temp location using Tauri's fs plugin (handles content URIs).
+    // On Android the file picker returns content:// URIs, which aren't regular
+    // filesystem paths. Copy the file to a temp location through Tauri's fs
+    // plugin, which handles content URIs.
     let (path, _temp_file) = if source_path.starts_with("content://") {
         use tauri_plugin_fs::FsExt;
         log::debug!("Android content URI detected: {}", source_path);
@@ -62,7 +63,7 @@ pub async fn import_case(
             .map_err(|e| format!("Failed to write temp import file: {}", e))?;
 
         log::debug!("Copied {} bytes from content URI to {}", content.len(), temp_path.display());
-        (temp_path.clone(), Some(temp_path)) // _temp_file keeps the path for cleanup
+        (temp_path.clone(), Some(temp_path)) // _temp_file retains the path for cleanup
     } else {
         let p = PathBuf::from(&source_path);
         if !p.exists() {
@@ -83,7 +84,7 @@ pub async fn import_case(
     let mut import_result = if path.is_dir() {
         let has_subfolders = !importer::find_aaoffline_subfolders(&path).is_empty();
         if has_subfolders {
-            // Parent folder with case subfolders (may also have root index.html — batch handles both)
+            // Parent folder with case subfolders, possibly also a root index.html; batch handles both
             let _ = on_event.send(DownloadEvent::Started { total: 0 });
             let case_progress_cb = |current: usize, total: usize, name: &str| {
                 let _ = on_event.send(DownloadEvent::SequenceProgress {
@@ -94,7 +95,7 @@ pub async fn import_case(
             };
             importer::import_aaoffline_batch(&path, &data_dir, dedup_index.as_deref(), Some(&case_progress_cb), Some(&progress_cb))?
         } else if path.join("index.html").exists() {
-            // Single aaoffline case folder (no subfolders)
+            // Single aaoffline case folder with no subfolders
             let _ = on_event.send(DownloadEvent::Started { total: 0 });
             let output = importer::import_aaoffline(&path, &data_dir, dedup_index.as_deref(), Some(&progress_cb))?;
             importer::ImportResult { manifest: output.manifest, saves: None, missing_defaults: 0, batch_manifests: Vec::new(), batch_errors: Vec::new(), dedup_saved_bytes: output.dedup_saved_bytes }
@@ -109,7 +110,7 @@ pub async fn import_case(
         match importer::import_aaocase_zip(&path, &data_dir, dedup_index.as_deref(), Some(&progress_cb)) {
             Ok(result) => result,
             Err(aaocase_err) => {
-                // Not a .aaocase — try extracting as zipped aaoffline folder
+                // Not a .aaocase, so try unpacking it as a zipped aaoffline folder
                 let temp_dir = data_dir.join("_import_temp_unzip");
                 if temp_dir.exists() { let _ = fs::remove_dir_all(&temp_dir); }
                 let extract_result = (|| -> Result<importer::ImportResult, crate::error::AppError> {
@@ -137,7 +138,7 @@ pub async fn import_case(
                         Err("No index.html found in ZIP".to_string().into())
                     }
                 })();
-                let _ = fs::remove_dir_all(&temp_dir); // Always clean up
+                let _ = fs::remove_dir_all(&temp_dir); // Always clean up.
                 match extract_result {
                     Ok(result) => result,
                     Err(zip_err) => {
@@ -153,12 +154,12 @@ pub async fn import_case(
         return Err(format!("Not a file or directory: {}", source_path).into());
     };
 
-    // Clean up temp file if we created one
+    // Remove the temp file when one was created
     if let Some(temp) = _temp_file {
         let _ = fs::remove_file(&temp);
     }
 
-    // Re-read manifests for accurate post-dedup sizes (dedup runs inside import functions)
+    // Re-read manifests for accurate post-dedup sizes; dedup runs inside the import functions
     if !import_result.batch_manifests.is_empty() {
         for m in import_result.batch_manifests.iter_mut() {
             let case_dir = data_dir.join("case").join(m.case_id.to_string());
@@ -173,7 +174,7 @@ pub async fn import_case(
         }
     }
 
-    // Sum up totals (now using post-dedup manifest values)
+    // Total the counts using the post-dedup manifest values
     let (total_downloaded, total_bytes) = if !import_result.batch_manifests.is_empty() {
         import_result.batch_manifests.iter().fold((0usize, 0u64), |(d, b), m| {
             (d + m.assets.total_downloaded, b + m.assets.total_size_bytes)
@@ -201,10 +202,10 @@ pub async fn import_case(
     Ok(import_result)
 }
 
-/// Download a file from a URL to a temp path for subsequent import.
+/// Download a file from a URL into a temp path for a later import.
 ///
-/// Streams the response to disk to avoid loading large files into RAM.
-/// Returns the temp file path. The caller is responsible for cleanup.
+/// Streams the response to disk so large files never need to sit in RAM.
+/// Returns the temp path; the caller should clean it up afterward.
 #[tauri::command]
 pub async fn download_from_url(
     paths: State<'_, AppPaths>,
@@ -222,13 +223,13 @@ pub async fn download_from_url(
         return Err(format!("HTTP {}", response.status()).into());
     }
 
-    // Total size from Content-Length (if available)
+    // Total size from Content-Length when the server sends it
     let total_size = response.content_length().unwrap_or(0);
     let _ = on_event.send(DownloadEvent::Started { total: 1 });
 
-    // Detect extension from URL path first
+    // Try detecting the extension from the URL path first
     let url_ext = url.rsplit('/').next()
-        .and_then(|name| name.split('?').next()) // strip query params
+        .and_then(|name| name.split('?').next()) // Strip query params.
         .and_then(|name| name.rsplit('.').next())
         .and_then(|e| {
             let lower = e.to_lowercase();
@@ -238,7 +239,7 @@ pub async fn download_from_url(
             }
         });
 
-    // Download to a temp file (no extension yet — we'll rename after detection)
+    // Download to a temp file without an extension, then rename after detection
     let temp_raw = paths.data_dir.join("_download_temp_raw");
 
     let mut file = tokio::fs::File::create(&temp_raw).await
@@ -260,9 +261,9 @@ pub async fn download_from_url(
             elapsed_ms: start.elapsed().as_millis() as u64,
         });
     }
-    drop(file); // flush
+    drop(file); // Flush the file.
 
-    // If URL didn't have a known extension, detect from file content
+    // When the URL had no known extension, inspect the file content
     let ext = if let Some(e) = url_ext {
         e
     } else {
@@ -279,15 +280,15 @@ pub async fn download_from_url(
     Ok(temp_path.to_string_lossy().to_string())
 }
 
-/// Detect AAO file type by peeking at content.
-/// Returns "aaocase", "aaoplug", "aaosave", or "zip" — or None if unrecognizable.
+/// Detect the AAO file type by inspecting the content.
+/// Returns "aaocase", "aaoplug", "aaosave", or "zip", or None when unrecognized.
 fn detect_file_type(path: &std::path::Path) -> Option<String> {
     let data = std::fs::read(path).ok()?;
     if data.len() < 4 { return None; }
 
-    // ZIP magic bytes: PK\x03\x04
+    // Check for ZIP magic bytes: PK\x03\x04
     if data[0..4] == [0x50, 0x4B, 0x03, 0x04] {
-        // It's a ZIP — peek inside to classify
+        // It's a ZIP, so peek inside to classify it
         if let Ok(file) = std::fs::File::open(path) {
             if let Ok(mut archive) = zip::ZipArchive::new(file) {
                 let names: Vec<String> = (0..archive.len())
@@ -299,39 +300,39 @@ fn detect_file_type(path: &std::path::Path) -> Option<String> {
                     return Some("aaocase".to_string());
                 }
                 if names.iter().any(|n| n == "saves.json" || n.ends_with("/saves.json")) {
-                    // Could be .aaosave (saves.json at root without manifest.json)
+                    // Could be .aaosave: saves.json at the root with no manifest.json
                     if !names.iter().any(|n| n.ends_with("trial_data.json")) {
                         return Some("aaosave".to_string());
                     }
                 }
                 if names.iter().any(|n| n == "index.html" || n.ends_with("/index.html")) {
-                    return Some("zip".to_string()); // zipped aaoffline
+                    return Some("zip".to_string()); // Zipped aaoffline.
                 }
-                // Check for .aaoplug (has plugin JS files)
+                // Check for .aaoplug, which contains plugin JS files
                 if names.iter().any(|n| n.ends_with(".js")) {
                     return Some("aaoplug".to_string());
                 }
-                return Some("zip".to_string()); // generic ZIP, let import_case handle it
+                return Some("zip".to_string()); // Generic ZIP; let import_case handle it.
             }
         }
         return Some("zip".to_string());
     }
 
-    // Not a ZIP — check if it's JSON (possible raw save data)
+    // Not a ZIP, so check for JSON (a possible raw save)
     let text = String::from_utf8_lossy(&data);
     let trimmed = text.trim_start();
     if trimmed.starts_with('{') || trimmed.starts_with('[') {
         return Some("aaosave".to_string());
     }
 
-    None // unrecognizable
+    None // Unrecognizable.
 }
 
-/// Delete a temp file created by download_from_url.
+/// Remove a temporary file made by download_from_url.
 #[tauri::command]
 pub async fn delete_temp_file(path: String) -> Result<(), AppError> {
     let p = std::path::PathBuf::from(&path);
-    // Safety: only delete files in data dir that start with _download_temp
+    // Safety: remove only files in the data dir whose names start with _download_temp
     if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
         if name.starts_with("_download_temp") {
             let _ = std::fs::remove_file(&p);
@@ -340,7 +341,7 @@ pub async fn delete_temp_file(path: String) -> Result<(), AppError> {
     Ok(())
 }
 
-/// Import game saves from a `.aaosave` file.
+/// Load game saves from a `.aaosave` file.
 #[tauri::command]
 pub async fn import_save(
     paths: State<'_, AppPaths>,

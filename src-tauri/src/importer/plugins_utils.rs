@@ -34,20 +34,20 @@ static TRAILING_COMMA_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r",\s*([}\]])").expect("TRAILING_COMMA_RE pattern is valid")
 });
 
-// Cross-module calls (remove_plugin, migrate_global_manifest, etc.)
+// Helpers imported from sibling modules (remove_plugin, migrate_global_manifest, etc.)
 use super::*;
 use super::shared::{DuplicateMatch, add_dir_to_zip_recursive};
 
-/// Extract param descriptors from plugin JS source code.
-/// Looks for `params: { ... }` inside an `EnginePlugins.register({...})` call,
-/// converts the JS object literal to JSON, and parses it.
-/// Returns None if parsing fails (graceful fallback).
+/// Pull param descriptors out of a plugin's JS source.
+/// Finds `params: { ... }` inside an `EnginePlugins.register({...})` call, turns
+/// the JS object literal into JSON, and parses it.
+/// Returns None when parsing fails, as a graceful fallback.
 pub fn extract_plugin_descriptors(code: &str) -> Option<serde_json::Value> {
-    // Find the params section inside EnginePlugins.register({...})
+    // Locate the params section inside EnginePlugins.register({...})
     let params_match = PARAMS_RE.find(code)?;
-    let start = params_match.end() - 1; // position of the opening {
+    let start = params_match.end() - 1; // Points at the opening {
 
-    // Extract the balanced brace content
+    // Take everything up to the matching closing brace
     let bytes = code.as_bytes();
     let mut depth = 0;
     let mut end = start;
@@ -68,27 +68,27 @@ pub fn extract_plugin_descriptors(code: &str) -> Option<serde_json::Value> {
 
     let raw_js = &code[start..end];
 
-    // Convert JS object literal to valid JSON:
-    // 1. Remove single-line comments
+    // Turn the JS object literal into valid JSON:
+    // 1. Drop single-line comments
     let no_line_comments = COMMENT_RE.replace_all(raw_js, "");
 
-    // 2. Remove block comments (/* ... */)
+    // 2. Drop block comments (/* ... */)
     let no_comments = BLOCK_COMMENT_RE.replace_all(&no_line_comments, "");
 
-    // 3. Convert single-quoted strings to double-quoted
+    // 3. Switch single-quoted strings to double quotes
     let double_quoted = SINGLE_QUOTE_RE.replace_all(&no_comments, r#""$1""#);
 
-    // 4. Strip function(...){...} values (replace with null)
+    // 4. Replace function(...){...} values with null
     let no_funcs = FUNC_RE.replace_all(&double_quoted, "null");
 
-    // 5. Quote unquoted keys (skip already-quoted keys)
-    // Rust regex doesn't support lookahead, so we match all keys and check manually
+    // 5. Quote unquoted keys, leaving keys that already have quotes alone
+    // Rust regex doesn't support lookahead, so match every key and check by hand
     let quoted = KEY_RE.replace_all(&no_funcs, r#"$1"$2":"#);
 
-    // 6. Remove trailing commas before } or ]
+    // 6. Strip trailing commas before } or ]
     let cleaned = TRAILING_COMMA_RE.replace_all(&quoted, "$1");
 
-    // Try to parse
+    // Parse the result
     serde_json::from_str(&cleaned).ok()
 }
 
@@ -96,7 +96,7 @@ pub fn check_plugin_duplicate(code: &str, data_dir: &Path) -> Vec<DuplicateMatch
     let trimmed = code.trim();
     let mut matches = Vec::new();
 
-    // Check global plugins
+    // Check the global plugins folder
     let global_dir = data_dir.join("plugins");
     if global_dir.is_dir() {
         if let Ok(entries) = fs::read_dir(&global_dir) {
@@ -116,7 +116,7 @@ pub fn check_plugin_duplicate(code: &str, data_dir: &Path) -> Vec<DuplicateMatch
         }
     }
 
-    // Check all case plugins
+    // Check plugins stored under each case
     let cases_dir = data_dir.join("case");
     if cases_dir.is_dir() {
         if let Ok(case_entries) = fs::read_dir(&cases_dir) {
@@ -147,9 +147,9 @@ pub fn check_plugin_duplicate(code: &str, data_dir: &Path) -> Vec<DuplicateMatch
     matches
 }
 
-/// Set params for a global plugin at a specific level.
-/// level: "default", "by_case", "by_sequence", "by_collection"
-/// key: the case_id, sequence_title, or collection_id (ignored for "default")
+/// Set params for a global plugin at one level.
+/// level: one of "default", "by_case", "by_sequence", "by_collection"
+/// key: a case_id, sequence_title, or collection_id (ignored for "default")
 pub fn set_global_plugin_params(
     filename: &str,
     level: &str,
@@ -186,8 +186,8 @@ pub fn set_global_plugin_params(
     })
 }
 
-/// Get param overrides for a plugin at all cascade levels.
-/// Returns `{}` if the plugin or manifest does not exist.
+/// Read a plugin's param overrides across every cascade level.
+/// Returns `{}` when the plugin or manifest doesn't exist.
 pub fn get_plugin_params(filename: &str, engine_dir: &Path) -> Result<serde_json::Value, AppError> {
     let manifest = list_global_plugins(engine_dir)?;
     Ok(manifest
@@ -198,8 +198,8 @@ pub fn get_plugin_params(filename: &str, engine_dir: &Path) -> Result<serde_json
         .unwrap_or(serde_json::json!({})))
 }
 
-/// Get param descriptors for a plugin.
-/// Returns `null` if the plugin or manifest does not exist.
+/// Read a plugin's param descriptors.
+/// Returns `null` when the plugin or manifest doesn't exist.
 pub fn get_plugin_descriptors(filename: &str, engine_dir: &Path) -> Result<serde_json::Value, AppError> {
     let manifest = list_global_plugins(engine_dir)?;
     Ok(manifest
@@ -210,8 +210,8 @@ pub fn get_plugin_descriptors(filename: &str, engine_dir: &Path) -> Result<serde
         .unwrap_or(serde_json::Value::Null))
 }
 
-/// Export a case's active plugins as a .aaoplug ZIP file.
-/// Reads from the global plugins/ folder, filtered to plugins active for this case.
+/// Export a case's active plugins as a `.aaoplug` ZIP file.
+/// Reads from the global plugins/ folder, keeping only plugins active for this case.
 pub fn export_case_plugins(_case_id: u32, dest_path: &Path, data_dir: &Path) -> Result<u64, AppError> {
     let plugins_dir = data_dir.join("plugins");
     if !plugins_dir.is_dir() {
@@ -229,7 +229,7 @@ pub fn export_case_plugins(_case_id: u32, dest_path: &Path, data_dir: &Path) -> 
     let options = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated);
 
-    // Write manifest
+    // Add manifest.json
     let manifest = serde_json::json!({ "scripts": active });
     zip.start_file("manifest.json", options)
         .map_err(|e| format!("Failed to add manifest: {}", e))?;
@@ -238,7 +238,7 @@ pub fn export_case_plugins(_case_id: u32, dest_path: &Path, data_dir: &Path) -> 
     std::io::Write::write_all(&mut zip, manifest_json.as_bytes())
         .map_err(|e| format!("Failed to write manifest: {}", e))?;
 
-    // Write each active script
+    // Add each active script
     for script in &active {
         let src = plugins_dir.join(script);
         if src.is_file() {
@@ -251,7 +251,7 @@ pub fn export_case_plugins(_case_id: u32, dest_path: &Path, data_dir: &Path) -> 
         }
     }
 
-    // Write assets/ if present
+    // Add the plugins assets/ folder when it exists
     let assets_dir = plugins_dir.join("assets");
     if assets_dir.is_dir() {
         add_dir_to_zip_recursive(&mut zip, &assets_dir, "assets", options)?;
@@ -265,13 +265,13 @@ pub fn export_case_plugins(_case_id: u32, dest_path: &Path, data_dir: &Path) -> 
     Ok(meta.len())
 }
 
-/// Parse `@assets` block from plugin JS code.
-/// Looks for `@assets` inside a JSDoc comment (`/** ... */`) and extracts
-/// lines matching `filename = url`. Returns Vec<(local_filename, remote_url)>.
+/// Parse the `@assets` block from plugin JS code.
+/// Looks inside a JSDoc comment (`/** ... */`) for `@assets` and extracts
+/// lines shaped like `filename = url`. Returns Vec<(local_filename, remote_url)>.
 pub fn parse_plugin_assets(code: &str) -> Vec<(String, String)> {
     let mut results = Vec::new();
 
-    // Find a JSDoc block (/** ... */) containing @assets
+    // Locate a JSDoc block (/** ... */) that contains @assets
     let mut in_jsdoc = false;
     let mut found_assets = false;
     for line in code.lines() {
@@ -279,7 +279,7 @@ pub fn parse_plugin_assets(code: &str) -> Vec<(String, String)> {
 
         if trimmed.starts_with("/**") {
             in_jsdoc = true;
-            // Check if @assets is on the same line as /**
+            // See whether @assets sits on the same line as /**
             if trimmed.contains("@assets") {
                 found_assets = true;
             }
@@ -309,19 +309,19 @@ pub fn parse_plugin_assets(code: &str) -> Vec<(String, String)> {
             continue;
         }
 
-        // Strip leading * and whitespace
+        // Remove the leading * and surrounding whitespace
         let content = trimmed.trim_start_matches('*').trim();
         if content.is_empty() {
             continue;
         }
 
-        // Another @tag ends the @assets section
+        // A different @tag closes the @assets section
         if content.starts_with('@') {
             found_assets = false;
             continue;
         }
 
-        // Parse "filename = url"
+        // Read the "filename = url" line
         if let Some((left, right)) = content.split_once('=') {
             let filename = left.trim().to_string();
             let url = right.trim().to_string();
@@ -334,10 +334,10 @@ pub fn parse_plugin_assets(code: &str) -> Vec<(String, String)> {
     results
 }
 
-/// Resolve asset filename collisions when attaching a new plugin.
-/// If another installed plugin already owns an asset with the same filename,
-/// rename the new plugin's asset and rewrite all references in its code.
-/// Returns the (possibly modified) code and assets list.
+/// Resolve asset filename collisions when a new plugin is attached.
+/// When another installed plugin already owns an asset with the same name, rename
+/// the new plugin's copy and rewrite every reference in its code.
+/// Returns the (possibly modified) code and the assets list.
 pub fn resolve_asset_collisions(
     code: &str,
     assets: &[(String, String)],
@@ -358,14 +358,14 @@ pub fn resolve_asset_collisions(
             continue;
         }
 
-        // File exists — check if another plugin owns it
+        // The file exists: check whether another plugin owns it
         if !is_asset_owned_by_other(asset_name, plugin_filename, plugins_dir) {
-            // Same plugin re-attached or orphan file — overwrite is fine
+            // Same plugin re-attached or an orphan file, so overwriting is fine
             new_assets.push((asset_name.clone(), url.clone()));
             continue;
         }
 
-        // Collision: generate a unique name and rewrite code
+        // Collision: pick a unique name and rewrite the code references
         let renamed = unique_asset_name(asset_name, &assets_dir);
         new_code = new_code.replace(asset_name.as_str(), &renamed);
         new_assets.push((renamed, url.clone()));
@@ -374,7 +374,7 @@ pub fn resolve_asset_collisions(
     (new_code, new_assets)
 }
 
-/// Check if any other installed plugin declares the given asset filename.
+/// Check whether any other installed plugin declares this asset filename.
 fn is_asset_owned_by_other(asset_name: &str, current_plugin: &str, plugins_dir: &Path) -> bool {
     let manifest_path = plugins_dir.join("manifest.json");
     let text = match fs::read_to_string(&manifest_path) {
@@ -406,7 +406,7 @@ fn is_asset_owned_by_other(asset_name: &str, current_plugin: &str, plugins_dir: 
     false
 }
 
-/// Generate a unique asset filename by appending `_2`, `_3`, etc. before the extension.
+/// Build a unique asset filename by appending `_2`, `_3`, and so on before the extension.
 fn unique_asset_name(name: &str, assets_dir: &Path) -> String {
     let (stem, ext) = match name.rfind('.') {
         Some(pos) => (&name[..pos], &name[pos..]),
@@ -418,7 +418,7 @@ fn unique_asset_name(name: &str, assets_dir: &Path) -> String {
             return candidate;
         }
     }
-    // Fallback — should never happen in practice
+    // Fallback that should never trigger in practice
     let ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
@@ -426,13 +426,14 @@ fn unique_asset_name(name: &str, assets_dir: &Path) -> String {
     format!("{}_{}{}", stem, ts, ext)
 }
 
-/// Delete assets declared in a plugin's `@assets` block.
-/// Reads the plugin JS source, parses asset filenames, and removes them from `plugins/assets/`.
+/// Delete the assets declared in a plugin's `@assets` block.
+/// Reads the plugin's JS source, parses the asset filenames, and removes those
+/// files from `plugins/assets/`.
 pub fn delete_plugin_assets(filename: &str, plugins_dir: &Path) {
     let plugin_file = plugins_dir.join(filename);
     let code = match fs::read_to_string(&plugin_file) {
         Ok(c) => c,
-        Err(_) => return, // File already gone or unreadable — nothing to clean
+        Err(_) => return, // File already gone or unreadable, so there's nothing to clean
     };
     let assets = parse_plugin_assets(&code);
     if assets.is_empty() {

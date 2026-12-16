@@ -1,7 +1,7 @@
 import { debugLog } from './debug.js';
 
 /**
- * Player module: manages the game iframe, toolbar, and save backup/restore.
+ * Player module: owns the game iframe, toolbar, and save backup and restore.
  *
  * @param {AppContext} ctx
  */
@@ -49,7 +49,7 @@ export function initPlayer(ctx) {
   const nextBridgeId = ctx.nextBridgeId;
   const getTheme = ctx.getTheme;
 
-  // DOM refs (owned exclusively by the player module)
+  // DOM elements owned solely by the player module
   const launcher = document.getElementById("launcher");
   const playerContainer = document.getElementById("player-container");
   const gameFrame = document.getElementById("game-frame");
@@ -57,7 +57,7 @@ export function initPlayer(ctx) {
   const playerTitle = document.getElementById("player-title");
   const settingsAutoSave = document.getElementById("settings-autosave");
 
-  // Update toolbar title when iframe navigates (added once, not per showPlayer call)
+  // Keep the toolbar title in sync when the iframe navigates; attach this listener once, not on each showPlayer call.
   gameFrame.addEventListener("load", function () {
     if (playerContainer.classList.contains("hidden")) return;
     try {
@@ -69,13 +69,13 @@ export function initPlayer(ctx) {
       if (iframeTitle && iframeTitle !== 'Ace Attorney Online - Trial Player') {
         playerTitle.textContent = iframeTitle;
       }
-    } catch (e) { /* cross-origin */ }
+    } catch (e) { /* cross-origin document */ }
   });
 
-  // --- Player ---
+  // --- Player controls ---
 
   function showPlayer(title, url, author) {
-    runtimeFailedAssets.length = 0; // Reset for new case
+    runtimeFailedAssets.length = 0; // Clear failures from the previous case.
     debugLog("[PLAYER] showPlayer title=" + title + " url=" + url);
     if (author) {
       playerTitle.textContent = title + " — " + author;
@@ -86,13 +86,13 @@ export function initPlayer(ctx) {
     launcher.classList.add("hidden");
     playerContainer.classList.remove("hidden");
 
-    // Push history state so Android back button returns to launcher instead of blank screen
+    // Push a history entry so Android's back button returns to the launcher instead of a blank screen.
     history.pushState({ player: true }, "", "");
 
-    // Debug: capture resource load errors from the iframe (one-time)
+    // Debug: catch resource load errors from the iframe once.
     gameFrame.addEventListener("load", function onFrameLoad() {
       gameFrame.removeEventListener("load", onFrameLoad);
-      // Inject theme CSS into the engine via EngineConfig.theme.customCSS
+      // Send theme CSS to the engine through EngineConfig.theme.customCSS.
       try {
         const themeName = getTheme ? getTheme() : 'default';
         const css = buildEngineThemeCSS(themeName);
@@ -108,14 +108,14 @@ export function initPlayer(ctx) {
         debugLog("[PLAYER] Iframe loaded. baseURI=" + iframeDoc.baseURI);
         debugLog("[PLAYER] Iframe location=" + gameFrame.contentWindow.location.href);
 
-        // List all <script> tags loaded in the iframe
+        // Log every <script> tag the iframe loaded.
         const scripts = iframeDoc.querySelectorAll("script");
         debugLog("[PLAYER] Iframe scripts loaded: " + scripts.length);
         for (let s = 0; s < scripts.length; s++) {
           debugLog("[PLAYER]   script[" + s + "] src=" + (scripts[s].src || "(inline)"));
         }
 
-        // Listen for resource load failures (images, audio, scripts)
+        // Catch failed resource loads for images, audio, and scripts.
         iframeDoc.addEventListener("error", function (e) {
           const el = e.target;
           const src = el.src || el.currentSrc || el.href || "(unknown)";
@@ -128,9 +128,9 @@ export function initPlayer(ctx) {
             (cls ? " class=" + cls : "") +
             " parentTag=" + (el.parentElement ? el.parentElement.tagName : "none")
           );
-        }, true); // capture phase to catch all errors
+        }, true); // use the capture phase so every error is caught
 
-        // Also intercept successful loads for images (so we see what works)
+        // Also log successful image loads to see which ones work.
         iframeDoc.addEventListener("load", function (e) {
           const el = e.target;
           if (el.tagName === "IMG" || el.tagName === "AUDIO" || el.tagName === "SOURCE") {
@@ -147,20 +147,20 @@ export function initPlayer(ctx) {
   }
 
   function showLauncher() {
-    // Exit fullscreen when returning to launcher — library should never be fullscreen
+    // Leave fullscreen on return to the launcher; the library must never stay fullscreen.
     try {
       if (window.__TAURI__ && window.__TAURI__.window) {
         window.__TAURI__.window.getCurrentWindow().setFullscreen(false);
       }
-      // Sync engine config so fullscreen checkbox updates
+      // Sync the engine config so its fullscreen checkbox updates.
       if (gameFrame.contentWindow) {
         gameFrame.contentWindow.postMessage({ type: 'aao-set-config', path: 'display.fullscreen', value: false }, '*');
       }
     } catch (e) {}
 
-    // Close iframe and back up saves. If we received save data directly from the
-    // engine (via auto_save_complete), write it to disk immediately. Otherwise
-    // fall back to reading via the bridge iframe.
+    // Close the iframe and back up saves. If the engine sent save data directly
+    // (via auto_save_complete), write it to disk right away. Otherwise fall back
+    // to reading through the bridge iframe.
     function finishQuit(savesDataString) {
       gameFrame.src = "about:blank";
       playerContainer.classList.add("hidden");
@@ -189,9 +189,10 @@ export function initPlayer(ctx) {
       }
     }
 
-    // Auto-save before quitting (if enabled in settings).
-    // Uses event-driven handshake: engine posts auto_save_complete with save data,
-    // so we don't rely on localStorage flush timing (critical on Android).
+    // Auto-save before quitting, when enabled in settings.
+    // This uses an event-driven handshake: the engine posts auto_save_complete
+    // with the save data, so we don't depend on localStorage flush timing, which
+    // matters on Android.
     if (!settingsAutoSave || settingsAutoSave.checked) {
       if (gameFrame.contentWindow && gameFrame.src !== "about:blank") {
         let saveTimeout;
@@ -211,7 +212,7 @@ export function initPlayer(ctx) {
           finishQuit(null);
           return;
         }
-        // Fallback timeout if engine doesn't respond (1s is safe)
+        // Fall back after 1 second if the engine doesn't respond.
         saveTimeout = setTimeout(function () {
           window.removeEventListener("message", onSaveComplete);
           console.warn("[PLAYER] Auto-save timed out");
@@ -227,9 +228,9 @@ export function initPlayer(ctx) {
 
   backBtn.addEventListener("click", showLauncher);
 
-  // Toolbar acts as a window title bar:
-  // - In fullscreen: dragging exits fullscreen then starts window drag
-  // - Not in fullscreen: dragging moves the window
+  // The toolbar doubles as the window title bar:
+  // - In fullscreen, dragging leaves fullscreen and then starts a window drag
+  // - Outside fullscreen, dragging moves the window
   const toolbarEl = document.getElementById("player-toolbar");
   toolbarEl.addEventListener("mousedown", async function(e) {
     if (e.target === backBtn || e.buttons !== 1) return;
@@ -238,7 +239,7 @@ export function initPlayer(ctx) {
       const win = window.__TAURI__.window.getCurrentWindow();
       const isFs = await win.isFullscreen();
       if (isFs) {
-        // Exit fullscreen first, then start dragging
+        // Leave fullscreen first, then start dragging.
         await win.setFullscreen(false);
         const frame = document.getElementById("game-frame");
         if (frame && frame.contentWindow) {
@@ -251,7 +252,7 @@ export function initPlayer(ctx) {
     } catch (err) {}
   });
 
-  // Listen for messages from the engine iframe
+  // Handle messages posted by the engine iframe.
   window.addEventListener("message", async function(e) {
     if (!e.data || !e.data.type) return;
     if (e.data.type === 'aao-header-visibility') {
@@ -261,12 +262,12 @@ export function initPlayer(ctx) {
         playerTitle.style.fontFamily = '';
       }
     } else if (e.data.type === 'aao-title-update') {
-      // Engine loaded a new case — update toolbar title
+      // The engine loaded a new case, so update the toolbar title.
       let text = e.data.title || '';
       if (e.data.author) text += ' — ' + e.data.author;
       if (text) playerTitle.textContent = text;
     } else if (e.data.type === 'aao-fullscreen') {
-      // Toggle Tauri window fullscreen via __TAURI__ global
+      // Toggle Tauri window fullscreen through the __TAURI__ global.
       try {
         if (window.__TAURI__ && window.__TAURI__.window) {
           window.__TAURI__.window.getCurrentWindow().setFullscreen(!!e.data.fullscreen);
@@ -275,7 +276,7 @@ export function initPlayer(ctx) {
         console.warn('[MAIN] Failed to toggle fullscreen:', err);
       }
     } else if (e.data.type === 'aao-attach-code') {
-      // Persist plugin code from the player's in-game Attach Code to Rust backend
+      // Save plugin code from the player's in-game Attach Code to the Rust backend.
       const caseIds = e.data.caseId ? [e.data.caseId] : [];
       try {
         await invoke("attach_plugin_code", {
@@ -298,7 +299,7 @@ export function initPlayer(ctx) {
     }
   });
 
-  // Android system back button: return to launcher if player is visible
+  // Android back button: return to the launcher when the player is visible.
   window.addEventListener("popstate", function () {
     if (!playerContainer.classList.contains("hidden")) {
       showLauncher();
@@ -306,9 +307,9 @@ export function initPlayer(ctx) {
     }
   });
 
-  // --- Save Backup/Restore ---
+  // --- Save backup and restore ---
 
-  // Back up saves from localStorage to a file (survives app updates/reinstalls)
+  // Back up saves from localStorage to a file so they survive app updates or reinstalls.
   async function backupSavesToFile() {
     try {
       const serverUrl = await invoke("get_server_url");
@@ -353,7 +354,7 @@ export function initPlayer(ctx) {
     }
   }
 
-  // Restore saves from backup file to localStorage (runs once on startup)
+  // Restore saves from the backup file into localStorage once at startup.
   async function restoreSavesFromBackup() {
     try {
       const saves = await invoke("load_saves_backup");
@@ -373,11 +374,12 @@ export function initPlayer(ctx) {
     }
   }
 
-  // Restore saves on startup
+  // Kick off the startup restore.
   restoreSavesFromBackup();
 
-  // Catch manual save/delete events from the engine and back up to disk immediately.
-  // This bypasses the localStorage flush race on Android — saves go straight to Rust.
+  // Catch manual save and delete events from the engine and back them up to disk
+  // right away. This avoids the localStorage flush race on Android: saves go
+  // straight to Rust.
   window.addEventListener("message", function (event) {
     if (event.data && event.data.type === "save_data_changed" && event.data.data) {
       try {
@@ -396,8 +398,8 @@ export function initPlayer(ctx) {
     }
   });
 
-  // Collect runtime asset load failures reported by the engine via postMessage.
-  // Reset when a new case is played; read by the Inspect modal.
+  // Collect runtime asset load failures the engine reports over postMessage.
+  // The list resets when a new case starts and is read by the Inspect modal.
   const runtimeFailedAssets = [];
   window.addEventListener("message", function (event) {
     if (event.data && event.data.type === "aao-asset-failed" && event.data.resource) {

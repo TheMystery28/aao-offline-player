@@ -3,11 +3,11 @@ import { appendCollectionGroup, appendSequenceGroupInto, appendCaseCardInto,
 import { showNewCollectionModal, showEditCollectionModal } from './modals.js';
 
 /**
- * Initialise the Collections section: collection rendering, modals, and actions.
+ * Set up the Collections section: rendering, modals, and collection actions.
  *
- * @param {AppContext} ctx - Shared context bag. Functions from other modules
- *   (library, plugins, download, saves, player) are accessed through ctx
- *   at call-time, so they may be attached after this init runs.
+ * @param {AppContext} ctx - Shared context object. Other modules (library,
+ *   plugins, download, saves, player) hang their functions off ctx, so those
+ *   functions can be attached after this init runs.
  *
  * Required at init:
  *   invoke, Channel, statusMsg, caseList

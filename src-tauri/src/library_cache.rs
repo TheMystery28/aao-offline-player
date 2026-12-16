@@ -1,9 +1,9 @@
-//! mtime-validated cache of case manifests for the library listing.
+//! mtime-validated cache of case manifests used by the library listing.
 //!
-//! `list_cases` previously parsed every `manifest.json` on every call.
-//! This module persists a `library_cache.json` holding each manifest minus
-//! `asset_map`, validated per case by the manifest file's (mtime, size)
-//! fingerprint. Only drifted/new cases are re-parsed.
+//! `list_cases` used to parse every `manifest.json` on each call. This module
+//! keeps a `library_cache.json` with each manifest stripped of `asset_map`,
+//! checked per case against the manifest file's (mtime, size) fingerprint.
+//! Only new or changed cases get re-parsed.
 
 use std::collections::HashMap;
 use std::fs;
@@ -19,7 +19,7 @@ const CACHE_VERSION: u32 = 1;
 
 #[derive(Debug, Serialize, Deserialize)]
 struct CacheEntry {
-    /// (mtime_secs, mtime_nanos, file_size)
+    /// Fingerprint tuple: (mtime_secs, mtime_nanos, file_size)
     fingerprint: (u64, u32, u64),
     manifest: CaseManifest,
 }
@@ -44,9 +44,9 @@ fn manifest_fingerprint(manifest_path: &Path) -> Option<(u64, u32, u64)> {
     Some((mtime.as_secs(), mtime.subsec_nanos(), size))
 }
 
-/// List all downloaded cases, using the persistent cache for untouched manifests.
-/// Results are sorted by title; `asset_map` is empty (fetch full manifests via
-/// `get_case_manifest` when needed).
+/// List every downloaded case, relying on the persistent cache for untouched manifests.
+/// Results are sorted by title and `asset_map` stays empty. Fetch full manifests
+/// through `get_case_manifest` when you need them.
 pub fn list_cases_cached(data_dir: &Path) -> Result<Vec<CaseManifest>, AppError> {
     let cases_dir = data_dir.join("case");
     let cache_file = cache_path(data_dir);
@@ -91,7 +91,7 @@ pub fn list_cases_cached(data_dir: &Path) -> Result<Vec<CaseManifest>, AppError>
                         continue;
                     }
                 }
-                // Drift or new case — re-parse
+                // New or changed case: re-parse.
                 match read_manifest(&path) {
                     Ok(manifest) => {
                         let mut slim = manifest;
@@ -109,7 +109,7 @@ pub fn list_cases_cached(data_dir: &Path) -> Result<Vec<CaseManifest>, AppError>
                 }
             }
             None => {
-                // Unreadable metadata — re-parse from disk
+                // Metadata unreadable: parse straight from disk.
                 if let Ok(manifest) = read_manifest(&path) {
                     let mut slim = manifest;
                     slim.asset_map = HashMap::new();
@@ -119,7 +119,7 @@ pub fn list_cases_cached(data_dir: &Path) -> Result<Vec<CaseManifest>, AppError>
         }
     }
 
-    // Drop cache entries for deleted cases
+    // Remove cache entries for cases that were deleted.
     let live_ids: std::collections::HashSet<String> = fs::read_dir(&cases_dir)
         .map(|rd| rd.flatten().filter(|e| e.path().is_dir())
             .filter_map(|e| e.file_name().to_str().map(String::from))
@@ -188,7 +188,7 @@ mod tests {
         let cases = list_cases_cached(dir.path()).unwrap();
         assert_eq!(cases[0].title, "Old Title");
 
-        // Rewrite the manifest with a different title — wait for a distinct mtime
+        // Rewrite the manifest with a different title, waiting for a distinct mtime
         std::thread::sleep(Duration::from_millis(20));
         write_manifest(dir.path(), 1, "New Title");
 
@@ -222,7 +222,7 @@ mod tests {
 
     #[test]
     fn test_read_manifest_from_case_dir_after_cache() {
-        // The command reads the FULL manifest (with asset_map) from disk.
+        // The command reads the full manifest (including asset_map) from disk.
         let dir = tempfile::tempdir().unwrap();
         let case_dir = dir.path().join("case").join("7");
         std::fs::create_dir_all(case_dir.join("assets")).unwrap();

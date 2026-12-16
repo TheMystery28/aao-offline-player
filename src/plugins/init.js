@@ -9,7 +9,7 @@ import { initPluginPanel } from './pluginPanel.js';
 
 /** @param {AppContext} ctx */
 export function initPlugins(ctx) {
-  // Wire cross-references onto ctx
+  // Attach the plugin modal and import functions to ctx.
   ctx.showPluginParamsModal = function(f,l,lv,k) { showPluginParamsModal(ctx,f,l,lv,k); };
   ctx.showScopedPluginModal = function(t,k,l) { showScopedPluginModal(ctx,t,k,l); };
   ctx.showScopeEditorModal = function(f) { showScopeEditorModal(ctx,f); };

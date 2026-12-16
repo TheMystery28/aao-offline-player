@@ -2,11 +2,11 @@ use std::collections::HashSet;
 
 use super::super::{AssetRef, AAONLINE_BASE};
 
-/// Canonical path normalization: NFC unicode, forward slashes, `.`/`..` resolution,
-/// Windows-illegal character replacement. Delegates to `paths::normalize_path`.
+/// Canonical path normalization: NFC Unicode, forward slashes, `.`/`..` resolution,
+/// and Windows-illegal character replacement. Hands off to `paths::normalize_path`.
 pub use super::super::paths::normalize_path as sanitize_path;
 
-/// Offline cfg paths (must match engine/bridge.js cfg).
+/// Offline cfg paths; these must match the cfg in engine/bridge.js.
 pub(super) struct LocalPaths;
 impl LocalPaths {
     pub(super) fn icon() -> &'static str { "defaults/images/chars/" }
@@ -25,10 +25,10 @@ impl LocalPaths {
 }
 
 pub(super) fn build_url(path: &str) -> String {
-    // Use url::Url::join for proper path joining and percent-encoding
+    // Use url::Url::join so paths join and percent-encode correctly
     match url::Url::parse(AAONLINE_BASE) {
         Ok(base) => {
-            // Ensure base has trailing slash for proper joining
+            // Make sure the base ends in a slash so joining works
             let base_str = if base.as_str().ends_with('/') {
                 base.to_string()
             } else {
@@ -43,7 +43,7 @@ pub(super) fn build_url(path: &str) -> String {
     }
 }
 
-/// Add an asset with a local_path (for internal assets) or empty local_path (for external).
+/// Add an asset, with a `local_path` for internal assets or an empty one for external assets.
 pub(super) fn add_asset(
     assets: &mut Vec<AssetRef>,
     seen: &mut HashSet<String>,
@@ -56,9 +56,9 @@ pub(super) fn add_asset(
         return;
     }
     if seen.contains(&url) {
-        // Upgrade: if existing entry is external (no local_path) but this one has a default path,
-        // update the existing entry so the file gets saved to the correct default location.
-        // Same URL = same bytes, so using the default path avoids file duplication.
+        // Upgrade: when the existing entry is external (empty local_path) and this one has
+        // a default path, update the existing entry so the file lands in the default location.
+        // The same URL means the same bytes, so the default path avoids a duplicate file.
         if !local_path.is_empty() {
             if let Some(existing) = assets.iter_mut().find(|a| a.url == url && a.local_path.is_empty()) {
                 existing.local_path = local_path;
@@ -76,9 +76,9 @@ pub(super) fn add_asset(
     });
 }
 
-/// Add a non-external asset from AAO's library.
-/// `server_dir` = the AAO server path (for building download URL).
-/// `local_dir` = the offline bridge.js cfg path (for local save path).
+/// Add an internal asset from AAO's library.
+/// `server_dir` is the AAO server path used to build the download URL.
+/// `local_dir` is the offline bridge.js cfg path used for the local save path.
 pub(super) fn add_internal(
     assets: &mut Vec<AssetRef>,
     seen: &mut HashSet<String>,
@@ -101,13 +101,13 @@ pub(super) fn add_internal(
     let url = build_url(&format!("{}{}", server_dir, filename));
     let local_path = sanitize_path(&format!("{}{}", local_dir, filename));
     if local_path.starts_with("..") {
-        return; // Reject paths that escape the sandbox after normalization
+        return; // Normalization produced a path that escapes the sandbox
     }
     add_asset(assets, seen, url, asset_type, is_default, local_path);
 }
 
-/// Add an external asset (full URL or relative path).
-/// External assets have no local_path -- they get hashed filenames.
+/// Add an external asset given a full URL or a relative path.
+/// External assets carry no local_path, so they get hashed filenames.
 pub(super) fn add_external(
     assets: &mut Vec<AssetRef>,
     seen: &mut HashSet<String>,
@@ -135,15 +135,15 @@ pub(super) fn is_external(val: &serde_json::Value) -> bool {
 mod tests {
     use super::*;
 
-    /// Regression guard: the offline cfg in engine/bridge.js must stay in
-    /// lockstep with Rust-side LocalPaths. If this test fails, update BOTH
-    /// sides — never just the test.
+    /// Regression guard: the offline cfg in engine/bridge.js has to stay in
+    /// lockstep with LocalPaths on the Rust side. If this test fails, update BOTH
+    /// sides, never just the test.
     #[test]
     fn test_bridge_js_cfg_matches_local_paths() {
         let manifest_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let bridge = manifest_dir.parent().unwrap().join("engine").join("bridge.js");
         if !bridge.exists() {
-            return; // Skip if engine dir doesn't exist (CI)
+            return; // Skip when the engine dir is missing (CI)
         }
         let text = std::fs::read_to_string(&bridge).unwrap();
         let cfg = crate::downloader::case_fetcher::parse_bridge_js_response(&text)
