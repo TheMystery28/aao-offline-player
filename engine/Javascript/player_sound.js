@@ -87,20 +87,33 @@ Modules.load(new Object({
 			// Register every music file with lazy loading so it streams on demand.
 			// The visibilitychange handler above suspends and resumes AudioContext
 			// to avoid the Android "Broken pipe" crash across background/foreground transitions.
-			for(let i = 1; i < trial_data.music.length; i++)
+			const musicList = trial_data.music || [];
+			for(let i = 1; i < musicList.length; i++)
 			{
+				let music = musicList[i];
+				if(!music) continue;
+				let music_id = 'music_' + music.id;
+				if(SoundHowler.getSoundById(music_id)) continue;
+
+				let rawUrl = getMusicUrl(music);
+				let url = _audioUrl(rawUrl);
 				sounds_loading.addOne();
-				let url = _audioUrl(getMusicUrl(trial_data.music[i]));
-				let music_id = 'music_' + trial_data.music[i].id;
-				let howl = SoundHowler.registerSound(music_id, {
-					url: url,
-					html5: true,
-					preload: false,
-					loop: {
-						start: trial_data.music[i].loop_start
-					},
-					volume: trial_data.music[i].volume
-				});
+
+				let howl;
+				try {
+					howl = SoundHowler.registerSound(music_id, {
+						url: url,
+						html5: true,
+						preload: false,
+						loop: {
+							start: music.loop_start
+						},
+						volume: music.volume
+					});
+				} catch(e) {
+					sounds_loading.failedOne(`Music ID #${music.id}: ${url}`);
+					continue;
+				}
 
 				// Surface Howler play errors in Android Logcat.
 				// Howler v2.2.4 swallows rejected play() Promises without a message;
@@ -110,28 +123,43 @@ Modules.load(new Object({
 					console.error('[SOUND] playerror on ' + music_id + ' | state: ' + howl.state() + ' | sound ' + id + ' | ' + msg);
 				});
 
-				sounds_loading.loadedOne();
+				let failureLabel = `Music ID #${music.id}: ${url}`;
+				verifyAudioAsset(rawUrl, url,
+					function() { sounds_loading.loadedOne(); },
+					function() { sounds_loading.failedOne(failureLabel); }
+				);
 			}
 			
 			// Preload every sound file
-			for(let i = 1; i < trial_data.sounds.length; i++)
+			const soundList = trial_data.sounds || [];
+			for(let i = 1; i < soundList.length; i++)
 			{
+				let sound = soundList[i];
+				if(!sound) continue;
+				let sound_id = 'sound_' + sound.id;
+				if(SoundHowler.getSoundById(sound_id)) continue;
+
+				let url = _audioUrl(getSoundUrl(sound));
+				let failureLabel = `Sound ID #${sound.id}: ${url}`;
 				sounds_loading.addOne();
-				let url = _audioUrl(getSoundUrl(trial_data.sounds[i]))
-				var sound_id = 'sound_' + trial_data.sounds[i].id;
-				SoundHowler.registerSound(sound_id, {
-					url: url,
-					onload: sounds_loading.loadedOne,
-					onloaderror: sounds_loading.failedOne.bind(sounds_loading, `Sound ID #${trial_data.sounds[i].id}: ${url}`),
-					volume: trial_data.sounds[i].volume
-				});
+				try {
+					SoundHowler.registerSound(sound_id, {
+						url: url,
+						onload: sounds_loading.loadedOne,
+						onloaderror: sounds_loading.failedOne.bind(sounds_loading, failureLabel),
+						volume: sound.volume
+					});
+				} catch(e) {
+					sounds_loading.failedOne(failureLabel);
+				}
 			}
 			
 			// Load only voices that frames or profiles actually use
 			var usedVoices = {};
-			for(var fi = 1; fi < trial_data.frames.length; fi++)
+			const trialFrames = trial_data.frames || [];
+			for(var fi = 1; fi < trialFrames.length; fi++)
 			{
-				var f = trial_data.frames[fi];
+				var f = trialFrames[fi];
 				if(!f) continue;
 				// Explicit voice override (anything except VOICE_AUTO=-4)
 				if(f.speaker_voice && f.speaker_voice < 0 && f.speaker_voice !== -4)
@@ -140,9 +168,10 @@ Modules.load(new Object({
 				}
 			}
 			// Also check profile default voices, used when a frame has VOICE_AUTO
-			for(var pi = 1; pi < trial_data.profiles.length; pi++)
+			const trialProfiles = trial_data.profiles || [];
+			for(var pi = 1; pi < trialProfiles.length; pi++)
 			{
-				var p = trial_data.profiles[pi];
+				var p = trialProfiles[pi];
 				if(p && p.voice && p.voice < 0 && p.voice !== -4)
 				{
 					usedVoices[-p.voice] = true;
@@ -151,22 +180,103 @@ Modules.load(new Object({
 			for(let i = 1; i <= 3; i++)
 			{
 				if(!usedVoices[i]) continue;
-				sounds_loading.addOne();
-				let url = getVoiceUrls(-i).map(_audioUrl);
 				let voice_id = 'voice_-' + i;
-				SoundHowler.registerSound(voice_id, {
-					urls: url,
-					loop: false,
-					onload: sounds_loading.loadedOne,
-					onloaderror: sounds_loading.failedOne.bind(sounds_loading, `Voice ID #${i}: ${url}`),
-					volume: 70
-				});
+				if(SoundHowler.getSoundById(voice_id)) continue;
+
+				let url = getVoiceUrls(-i).map(_audioUrl);
+				let failureLabel = `Voice ID #${i}: ${url}`;
+				sounds_loading.addOne();
+				try {
+					SoundHowler.registerSound(voice_id, {
+						urls: url,
+						loop: false,
+						onload: sounds_loading.loadedOne,
+						onloaderror: sounds_loading.failedOne.bind(sounds_loading, failureLabel),
+						volume: 70
+					});
+				} catch(e) {
+					sounds_loading.failedOne(failureLabel);
+				}
 			}
 		}
 	}
 }));
 
 // Module internals
+function verifyAudioAsset(originalUrl, requestUrl, onLoaded, onFailed)
+{
+	var settled = false;
+	var cleanup = null;
+
+	function finish(ok)
+	{
+		if(settled) return;
+		settled = true;
+		if(cleanup) {
+			cleanup();
+			cleanup = null;
+		}
+		if(ok) onLoaded();
+		else onFailed();
+	}
+
+	if(!originalUrl || !requestUrl)
+	{
+		finish(false);
+		return;
+	}
+
+	var isLocal = originalUrl.indexOf('//') !== 0 && !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(originalUrl);
+	if(isLocal)
+	{
+		var xhr = new XMLHttpRequest();
+		var xhrTimeout = window.setTimeout(function() {
+			try { xhr.abort(); } catch(e) {}
+			finish(false);
+		}, 15000);
+		cleanup = function() {
+			window.clearTimeout(xhrTimeout);
+		};
+		xhr.onload = function() {
+			finish(xhr.status >= 200 && xhr.status < 300);
+		};
+		xhr.onerror = function() { finish(false); };
+		xhr.onabort = function() { finish(false); };
+		xhr.ontimeout = function() { finish(false); };
+		try {
+			xhr.open('GET', requestUrl, true);
+			xhr.setRequestHeader('Range', 'bytes=0-0');
+			xhr.send();
+		} catch(e) {
+			finish(false);
+		}
+		return;
+	}
+
+	var audio = new Audio();
+	var audioTimeout = window.setTimeout(function() {
+		finish(false);
+	}, 15000);
+	cleanup = function() {
+		window.clearTimeout(audioTimeout);
+		audio.onloadedmetadata = null;
+		audio.onerror = null;
+		try {
+			audio.removeAttribute('src');
+			audio.load();
+		} catch(e) {}
+	};
+	audio.onloadedmetadata = function() { finish(true); };
+	audio.onerror = function() { finish(false); };
+	audio.preload = 'metadata';
+	try {
+		audio.src = requestUrl;
+		audio.load();
+	} catch(e) {
+		finish(false);
+	}
+}
+
 var current_music_id;
 var _musicPositionCache = 0;
 var _musicPositionRAF = null;

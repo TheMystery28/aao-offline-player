@@ -212,26 +212,31 @@ function player_init()
 		window.focus();
 
 		// When save_data is in the URL (from the Continue button), click Start
-		// automatically after all loading bars complete so the save loads without interaction.
+		// automatically after all loading bars settle so the save loads without interaction.
 		if('save_data' in _GET)
 		{
-			var barsExpected = 0;
-			var barsDone = 0;
 			var bars = document.querySelectorAll('#screen-loading .loading-bar');
-			barsExpected = bars.length;
-			function checkAutoStart() {
-				barsDone++;
-				if(barsDone >= barsExpected) {
-					button_start.click();
+			var autoStarted = false;
+			function allBarsSettled() {
+				for(var bi = 0; bi < bars.length; bi++) {
+					if(typeof bars[bi].isComplete !== 'function' || !bars[bi].isComplete()) {
+						return false;
+					}
 				}
+				return true;
 			}
-			if(barsExpected === 0) {
-				// No loading bars: click Start now
+			function checkAutoStart() {
+				if(autoStarted || !allBarsSettled()) return;
+				autoStarted = true;
 				button_start.click();
+			}
+			if(bars.length === 0) {
+				checkAutoStart();
 			} else {
 				for(var bi = 0; bi < bars.length; bi++) {
 					registerEventHandler(bars[bi], 'loadComplete', checkAutoStart, false);
 				}
+				checkAutoStart();
 			}
 		}
 	}

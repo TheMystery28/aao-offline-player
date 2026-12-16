@@ -28,10 +28,15 @@ Modules.load(new Object({
 			var usedDefaultSprites = {}; // Maps "profileId:spriteAbsId" to true
 			var usedDefaultPlaces = {}; // Maps placeId to true
 			var usedVoiceIds = {}; // Maps voiceAbsId to true
+			var trialFrames = trial_data.frames || [];
+			var trialProfiles = trial_data.profiles || [];
+			var trialEvidence = trial_data.evidence || [];
+			var trialPlaces = trial_data.places || [];
+			var trialPopups = trial_data.popups || [];
 
-			for(var i = 1; i < trial_data.frames.length; i++)
+			for(var i = 1; i < trialFrames.length; i++)
 			{
-				var frame = trial_data.frames[i];
+				var frame = trialFrames[i];
 				if(!frame) continue;
 
 				// Characters using default sprites (negative sprite_id)
@@ -76,9 +81,9 @@ Modules.load(new Object({
 			}
 
 			// Collect profile voices, which VOICE_AUTO frames use
-			for(var i = 1; i < trial_data.profiles.length; i++)
+			for(var i = 1; i < trialProfiles.length; i++)
 			{
-				var p = trial_data.profiles[i];
+				var p = trialProfiles[i];
 				if(p && p.voice && p.voice < 0 && p.voice !== -4)
 				{
 					usedVoiceIds[-p.voice] = true;
@@ -86,37 +91,44 @@ Modules.load(new Object({
 			}
 
 			// Preload every evidence icon
-			for(var i = 1; i < trial_data.evidence.length; i++)
+			for(var i = 1; i < trialEvidence.length; i++)
 			{
-				preloadImage(getEvidenceIconUrl(trial_data.evidence[i]), `Evidence icon #${trial_data.evidence[i].id}`);
+				var evidence = trialEvidence[i];
+				if(!evidence) continue;
+				preloadImage(getEvidenceIconUrl(evidence), `Evidence icon #${evidence.id}`);
 			}
 
 			// Preload every profile image
-			for(var i = 1; i < trial_data.profiles.length; i++)
+			for(var i = 1; i < trialProfiles.length; i++)
 			{
-				var profile = trial_data.profiles[i];
+				var profile = trialProfiles[i];
+				if(!profile) continue;
 				preloadImage(getProfileIconUrl(profile), `Profile icon ID #${profile.id}`); // Profile icon image
 
-				for(var j = 0; j < profile.custom_sprites.length; j++) // Custom sprite files
+				var customSprites = profile.custom_sprites || [];
+				for(var j = 0; j < customSprites.length; j++) // Custom sprite files
 				{
-					let imgOriginInfo = `Character ID #${profile.id}, pose "${profile.custom_sprites[j].name}"`;
+					var customSprite = customSprites[j];
+					if(!customSprite) continue;
+					let imgOriginInfo = `Character ID #${profile.id}, pose "${customSprite.name}"`;
 
-					if(profile.custom_sprites[j].talking)
+					if(customSprite.talking)
 					{
-						preloadImage(profile.custom_sprites[j].talking, `${imgOriginInfo} talking`);
+						preloadImage(customSprite.talking, `${imgOriginInfo} talking`);
 					}
-					if(profile.custom_sprites[j].still)
+					if(customSprite.still)
 					{
-						preloadImage(profile.custom_sprites[j].still, `${imgOriginInfo} still`);
+						preloadImage(customSprite.still, `${imgOriginInfo} still`);
 					}
-					if(profile.custom_sprites[j].startup)
+					if(customSprite.startup)
 					{
-						preloadImage(profile.custom_sprites[j].startup, `${imgOriginInfo} startup`);
+						preloadImage(customSprite.startup, `${imgOriginInfo} startup`);
 					}
 				}
 
 				// Only preload default sprites that frames actually use
-				for(var j = 1; j <= default_profiles_nb[profile.base]; j++)
+				var defaultSpriteCount = default_profiles_nb[profile.base] || 0;
+				for(var j = 1; j <= defaultSpriteCount; j++)
 				{
 					if(!usedDefaultSprites[profile.id + ':' + j]) continue;
 
@@ -132,24 +144,29 @@ Modules.load(new Object({
 			}
 
 			// Preload every place image
-			for(var i = 1; i < trial_data.places.length; i++) // Custom places only
+			for(var i = 1; i < trialPlaces.length; i++) // Custom places only
 			{
-				preloadPlaceImages(trial_data.places[i], `Custom place ID #${trial_data.places[i].id}`);
+				var place = trialPlaces[i];
+				if(!place) continue;
+				preloadPlaceImages(place, `Custom place ID #${place.id}`);
 			}
 
 			// Only preload default places that frames actually use
 			for(var i in default_places)
 			{
-				if(usedDefaultPlaces[default_places[i].id])
+				var defaultPlace = default_places[i];
+				if(defaultPlace && usedDefaultPlaces[defaultPlace.id])
 				{
-					preloadPlaceImages(default_places[i], `Default place ID #${default_places[i].id}`);
+					preloadPlaceImages(defaultPlace, `Default place ID #${defaultPlace.id}`);
 				}
 			}
 
 			// Preload every popup image
-			for(var i = 1; i < trial_data.popups.length; i++) // Custom popups
+			for(var i = 1; i < trialPopups.length; i++) // Custom popups
 			{
-				preloadImage(getPopupUrl(trial_data.popups[i]), `Popup image ID #${trial_data.popups[i].id}`);
+				var popup = trialPopups[i];
+				if(!popup || !popup.path) continue;
+				preloadImage(getPopupUrl(popup), `Popup image ID #${popup.id}`);
 			}
 		}
 	}
@@ -157,12 +174,10 @@ Modules.load(new Object({
 
 // Module internals
 var images_loading;
-var nb_images_to_load = 0;
-var nb_images_loaded = 0;
-var nb_images_failed = 0;
 
 function preloadImage(uri, imgOriginInfo)
 {
+	if (!uri) return;
 	images_loading.addOne();
 
 	var img = new Image();
@@ -176,20 +191,39 @@ function preloadImage(uri, imgOriginInfo)
 
 function preloadPlaceImages(place, imgOriginInfo)
 {
-	var background = getObjectDescriptor(place.background, 'bg_subdir');
-	if(background.uri) // Preload the place background when it's a picture
+	if (!place) return;
+
+	if (place.background && place.background.image)
 	{
-		preloadImage(background.uri, `${imgOriginInfo}'s background`);
+		var background = getObjectDescriptor(place.background, 'bg_subdir');
+		if (background.uri)
+		{
+			preloadImage(background.uri, `${imgOriginInfo}'s background`);
+		}
 	}
 
-	for(var j = 0; j < place.background_objects.length; j++) // Background object images
+	var backgroundObjects = place.background_objects || [];
+	for(var j = 0; j < backgroundObjects.length; j++) // Background object images
 	{
-		preloadImage(getObjectDescriptor(place.background_objects[j]).uri, `${imgOriginInfo}, Background object #${place.background_objects[j].id}`);
+		var backgroundObject = backgroundObjects[j];
+		if (!backgroundObject || !backgroundObject.image) continue;
+		var backgroundObjectDesc = getObjectDescriptor(backgroundObject);
+		if (backgroundObjectDesc.uri)
+		{
+			preloadImage(backgroundObjectDesc.uri, `${imgOriginInfo}, Background object #${backgroundObject.id}`);
+		}
 	}
 
-	for(var j = 0; j < place.foreground_objects.length; j++) // Foreground object images
+	var foregroundObjects = place.foreground_objects || [];
+	for(var j = 0; j < foregroundObjects.length; j++) // Foreground object images
 	{
-		preloadImage(getObjectDescriptor(place.foreground_objects[j]).uri, `${imgOriginInfo}, Foreground object #${place.foreground_objects[j].id}`);
+		var foregroundObject = foregroundObjects[j];
+		if (!foregroundObject || !foregroundObject.image) continue;
+		var foregroundObjectDesc = getObjectDescriptor(foregroundObject);
+		if (foregroundObjectDesc.uri)
+		{
+			preloadImage(foregroundObjectDesc.uri, `${imgOriginInfo}, Foreground object #${foregroundObject.id}`);
+		}
 	}
 }
 
