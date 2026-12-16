@@ -1,7 +1,7 @@
 import { formatBytes, escapeHtml, showUpdateModal, showConfirmModal, groupCasesBySequence } from './helpers.js';
 import { buildSequenceGroupCore } from './collections/rendering.js';
 import { debugLog } from './debug.js';
-import { showInspectScopeModal, switchInspectTab } from './inspectModal.js';
+import { showInspectScopeModal, switchInspectTab, closeInspectLightbox, isInspectLightboxOpen } from './inspectModal.js';
 export { switchInspectTab };
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -565,17 +565,25 @@ export function initLibrary(ctx) {
 
     // Close the modal from its button.
     closeBtn.addEventListener('click', function () {
+      closeInspectLightbox();
       modal.classList.add('hidden');
     });
 
     // Close the modal when the backdrop is clicked.
     modal.addEventListener('click', function (e) {
-      if (e.target === modal) modal.classList.add('hidden');
+      if (e.target === modal) {
+        closeInspectLightbox();
+        modal.classList.add('hidden');
+      }
     });
 
-    // Close the modal with Escape.
+    // Close the modal with Escape; a fullscreen image closes first.
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && !modal.classList.contains('hidden')) {
+        if (isInspectLightboxOpen()) {
+          closeInspectLightbox();
+          return;
+        }
         modal.classList.add('hidden');
       }
     });

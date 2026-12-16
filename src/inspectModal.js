@@ -1,7 +1,69 @@
-import { buildInspectData } from './inspectModel.js';
-import { applySpoilerBlur } from './helpers.js';
+import { buildInspectData, inspectImageClickAction } from './inspectModel.js';
+import { applySpoilerBlur, removeSpoilerBlur } from './helpers.js';
 
 let inspectRequestId = 0;
+let inspectLightboxTrigger = null;
+let inspectLightboxBound = false;
+
+export function isInspectLightboxOpen() {
+  const box = document.getElementById('inspect-lightbox');
+  return !!(box && !box.classList.contains('hidden'));
+}
+
+export function closeInspectLightbox() {
+  const box = document.getElementById('inspect-lightbox');
+  if (!box || box.classList.contains('hidden')) return;
+  box.classList.add('hidden');
+  const trigger = inspectLightboxTrigger;
+  inspectLightboxTrigger = null;
+  if (trigger && document.contains(trigger) && typeof trigger.focus === 'function') {
+    trigger.focus();
+  }
+}
+
+function bindInspectLightbox() {
+  if (inspectLightboxBound) return;
+  inspectLightboxBound = true;
+  const box = document.getElementById('inspect-lightbox');
+  const closeBtn = document.getElementById('inspect-lightbox-close');
+  if (closeBtn) closeBtn.addEventListener('click', closeInspectLightbox);
+  if (box) {
+    box.addEventListener('click', function (e) {
+      if (e.target === box) closeInspectLightbox();
+    });
+  }
+  document.addEventListener('keydown', function (e) {
+    if (!isInspectLightboxOpen()) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeInspectLightbox();
+      return;
+    }
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      if (closeBtn) closeBtn.focus();
+    }
+  });
+}
+
+function openInspectLightbox(trigger, img, caption) {
+  const box = document.getElementById('inspect-lightbox');
+  const image = document.getElementById('inspect-lightbox-image');
+  const captionEl = document.getElementById('inspect-lightbox-caption');
+  if (!box || !image) return;
+  bindInspectLightbox();
+  inspectLightboxTrigger = trigger;
+  image.src = img.url;
+  image.alt = img.name;
+  if (captionEl) captionEl.textContent = caption;
+  box.classList.remove('hidden');
+  const closeBtn = document.getElementById('inspect-lightbox-close');
+  if (closeBtn) closeBtn.focus();
+}
+
+function imageCaption(img, showCases) {
+  return img.name + (showCases && img.caseTitles.length ? ' \u2014 ' + img.caseTitles.join(', ') : '');
+}
 
 export function switchInspectTab(name) {
   const tabs = ['images', 'audio', 'failed'];
@@ -54,12 +116,29 @@ function renderInspectData(data, showCases) {
     } else {
       data.images.forEach(function (img) {
         const el = document.createElement('img');
+        const caption = imageCaption(img, showCases);
         el.className = 'inspect-image-item';
         el.src = img.url;
         el.alt = img.name;
-        el.title = img.name + (showCases && img.caseTitles.length ? ' \u2014 ' + img.caseTitles.join(', ') : '');
+        el.title = caption;
         el.loading = 'lazy';
+        el.tabIndex = 0;
+        el.setAttribute('role', 'button');
+        el.setAttribute('aria-label', 'View ' + caption);
         applySpoilerBlur(el);
+        el.addEventListener('click', function () {
+          if (inspectImageClickAction(el.classList.contains('spoiler-blur')) === 'reveal') {
+            removeSpoilerBlur(el);
+            return;
+          }
+          openInspectLightbox(el, img, caption);
+        });
+        el.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            el.click();
+          }
+        });
         imgGrid.appendChild(el);
       });
     }
@@ -131,6 +210,7 @@ function renderInspectData(data, showCases) {
 }
 
 export async function showInspectScopeModal(ctx, scope) {
+  closeInspectLightbox();
   const requestId = ++inspectRequestId;
   const cases = dedupeScopeCases(scope && scope.cases);
   const title = (scope && scope.title) || (cases[0] && cases[0].title) || 'Assets';

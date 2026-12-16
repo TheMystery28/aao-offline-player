@@ -4,6 +4,7 @@ import {
   buildInspectData,
   normalizeRuntimeFailure,
   getAssetKind,
+  inspectImageClickAction,
   localPathFromServerPath,
   serverPathForLocal
 } from '../src/inspectModel.js';
@@ -75,6 +76,11 @@ test('does not repeat a local path as both the URL and the error detail', () => 
   assert.equal(data.failed.length, 1);
   assert.equal(data.failed[0].url, 'defaults/music/track.mp3');
   assert.equal(data.failed[0].error, 'File missing from disk');
+});
+
+test('first click reveals blurred Inspect images and second opens fullscreen', () => {
+  assert.equal(inspectImageClickAction(true), 'reveal');
+  assert.equal(inspectImageClickAction(false), 'open');
 });
 
 test('aggregates unique assets across cases and attaches case titles', () => {

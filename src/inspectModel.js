@@ -1,6 +1,10 @@
 const IMAGE_EXTS = ['gif', 'png', 'jpg', 'jpeg', 'webp', 'bmp', 'svg'];
 const AUDIO_EXTS = ['mp3', 'ogg', 'oga', 'wav', 'opus', 'aac', 'm4a', 'flac', 'mid', 'midi'];
 
+export function inspectImageClickAction(isBlurred) {
+  return isBlurred ? 'reveal' : 'open';
+}
+
 export function getAssetKind(path) {
   const clean = String(path || '').split('?')[0].split('#')[0];
   const ext = (clean.split('.').pop() || '').toLowerCase();
