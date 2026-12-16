@@ -10,6 +10,35 @@ Modules.load(new Object({
 	dependencies : ['engine_events', 'trial', 'frame_data', 'sound-howler', 'loading_bar', 'language'],
 	init : function()
 	{
+		// Pause playback while the app is hidden or loses focus, and resume
+		// only the music that was playing before. HTML5 Audio is not stopped
+		// by suspending the AudioContext, so music must be paused explicitly.
+		document.addEventListener('visibilitychange', function() {
+			if (document.hidden) {
+				_suspendAudioForApp();
+			} else {
+				_resumeAudioForApp();
+			}
+		});
+		window.addEventListener('blur', function() {
+			_suspendAudioForApp();
+		});
+		window.addEventListener('focus', function() {
+			if (document.hidden) return;
+			if (_resumeAudioForApp()) return;
+			if (_appAudioSuspended) return;
+			// Recover music that died while the app was in the foreground.
+			if(current_music_id && current_music_id != MUSIC_STOP)
+			{
+				var howl = SoundHowler.getSoundById('music_' + current_music_id);
+				if(howl && !howl.playing() && !howl._playLock)
+				{
+					console.warn('[SOUND] Recovery triggered by window focus');
+					_recoverMusic();
+				}
+			}
+		});
+
 		if(trial_data)
 		{
 			// When there is data to preload...
@@ -35,38 +64,6 @@ Modules.load(new Object({
 				document.addEventListener('click', resumeAudio, true);
 				document.addEventListener('touchstart', resumeAudio, true);
 			}
-
-			// Suspend and resume audio as the app moves to the background and back.
-			// On Android, the OS cleans up audio socket connections while the app is backgrounded.
-			// If Chromium's renderer writes to the dead socket on resume, it
-			// crashes with "ASR: No room in socket buffer: Broken pipe",
-			// killing the whole iframe renderer process.
-			// The fix is to suspend the AudioContext before backgrounding so nothing writes
-			// to the socket, then resume it when the app returns.
-			document.addEventListener('visibilitychange', function() {
-				if (typeof Howler === 'undefined' || !Howler.ctx) return;
-				if (document.hidden) {
-					Howler.ctx.suspend();
-				} else {
-					Howler.ctx.resume();
-				}
-			});
-
-			// Recover immediately when the app regains focus. Android often kills
-			// the <audio> hardware context on any switch away. The heartbeat would
-			// catch this eventually, but handling 'focus' recovers at once in the
-			// most common Android audio failure case.
-			window.addEventListener('focus', function() {
-				if(current_music_id && current_music_id != MUSIC_STOP)
-				{
-					var howl = SoundHowler.getSoundById('music_' + current_music_id);
-					if(howl && !howl.playing() && !howl._playLock)
-					{
-						console.warn('[SOUND] Recovery triggered by window focus');
-						_recoverMusic();
-					}
-				}
-			});
 
 			// On Android, audio has to load from the real localhost HTTP server
 			// rather than the custom aao:// protocol, because Chromium's shouldInterceptRequest
@@ -285,6 +282,69 @@ var _musicPositionCache = 0;
 var _musicPositionRAF = null;
 var _musicDeadFrames = 0;
 var _recoveryAttempts = 0;
+var _appAudioSuspended = false;
+var _resumeMusicAfterSuspend = false;
+
+function _pauseHowlForApp(howl)
+{
+	if(!howl) return;
+	if(howl._playLock)
+	{
+		howl.once('play', function() {
+			if(_appAudioSuspended && howl.playing()) howl.pause();
+		});
+		return;
+	}
+	howl.pause();
+}
+
+function _suspendAudioForApp()
+{
+	if(_appAudioSuspended) return;
+	_appAudioSuspended = true;
+	var musicHowl = null;
+	if(current_music_id && current_music_id != MUSIC_STOP)
+	{
+		musicHowl = SoundHowler.getSoundById('music_' + current_music_id);
+	}
+	_resumeMusicAfterSuspend = !!(musicHowl && musicHowl.playing());
+	if(_resumeMusicAfterSuspend) _pauseHowlForApp(musicHowl);
+	stopNonMusicSounds();
+	// On Android the OS closes audio sockets for a backgrounded app. Suspend
+	// the AudioContext so Chromium does not write to a dead socket on return.
+	if(typeof Howler !== 'undefined' && Howler.ctx && Howler.ctx.state === 'running')
+	{
+		try {
+			var suspendResult = Howler.ctx.suspend();
+			if(suspendResult && typeof suspendResult.catch === 'function') suspendResult.catch(function(){});
+		} catch(e) {}
+	}
+}
+
+function _resumeAudioForApp()
+{
+	var wasSuspended = _appAudioSuspended;
+	_appAudioSuspended = false;
+	if(typeof Howler !== 'undefined' && Howler.ctx && Howler.ctx.state === 'suspended')
+	{
+		try {
+			var resumeResult = Howler.ctx.resume();
+			if(resumeResult && typeof resumeResult.catch === 'function') resumeResult.catch(function(){});
+		} catch(e) {}
+	}
+	if(!wasSuspended) return false;
+	var shouldResume = _resumeMusicAfterSuspend;
+	_resumeMusicAfterSuspend = false;
+	if(shouldResume && current_music_id && current_music_id != MUSIC_STOP)
+	{
+		var musicHowl = SoundHowler.getSoundById('music_' + current_music_id);
+		if(musicHowl && !musicHowl.playing())
+		{
+			SoundHowler.playSound('music_' + current_music_id);
+		}
+	}
+	return true;
+}
 
 // Heartbeat: cache the music position on each animation frame while playing
 // and detect silently dead audio on Android so it can recover automatically.
@@ -497,7 +557,15 @@ function stopNonMusicSounds()
 		var sid = SoundHowler.registeredSounds[i].id;
 		if(sid.indexOf('music_') !== 0)
 		{
-			SoundHowler.registeredSounds[i].howl.stop();
+			let howl = SoundHowler.registeredSounds[i].howl;
+			if(howl._playLock)
+			{
+				howl.once('play', function() { howl.stop(); });
+			}
+			else
+			{
+				howl.stop();
+			}
 		}
 	}
 }

@@ -191,6 +191,7 @@
 		['Sound Loop Mechanism', typeof testSoundLoopMechanism === 'function' ? testSoundLoopMechanism : null],
 		['Sound Loop Controlled Start', typeof testSoundLoopControlledStart === 'function' ? testSoundLoopControlledStart : null],
 		['Sound Liveness Recovery', typeof testSoundLivenessRecovery === 'function' ? testSoundLivenessRecovery : null],
+		['Sound Background Pause', typeof testSoundBackgroundPauses === 'function' ? testSoundBackgroundPauses : null],
 			['Display', typeof testDisplay === 'function' ? testDisplay : null],
 			['Expression Engine', typeof testExpressionEngine === 'function' ? testExpressionEngine : null],
 			['Language', typeof testLanguage === 'function' ? testLanguage : null],
