@@ -111,3 +111,83 @@ function testSaveIdbRefreshDoesNotThrow() {
 	try { refreshSavesList(); } catch(e) { threw = true; }
 	TestHarness.assert(!threw, 'refreshSavesList does not throw synchronously');
 }
+
+function testSaveIdbRefreshWithoutTrialReportsNoError() {
+	TestHarness.suite('Save IDB: refreshSavesList Without Trial');
+
+	var container = document.getElementById('player_saves');
+	if (!container) {
+		TestHarness.assert(true, 'Skipped: #player_saves not in DOM');
+		return Promise.resolve();
+	}
+
+	var previousTrialInformation = (typeof trial_information === 'undefined') ? undefined : trial_information;
+	var previousHtml = container.innerHTML;
+	trial_information = undefined;
+
+	return new Promise(function(resolve) {
+		var errors = [];
+		function onError(event) {
+			errors.push(event.error || event.message || 'unknown error');
+		}
+		window.addEventListener('error', onError);
+
+		var threw = false;
+		try { refreshSavesList(); } catch (e) { threw = true; }
+		TestHarness.assert(!threw, 'refreshSavesList does not throw synchronously without trial information');
+
+		setTimeout(function() {
+			window.removeEventListener('error', onError);
+			trial_information = previousTrialInformation;
+			container.innerHTML = previousHtml;
+			TestHarness.assert(
+				errors.length === 0,
+				'refreshSavesList produces no uncaught async error without trial information (got ' + errors.length + ')'
+			);
+			resolve();
+		}, 500);
+	});
+}
+
+function testSaveIdbRefreshRendersControls() {
+	TestHarness.suite('Save IDB: refreshSavesList Renders Controls');
+
+	var container = document.getElementById('player_saves');
+	if (!container) {
+		TestHarness.assert(true, 'Skipped: #player_saves not in DOM');
+		return Promise.resolve();
+	}
+
+	var previousTrialInformation = (typeof trial_information === 'undefined') ? undefined : trial_information;
+	var previousHtml = container.innerHTML;
+	trial_information = { id: 987654, title: 'Refresh Test Case', author: 'Tester' };
+
+	return new Promise(function(resolve) {
+		var finished = false;
+		var started = Date.now();
+		function cleanup() {
+			trial_information = previousTrialInformation;
+			container.innerHTML = previousHtml;
+		}
+		function check() {
+			if (finished) return;
+			if (container.querySelector('.save_new')) {
+				finished = true;
+				TestHarness.assert(true, 'refreshSavesList renders the New save button when trial information is available');
+				cleanup();
+				resolve();
+				return;
+			}
+			if (Date.now() - started > 3000) {
+				finished = true;
+				TestHarness.assert(false, 'Timed out waiting for refreshSavesList to render the New save button');
+				cleanup();
+				resolve();
+				return;
+			}
+			setTimeout(check, 25);
+		}
+		refreshSavesList();
+		check();
+	});
+}

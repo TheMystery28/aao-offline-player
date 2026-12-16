@@ -236,6 +236,8 @@ function loadSaveString(save_string)
 
 function refreshSavesList()
 {
+	if (!trial_information) return;
+
 	var container = document.getElementById('player_saves');
 	var btnContainer = document.getElementById('player_saves_buttons');
 

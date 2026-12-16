@@ -176,6 +176,8 @@
 		['Save IDB: Guard Behaviors (anti-regression)', typeof testSaveIdbGuardBehaviors === 'function' ? testSaveIdbGuardBehaviors : null],
 		['Save IDB: Bridge Protocol (anti-regression)', typeof testSaveIdbBridgeProtocol === 'function' ? testSaveIdbBridgeProtocol : null],
 		['Save IDB: refreshSavesList Does Not Throw (anti-regression)', typeof testSaveIdbRefreshDoesNotThrow === 'function' ? testSaveIdbRefreshDoesNotThrow : null],
+		['Save IDB: refreshSavesList Without Trial', typeof testSaveIdbRefreshWithoutTrialReportsNoError === 'function' ? testSaveIdbRefreshWithoutTrialReportsNoError : null],
+		['Save IDB: refreshSavesList Renders Controls', typeof testSaveIdbRefreshRendersControls === 'function' ? testSaveIdbRefreshRendersControls : null],
 		['Save IDB: GameSavesDB Helper Exists (proving)', typeof testSaveIdbHelperExists === 'function' ? testSaveIdbHelperExists : null],
 		['Save IDB: player_save.js Uses IndexedDB (proving)', typeof testSaveIdbPlayerSaveUsesIdb === 'function' ? testSaveIdbPlayerSaveUsesIdb : null],
 		['Save IDB: localstorage_bridge.html Uses IndexedDB (proving)', typeof testSaveIdbBridgeUsesIdb === 'function' ? testSaveIdbBridgeUsesIdb : null],
