@@ -804,6 +804,14 @@ mod tests {
     /// Helper that sends a blocking HTTP GET to the test server.
     /// Gives back (status_code, headers as lowercase key-value pairs, body bytes).
     fn http_get(port: u16, path: &str) -> (u16, Vec<(String, String)>, Vec<u8>) {
+        http_request(port, path, None)
+    }
+
+    fn http_get_range(port: u16, path: &str, range: &str) -> (u16, Vec<(String, String)>, Vec<u8>) {
+        http_request(port, path, Some(range))
+    }
+
+    fn http_request(port: u16, path: &str, range: Option<&str>) -> (u16, Vec<(String, String)>, Vec<u8>) {
         use std::io::{Read, Write};
         use std::net::TcpStream;
         use std::time::Duration;
@@ -814,10 +822,14 @@ mod tests {
             .unwrap();
 
         // HTTP/1.0 makes the server close the connection after the response
-        let request = format!(
-            "GET {} HTTP/1.0\r\nHost: localhost:{}\r\n\r\n",
+        let mut request = format!(
+            "GET {} HTTP/1.0\r\nHost: localhost:{}\r\n",
             path, port
         );
+        if let Some(range) = range {
+            request.push_str(&format!("Range: {}\r\n", range));
+        }
+        request.push_str("\r\n");
         stream.write_all(request.as_bytes()).unwrap();
 
         let mut response = Vec::new();
@@ -899,6 +911,24 @@ mod tests {
         assert!(String::from_utf8_lossy(&body).contains("migration"));
         assert_eq!(get_header(&headers, "content-type"), Some("text/html; charset=utf-8"));
         assert_eq!(get_header(&headers, "access-control-allow-origin"), Some("*"));
+    }
+
+    #[test]
+    fn test_localhost_server_audio_range_for_seek() {
+        let dir = tempfile::tempdir().unwrap();
+        let music_dir = dir.path().join("defaults/music");
+        std::fs::create_dir_all(&music_dir).unwrap();
+        let audio: Vec<u8> = (0..200).map(|i| i as u8).collect();
+        std::fs::write(music_dir.join("song.mp3"), &audio).unwrap();
+        let ms = start_server(test_config(dir.path())).expect("test: failed to start server");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let (status, headers, body) = http_get_range(ms.port(), "/defaults/music/song.mp3", "bytes=10-19");
+        assert_eq!(status, 206);
+        assert_eq!(get_header(&headers, "accept-ranges"), Some("bytes"));
+        assert_eq!(get_header(&headers, "content-range"), Some("bytes 10-19/200"));
+        assert_eq!(get_header(&headers, "content-length"), Some("10"));
+        assert_eq!(get_header(&headers, "content-type"), Some("audio/mpeg"));
+        assert_eq!(body, audio[10..20]);
     }
 
     #[test]

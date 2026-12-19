@@ -149,13 +149,11 @@ pub fn run() {
                 fs::create_dir_all(&dir)
                     .map_err(|e| format!("Failed to create data directory: {}", e))?;
 
-                // First launch extracts bundled engine files from the APK.
-                // On Android, bundle.resources sit inside the APK, not on the filesystem.
-                // Tauri's fs plugin reads them and writes them into the writable dir.
-                if !dir.join("player.html").exists() {
-                    app_state::extract_engine_files(&dir)
-                        .map_err(|e| format!("Failed to extract engine files: {}", e))?;
-                }
+                // Extract the bundled engine on first launch and refresh it when
+                // the embedded engine version changes. Mobile bundle resources live
+                // inside the APK rather than on the filesystem.
+                app_state::ensure_engine_files(&dir)
+                    .map_err(|e| format!("Failed to extract engine files: {}", e))?;
 
                 // Both directory paths point to the same writable location on mobile
                 (dir.clone(), dir)

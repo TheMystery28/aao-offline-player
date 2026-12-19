@@ -55,6 +55,21 @@ pub(crate) struct AppPaths {
 /// Wraps `AppConfig` in a `Mutex` so any thread or command can modify it safely.
 pub(crate) struct MutableConfig(pub(crate) Mutex<config::AppConfig>);
 
+const ENGINE_VERSION_FILE: &str = ".engine_version";
+
+pub(crate) fn ensure_engine_files(dest: &std::path::Path) -> Result<(), crate::error::AppError> {
+    let version_path = dest.join(ENGINE_VERSION_FILE);
+    if let Ok(current) = std::fs::read_to_string(&version_path) {
+        if current.trim() == EMBEDDED_ENGINE_VERSION {
+            return Ok(());
+        }
+    }
+    extract_engine_files(dest)?;
+    std::fs::write(&version_path, EMBEDDED_ENGINE_VERSION)
+        .map_err(|e| format!("Failed to write engine version marker: {}", e))?;
+    Ok(())
+}
+
 /// Extract engine assets from the embedded binary data onto disk.
 ///
 /// Android's Asset Manager can be slow and sometimes corrupts binary files
@@ -84,4 +99,99 @@ pub(crate) fn extract_engine_files(dest: &std::path::Path) -> Result<(), crate::
 
     log::info!("Engine files extracted successfully");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ensure_engine_files_refreshes_stale_engine_and_preserves_runtime_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path();
+        std::fs::create_dir_all(dest.join("Javascript")).unwrap();
+        std::fs::write(dest.join("player.html"), "stale player").unwrap();
+        std::fs::write(dest.join("Javascript/sound-howler.js"), "stale sound").unwrap();
+        std::fs::write(dest.join(".engine_version"), "old-version").unwrap();
+        std::fs::create_dir_all(dest.join("case/42")).unwrap();
+        std::fs::write(dest.join("case/42/trial_data.json"), "{\"keep\":true}").unwrap();
+        std::fs::create_dir_all(dest.join("defaults/music")).unwrap();
+        std::fs::write(dest.join("defaults/music/song.mp3"), b"audio").unwrap();
+        std::fs::write(dest.join("config.json"), "{\"language\":\"en\"}").unwrap();
+
+        ensure_engine_files(dest).unwrap();
+
+        let embedded_player = EMBEDDED_ENGINE_FILES
+            .iter()
+            .find(|(name, _)| *name == "player.html")
+            .map(|(_, data)| *data)
+            .expect("embedded engine must include player.html");
+        let embedded_howler = EMBEDDED_ENGINE_FILES
+            .iter()
+            .find(|(name, _)| *name == "Javascript/sound-howler.js")
+            .map(|(_, data)| *data)
+            .expect("embedded engine must include sound-howler.js");
+
+        assert_eq!(std::fs::read(dest.join("player.html")).unwrap(), embedded_player);
+        assert_eq!(std::fs::read(dest.join("Javascript/sound-howler.js")).unwrap(), embedded_howler);
+        assert_eq!(
+            std::fs::read_to_string(dest.join(".engine_version")).unwrap(),
+            EMBEDDED_ENGINE_VERSION
+        );
+        assert_eq!(
+            std::fs::read_to_string(dest.join("case/42/trial_data.json")).unwrap(),
+            "{\"keep\":true}"
+        );
+        assert_eq!(std::fs::read(dest.join("defaults/music/song.mp3")).unwrap(), b"audio");
+        assert_eq!(
+            std::fs::read_to_string(dest.join("config.json")).unwrap(),
+            "{\"language\":\"en\"}"
+        );
+    }
+
+    #[test]
+    fn ensure_engine_files_refreshes_engine_without_version_marker() {
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path();
+        std::fs::create_dir_all(dest.join("Javascript")).unwrap();
+        std::fs::write(dest.join("player.html"), "stale player").unwrap();
+        std::fs::write(dest.join("Javascript/sound-howler.js"), "stale sound").unwrap();
+        std::fs::create_dir_all(dest.join("case/7")).unwrap();
+        std::fs::write(dest.join("case/7/trial_data.json"), "{}").unwrap();
+
+        ensure_engine_files(dest).unwrap();
+
+        let embedded_player = EMBEDDED_ENGINE_FILES
+            .iter()
+            .find(|(name, _)| *name == "player.html")
+            .map(|(_, data)| *data)
+            .expect("embedded engine must include player.html");
+        let embedded_howler = EMBEDDED_ENGINE_FILES
+            .iter()
+            .find(|(name, _)| *name == "Javascript/sound-howler.js")
+            .map(|(_, data)| *data)
+            .expect("embedded engine must include sound-howler.js");
+
+        assert_eq!(std::fs::read(dest.join("player.html")).unwrap(), embedded_player);
+        assert_eq!(std::fs::read(dest.join("Javascript/sound-howler.js")).unwrap(), embedded_howler);
+        assert_eq!(
+            std::fs::read_to_string(dest.join(".engine_version")).unwrap(),
+            EMBEDDED_ENGINE_VERSION
+        );
+        assert_eq!(std::fs::read_to_string(dest.join("case/7/trial_data.json")).unwrap(), "{}");
+    }
+
+    #[test]
+    fn ensure_engine_files_is_idempotent_for_current_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path();
+        ensure_engine_files(dest).unwrap();
+        let marker = std::fs::read_to_string(dest.join(".engine_version")).unwrap();
+        ensure_engine_files(dest).unwrap();
+        assert_eq!(marker, EMBEDDED_ENGINE_VERSION);
+        assert_eq!(
+            std::fs::read_to_string(dest.join(".engine_version")).unwrap(),
+            marker
+        );
+    }
 }

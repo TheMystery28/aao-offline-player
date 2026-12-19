@@ -24,9 +24,13 @@ fn generate_engine_embed() {
     if !engine_dir.exists() {
         // The engine dir may be missing in CI, so write empty files
         std::fs::write(out_path.join("engine_files.txt"), "").unwrap();
+        let version = engine_version(&[], &engine_dir);
         std::fs::write(
             out_path.join("engine_embed.rs"),
-            "pub static EMBEDDED_ENGINE_FILES: &[(&str, &[u8])] = &[];\n",
+            format!(
+                "pub static EMBEDDED_ENGINE_VERSION: &str = \"{}\";\npub static EMBEDDED_ENGINE_FILES: &[(&str, &[u8])] = &[];\n",
+                version
+            ),
         )
         .unwrap();
         return;
@@ -43,7 +47,12 @@ fn generate_engine_embed() {
     // The paths are absolute, taken from the engine directory, so include_bytes!
     // resolves them no matter where OUT_DIR sits.
     let engine_dir_str = engine_dir.to_str().unwrap().replace('\\', "/");
+    let version = engine_version(&files, &engine_dir);
     let mut rust_code = String::new();
+    rust_code.push_str(&format!(
+        "pub static EMBEDDED_ENGINE_VERSION: &str = \"{}\";\n",
+        version
+    ));
     rust_code.push_str("pub static EMBEDDED_ENGINE_FILES: &[(&str, &[u8])] = &[\n");
     for file in &files {
         rust_code.push_str(&format!(
@@ -64,6 +73,26 @@ fn generate_engine_embed() {
     println!("cargo:rerun-if-changed=../engine/CSS");
     println!("cargo:rerun-if-changed=../engine/Languages");
     println!("cargo:rerun-if-changed=../engine/img");
+}
+
+fn engine_version(files: &[String], engine_dir: &Path) -> String {
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for file in files {
+        for byte in file.as_bytes() {
+            hash ^= *byte as u64;
+            hash = hash.wrapping_mul(0x100000001b3);
+        }
+        hash ^= 0xff;
+        hash = hash.wrapping_mul(0x100000001b3);
+        let data = std::fs::read(engine_dir.join(file)).unwrap();
+        for byte in data {
+            hash ^= byte as u64;
+            hash = hash.wrapping_mul(0x100000001b3);
+        }
+        hash ^= 0xfe;
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    format!("{:016x}", hash)
 }
 
 /// Walk the engine tree recursively and collect file paths, skipping runtime data directories.
