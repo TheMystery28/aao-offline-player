@@ -178,3 +178,88 @@ function testSoundBackgroundPauses() {
 		})();
 	});
 }
+
+function testSoundBlurStableWhileSuspended() {
+	TestHarness.suite('Sound Background Blur Stability');
+	return new Promise(function(resolve) {
+		var musicId = 910000 + Math.floor(Math.random() * 99999);
+		var musicKey = 'music_' + musicId;
+		var audioUrl = makeBackgroundWavDataUrl(8000, 3);
+		var music = SoundHowler.registerSound(musicKey, {
+			url: audioUrl,
+			html5: true,
+			preload: false,
+			loop: { start: 1000 },
+			volume: 30
+		});
+		music.mute(true);
+		var oldTrialData = (typeof trial_data !== 'undefined') ? trial_data : null;
+
+		function musicPosition() {
+			var position = 0;
+			if (!music || !music._sounds) return position;
+			for (var i = 0; i < music._sounds.length; i++) {
+				var node = music._sounds[i]._node;
+				if (node && Number.isFinite(node.currentTime)) {
+					position = Math.max(position, node.currentTime);
+				}
+			}
+			return position;
+		}
+
+		function cleanup() {
+			try { stopMusic(); } catch (e) {}
+			try { SoundHowler.unloadSound(musicKey); } catch (e) {}
+			trial_data = oldTrialData;
+			_appAudioSuspended = false;
+			_resumeMusicAfterSuspend = false;
+		}
+
+		(async function() {
+			try {
+				trial_data = { music: [null, { id: musicId, volume: 100, loop_start: 1000, name: 'Blur Stability' }] };
+				current_music_id = MUSIC_STOP;
+				playMusic(musicId);
+				var started = await waitForBackgroundAudio(function() {
+					return music.playing() && !music._playLock && musicPosition() > 1.0;
+				}, 6000);
+				TestHarness.assert(started, 'Music starts before window blur');
+				if (!started) return;
+
+				_recoveryAttempts = 0;
+				var beforeBlur = musicPosition();
+				window.dispatchEvent(new Event('blur'));
+				var atBlur = musicPosition();
+				TestHarness.assert(!music.playing(), 'Window blur pauses music');
+				TestHarness.assert(_appAudioSuspended === true, 'Window blur marks app audio suspended');
+
+				await new Promise(function(done) { setTimeout(done, 650); });
+				var afterBlur = musicPosition();
+				TestHarness.assert(_appAudioSuspended === true, 'App stays suspended while window remains blurred');
+				TestHarness.assert(!music.playing(), 'Blurred music stays paused and is not restarted by heartbeat');
+				TestHarness.assert(Math.abs(afterBlur - atBlur) < 0.25, 'Blurred music position stays paused near blur point (paused ' + atBlur.toFixed(3) + ', later ' + afterBlur.toFixed(3) + ')');
+				TestHarness.assertEqual(_recoveryAttempts, 0, 'Heartbeat does not recover audio during window blur');
+
+				playMusic(musicId);
+				await new Promise(function(done) { setTimeout(done, 120); });
+				TestHarness.assert(!music.playing(), 'playMusic for the same track does not restart it while the app is suspended');
+				TestHarness.assert(_appAudioSuspended === true, 'Suspended playMusic keeps the app audio suspended');
+
+				window.dispatchEvent(new Event('focus'));
+				var resumed = await waitForBackgroundAudio(function() {
+					return music.playing() && !music._playLock;
+				}, 5000);
+				TestHarness.assert(resumed, 'Window focus resumes previously playing music');
+				await new Promise(function(done) { setTimeout(done, 150); });
+				var afterFocus = musicPosition();
+				TestHarness.assert(afterFocus >= atBlur - 0.05, 'Focused music resumes from the paused position instead of restarting (paused ' + atBlur.toFixed(3) + ', resumed ' + afterFocus.toFixed(3) + ')');
+				TestHarness.assertEqual(_recoveryAttempts, 0, 'Focus resume works without heartbeat recovery');
+			} catch (e) {
+				TestHarness.assert(false, 'Blur stability test threw: ' + e);
+			} finally {
+				cleanup();
+				resolve();
+			}
+		})();
+	});
+}

@@ -35,6 +35,7 @@ Modules.load(new Object({
 				{
 					console.warn('[SOUND] Recovery triggered by window focus');
 					_recoverMusic();
+					if(!_musicPositionRAF) _trackMusicPosition();
 				}
 			}
 		});
@@ -302,6 +303,7 @@ function _suspendAudioForApp()
 {
 	if(_appAudioSuspended) return;
 	_appAudioSuspended = true;
+	_musicDeadFrames = 0;
 	var musicHowl = null;
 	if(current_music_id && current_music_id != MUSIC_STOP)
 	{
@@ -376,10 +378,10 @@ function _trackMusicPosition()
 			_musicDeadFrames = 0;
 			_recoveryAttempts = 0;
 		}
-		else if(howl && !howl._playLock && !document.hidden && howl.state() === 'loaded')
+		else if(howl && !howl._playLock && !document.hidden && !_appAudioSuspended && howl.state() === 'loaded')
 		{
 			// The audio isn't playing, Howler has no pending play() attempt,
-			// the app sits in the foreground, and the sound finished loading.
+			// the app sits in the foreground and is not suspended, and the sound finished loading.
 			// Checking state() avoids false positives during initial load
 			// (html5 + preload:false gives state='loading' while the file is fetched).
 			// The base grace period is 6 frames (~100ms at 60fps), and after 5
@@ -409,15 +411,14 @@ function _recoverMusic()
 	stopMusic(true);
 	var howler_id = 'music_' + music_id;
 	SoundHowler.setSoundVolume(howler_id, getRowById('music', music_id).volume);
-	var playId = SoundHowler.playSound(howler_id);
-	if(pos > 0 && typeof playId === 'number')
+	var activeHowl = SoundHowler.getSoundById(howler_id);
+	if(pos > 0 && activeHowl && !activeHowl._playLock && activeHowl.state() === 'loaded')
 	{
-		var activeHowl = SoundHowler.getSoundById(howler_id);
-		if(activeHowl) activeHowl.seek(pos, playId);
+		activeHowl.seek(pos);
 	}
+	SoundHowler.playSound(howler_id);
 	current_music_id = music_id;
 	_musicPositionCache = pos;
-	if(!_musicPositionRAF) _trackMusicPosition();
 }
 
 // Exported variables
@@ -442,7 +443,7 @@ function playMusic(music_id)
 	if(!needsRestart && current_music_id != MUSIC_STOP)
 	{
 		var howl = SoundHowler.getSoundById(howler_id);
-		if(howl && !howl.playing())
+		if(howl && !howl.playing() && !_appAudioSuspended)
 		{
 			needsRestart = true;
 			recoveryPosition = _musicPositionCache;
@@ -454,14 +455,12 @@ function playMusic(music_id)
 		stopMusic();
 		// Reset the volume in case a fade changed it.
 		SoundHowler.setSoundVolume(howler_id, getRowById('music', music_id).volume);
-		var playId = SoundHowler.playSound(howler_id);
-
-		// When recovering a dead track, seek back to the position where it died
-		if(recoveryPosition > 0 && typeof playId === 'number')
+		var activeHowl = SoundHowler.getSoundById(howler_id);
+		if(recoveryPosition > 0 && activeHowl && !activeHowl._playLock && activeHowl.state() === 'loaded')
 		{
-			var activeHowl = SoundHowler.getSoundById(howler_id);
-			if(activeHowl) activeHowl.seek(recoveryPosition, playId);
+			activeHowl.seek(recoveryPosition);
 		}
+		SoundHowler.playSound(howler_id);
 
 		current_music_id = music_id;
 		_musicPositionCache = recoveryPosition;

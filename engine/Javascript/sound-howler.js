@@ -99,27 +99,25 @@ function SoundHowler() {
 		});
 
 		// HTML5 Audio cannot use Howler sprites for a custom loop point, so the
-		// end handler restarts playback and seeks once the browser has accepted
-		// the new play() call.
+		// end handler seeks the stopped sound to loop_start before a single
+		// playback start. Seeking after play() would sit behind Howler's
+		// HTML5 _playLock and add an extra pause/rebuffer cycle.
 		if (useHtml5 && args.loop && args.loop.start) {
 			var loopStartSec = args.loop.start / 1000;
 			var restartGeneration = 0;
 			newHowl.on('stop', function() {
 				restartGeneration++;
 			});
-			newHowl.on('end', function() {
+			newHowl.on('end', function(endedId) {
 				var generation = ++restartGeneration;
-				// Howler's _ended() calls stop() after emitting 'end', so defer
-				// the restart to the next task.
+				// Howler's end event is emitted asynchronously after _ended()
+				// stops the sound; defer once so a pending stop can cancel it.
 				setTimeout(function() {
 					if (generation !== restartGeneration) return;
-					// play() locks until the HTML5 play Promise resolves. Seeking
-					// here would sit in Howler's queue, so wait for 'play'.
-					newHowl.once('play', function(playbackId) {
-						if (generation !== restartGeneration) return;
-						newHowl.seek(loopStartSec, playbackId);
-					});
-					newHowl.play();
+					if (typeof endedId !== 'number') return;
+					newHowl.seek(loopStartSec, endedId);
+					if (generation !== restartGeneration) return;
+					newHowl.play(endedId);
 				}, 0);
 			});
 		}

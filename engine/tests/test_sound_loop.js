@@ -3,9 +3,9 @@
  * Regression tests covering the HTML5 audio loop mechanism and recovery of music liveness.
  *
  * Phase 1, Safe Loop Transition:
- *   Checks that the end handler in sound-howler.js defers the restart, waits
- *   for Howler's play event, and then seeks to loop_start without the old
- *   queue-drain workaround.
+ *   Checks that the end handler in sound-howler.js seeks the stopped sound to
+ *   loop_start before a single play() call, without replaying from 0 or using
+ *   the old queue-drain workaround.
  *
  * Phase 2, Liveness Check and Position Recovery:
  *   Checks that playMusic() spots silently-dead music, that playSound() returns
@@ -53,16 +53,20 @@ function testSoundLoopMechanism() {
 		'end handler defers the restart until Howler finishes its end cleanup'
 	);
 	TestHarness.assert(
-		onendBody.indexOf(".once('play'") !== -1,
-		'end handler waits for the play event before seeking'
+		/newHowl\.seek\(loopStartSec,\s*endedId\)/.test(onendBody),
+		'end handler seeks the stopped sound to loop_start before playing'
 	);
 	TestHarness.assert(
-		onendBody.indexOf('newHowl.play()') !== -1,
-		'end handler restarts playback'
+		/newHowl\.play\(endedId\)/.test(onendBody),
+		'end handler restarts the same sound in a single playback start'
 	);
 	TestHarness.assert(
-		/newHowl\.seek\(loopStartSec,\s*playbackId\)/.test(onendBody),
-		'seek uses the playback ID from the play event'
+		onendBody.indexOf('newHowl.seek(loopStartSec, endedId)') < onendBody.indexOf('newHowl.play(endedId)'),
+		'seek runs before play so playback starts directly at loop_start'
+	);
+	TestHarness.assert(
+		onendBody.indexOf(".once('play'") === -1,
+		'end handler does not wait for a play event before seeking'
 	);
 	TestHarness.assert(
 		onendBody.indexOf('_loadQueue') === -1,
@@ -141,9 +145,26 @@ function testSoundLoopControlledStart() {
 		}
 
 		var finished = false;
+		var endedObserved = false;
+		var restartPlayPositions = [];
+		var attachTimer = setInterval(function() {
+			if (!howl._sounds || !howl._sounds[0] || !howl._sounds[0]._node) return;
+			var node = howl._sounds[0]._node;
+			if (node.__loopBehaviorAttached) return;
+			node.__loopBehaviorAttached = true;
+			node.addEventListener('ended', function() {
+				endedObserved = true;
+			});
+			node.addEventListener('play', function() {
+				if (endedObserved) {
+					restartPlayPositions.push(Number(node.currentTime.toFixed(3)));
+				}
+			});
+		}, 5);
 		var timeout = setTimeout(function() {
 			if (finished) return;
 			finished = true;
+			clearInterval(attachTimer);
 			TestHarness.assert(false, 'Timed out waiting for the first end event');
 			try { howl.stop(); SoundHowler.unloadSound(id); } catch (e) {}
 			resolve();
@@ -153,7 +174,13 @@ function testSoundLoopControlledStart() {
 			setTimeout(function() {
 				if (finished) return;
 				finished = true;
+				clearInterval(attachTimer);
 				clearTimeout(timeout);
+				var firstRestartPlay = restartPlayPositions.length ? restartPlayPositions[0] : null;
+				TestHarness.assert(
+					firstRestartPlay !== null && firstRestartPlay >= loopStartSec - 0.05,
+					'HTML5 loop restarts directly at loop_start without replaying from the beginning (first restart play at ' + firstRestartPlay + 's)'
+				);
 				var position = activeAudioPosition(howl);
 				TestHarness.assert(
 					position >= loopStartSec && position < howl.duration(),
@@ -165,6 +192,73 @@ function testSoundLoopControlledStart() {
 		});
 
 		SoundHowler.playSound(id);
+	});
+}
+
+function testSoundHeartbeatRecoveryPosition() {
+	TestHarness.suite('Sound Heartbeat Recovery Position');
+	return new Promise(function(resolve) {
+		var musicId = 920000 + Math.floor(Math.random() * 99999);
+		var musicKey = 'music_' + musicId;
+		var audioUrl = makeSilentWavDataUrl(8000, 4);
+		var oldTrialData = (typeof trial_data !== 'undefined') ? trial_data : null;
+		var howl = SoundHowler.registerSound(musicKey, {
+			url: audioUrl,
+			html5: true,
+			preload: false,
+			loop: { start: 1000 },
+			volume: 30
+		});
+		howl.mute(true);
+		function waitFor(predicate, ms) {
+			return new Promise(function(done) {
+				var started = Date.now();
+				function poll() {
+					if (predicate()) { done(true); return; }
+					if (Date.now() - started >= ms) { done(false); return; }
+					setTimeout(poll, 20);
+				}
+				poll();
+			});
+		}
+		function cleanup() {
+			try { stopMusic(); } catch (e) {}
+			try { SoundHowler.unloadSound(musicKey); } catch (e) {}
+			trial_data = oldTrialData;
+		}
+		(async function() {
+			try {
+				trial_data = { music: [null, { id: musicId, volume: 100, loop_start: 1000, name: 'Recovery Position' }] };
+				current_music_id = MUSIC_STOP;
+				playMusic(musicId);
+				var started = await waitFor(function() {
+					return howl.playing() && !howl._playLock && activeAudioPosition(howl) > 1.3;
+				}, 6000);
+				TestHarness.assert(started, 'Music plays before simulated audio death');
+				if (!started) return;
+				_recoveryAttempts = 0;
+				var cachedBefore = _musicPositionCache;
+				howl.stop();
+				var recovered = await waitFor(function() {
+					return howl.playing() && !howl._playLock && activeAudioPosition(howl) > 0;
+				}, 5000);
+				TestHarness.assert(recovered, 'Heartbeat restarts silently dead music');
+				if (!recovered) return;
+				await new Promise(function(done) { setTimeout(done, 300); });
+				var position = activeAudioPosition(howl);
+				TestHarness.assert(position >= cachedBefore - 0.2, 'Heartbeat recovery resumes from the cached position instead of restarting at 0 (cached ' + cachedBefore.toFixed(3) + ', observed ' + position.toFixed(3) + ')');
+				TestHarness.assertEqual(howl._queue.length, 0, 'Heartbeat recovery leaves no stranded seek in Howler queue');
+				stopMusic();
+				await new Promise(function(done) { setTimeout(done, 400); });
+				TestHarness.assert(_musicPositionRAF === null, 'Heartbeat recovery leaves no duplicate frame tracker after stopMusic');
+				TestHarness.assertEqual(current_music_id, MUSIC_STOP, 'Heartbeat recovery stop leaves music stopped');
+			} catch (e) {
+				TestHarness.assert(false, 'Heartbeat recovery position test threw: ' + e);
+			} finally {
+				cleanup();
+				resolve();
+			}
+		})();
 	});
 }
 
