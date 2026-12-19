@@ -190,6 +190,7 @@
 			['Sound', typeof testSound === 'function' ? testSound : null],
 		['Sound Loop Mechanism', typeof testSoundLoopMechanism === 'function' ? testSoundLoopMechanism : null],
 		['Sound Loop Controlled Start', typeof testSoundLoopControlledStart === 'function' ? testSoundLoopControlledStart : null],
+		['Sound Loop Transitions', typeof testSoundLoopTransitions === 'function' ? testSoundLoopTransitions : null],
 		['Sound Heartbeat Recovery Position', typeof testSoundHeartbeatRecoveryPosition === 'function' ? testSoundHeartbeatRecoveryPosition : null],
 		['Sound Liveness Recovery', typeof testSoundLivenessRecovery === 'function' ? testSoundLivenessRecovery : null],
 		['Sound Background Pause', typeof testSoundBackgroundPauses === 'function' ? testSoundBackgroundPauses : null],

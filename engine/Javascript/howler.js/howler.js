@@ -584,6 +584,7 @@
       self._html5 = o.html5 || false;
       self._muted = o.mute || false;
       self._loop = o.loop || false;
+      self._loopStart = (typeof o.loopStart === 'number' && isFinite(o.loopStart) && o.loopStart >= 0) ? o.loopStart : null;
       self._pool = o.pool || 5;
       self._preload = (typeof o.preload === 'boolean' || o.preload === 'metadata') ? o.preload : true;
       self._rate = o.rate || 1;
@@ -603,6 +604,7 @@
       self._endTimers = {};
       self._queue = [];
       self._playLock = false;
+      self._pendingPlayPosition = null;
 
       // Setup event listeners.
       self._onend = o.onend ? [{fn: o.onend}] : [];
@@ -742,6 +744,10 @@
       var self = this;
       var id = null;
 
+      if (self._state === 'unloaded' && self._webAudio) {
+        self.load();
+      }
+
       // Determine if a sprite, sound id or nothing was passed
       if (typeof sprite === 'number') {
         id = sprite;
@@ -783,6 +789,11 @@
       // Select the sprite definition.
       if (id && !sprite) {
         sprite = sound._sprite || '__default';
+      }
+
+      if (typeof self._pendingPlayPosition === 'number') {
+        sound._seek = self._pendingPlayPosition;
+        self._pendingPlayPosition = null;
       }
 
       // If the sound hasn't loaded, we must wait to get the audio's duration.
@@ -872,6 +883,9 @@
 
           // Start a new timer if none is present.
           if (timeout !== Infinity) {
+            if (self._loopStart !== null && sound._loop) {
+              sound._loopBoundaryAt = Howler.ctx.currentTime + timeout / 1000;
+            }
             self._endTimers[sound._id] = setTimeout(self._ended.bind(self, sound), timeout);
           }
 
@@ -999,6 +1013,25 @@
       }
 
       return sound._id;
+    },
+
+    playAt: function(position) {
+      var self = this;
+
+      if (typeof position !== 'number' || !isFinite(position)) {
+        return self.play();
+      }
+      if (self._state === 'loaded' && self._sounds.length) {
+        var wasPlaying = self.playing();
+        var id = self._sounds[0]._id;
+        self.seek(position, id);
+        if (wasPlaying) {
+          return id;
+        }
+        return self.play();
+      }
+      self._pendingPlayPosition = position;
+      return self.play();
     },
 
     /**
@@ -1470,7 +1503,7 @@
           if (self._webAudio && sound._node && sound._node.bufferSource) {
             sound._node.bufferSource.loop = loop;
             if (loop) {
-              sound._node.bufferSource.loopStart = sound._start || 0;
+              sound._node.bufferSource.loopStart = self._loopStart !== null ? self._loopStart : (sound._start || 0);
               sound._node.bufferSource.loopEnd = sound._stop;
 
               // If playing, restart playback to ensure looping updates.
@@ -1567,6 +1600,9 @@
             // Start a new end timer if sound is already playing.
             if (self._endTimers[id[i]] || !sound._paused) {
               self._clearTimer(id[i]);
+              if (self._webAudio && self._loopStart !== null && sound._loop) {
+                sound._loopBoundaryAt = Howler.ctx.currentTime + timeout / 1000;
+              }
               self._endTimers[id[i]] = setTimeout(self._ended.bind(self, sound), timeout);
             }
 
@@ -1680,7 +1716,15 @@
           if (self._webAudio) {
             var realTime = self.playing(id) ? Howler.ctx.currentTime - sound._playStart : 0;
             var rateSeek = sound._rateSeek ? sound._rateSeek - sound._seek : 0;
-            return sound._seek + (rateSeek + realTime * Math.abs(sound._rate));
+            var position = sound._seek + (rateSeek + realTime * Math.abs(sound._rate));
+            if (self._loopStart !== null && sound._loop) {
+              var loopEnd = sound._stop || self._duration;
+              var loopLength = loopEnd - self._loopStart;
+              if (loopLength > 0 && position >= loopEnd) {
+                position = self._loopStart + ((position - loopEnd) % loopLength);
+              }
+            }
+            return position;
           } else {
             return sound._node.currentTime;
           }
@@ -1738,6 +1782,45 @@
      */
     state: function() {
       return this._state;
+    },
+
+    releaseBuffer: function() {
+      var self = this;
+
+      if (!self._webAudio || self._state !== 'loaded' || self._playLock || self._queue.length) {
+        return self;
+      }
+      for (var i=0; i<self._sounds.length; i++) {
+        if (!self._sounds[i]._paused || !self._sounds[i]._ended) {
+          return self;
+        }
+      }
+      for (i=0; i<self._sounds.length; i++) {
+        self._clearTimer(self._sounds[i]._id);
+        if (self._sounds[i]._node) {
+          if (self._sounds[i]._node.bufferSource) {
+            self._cleanBuffer(self._sounds[i]._node);
+          }
+          try {
+            self._sounds[i]._node.disconnect(0);
+          } catch (e) {}
+          delete self._sounds[i]._node;
+        }
+      }
+      self._sounds = [];
+
+      var remCache = true;
+      for (i=0; i<Howler._howls.length; i++) {
+        if (Howler._howls[i] !== self && Howler._howls[i]._webAudio && Howler._howls[i]._state === 'loaded' && Howler._howls[i]._src === self._src) {
+          remCache = false;
+          break;
+        }
+      }
+      if (remCache) {
+        delete cache[self._src];
+      }
+      self._state = 'unloaded';
+      return self;
     },
 
     /**
@@ -1963,6 +2046,15 @@
       // Should this sound loop?
       var loop = !!(sound._loop || self._sprite[sprite][2]);
 
+      if (self._webAudio && loop && self._loopStart !== null) {
+        var now = Howler.ctx.currentTime;
+        var scheduled = sound._loopBoundaryAt;
+        if (typeof scheduled === 'number' && now < scheduled - 0.001) {
+          self._endTimers[sound._id] = setTimeout(self._ended.bind(self, sound), (scheduled - now) * 1000);
+          return self;
+        }
+      }
+
       // Fire the ended event.
       self._emit('end', sound._id);
 
@@ -1973,13 +2065,26 @@
 
       // Restart this timer if on a Web Audio loop.
       if (self._webAudio && loop) {
-        self._emit('play', sound._id);
-        sound._seek = sound._start || 0;
-        sound._rateSeek = 0;
-        sound._playStart = Howler.ctx.currentTime;
+        if (self._loopStart !== null) {
+          var loopEnd = sound._stop || self._duration;
+          var loopLength = loopEnd - self._loopStart;
+          var loopRate = Math.abs(sound._rate) || 1;
+          var now = Howler.ctx.currentTime;
+          var nextBoundary = typeof sound._loopBoundaryAt === 'number' ? sound._loopBoundaryAt + loopLength / loopRate : now + loopLength / loopRate;
+          if (nextBoundary < now) {
+            nextBoundary = now + loopLength / loopRate;
+          }
+          sound._loopBoundaryAt = nextBoundary;
+          self._endTimers[sound._id] = setTimeout(self._ended.bind(self, sound), Math.max(0.001, (nextBoundary - now) * 1000));
+        } else {
+          self._emit('play', sound._id);
+          sound._seek = sound._start || 0;
+          sound._rateSeek = 0;
+          sound._playStart = Howler.ctx.currentTime;
 
-        var timeout = ((sound._stop - sound._start) * 1000) / Math.abs(sound._rate);
-        self._endTimers[sound._id] = setTimeout(self._ended.bind(self, sound), timeout);
+          var timeout = ((sound._stop - sound._start) * 1000) / Math.abs(sound._rate);
+          self._endTimers[sound._id] = setTimeout(self._ended.bind(self, sound), timeout);
+        }
       }
 
       // Mark the node as paused.
@@ -2150,7 +2255,7 @@
       // Setup looping and playback rate.
       sound._node.bufferSource.loop = sound._loop;
       if (sound._loop) {
-        sound._node.bufferSource.loopStart = sound._start || 0;
+        sound._node.bufferSource.loopStart = self._loopStart !== null ? self._loopStart : (sound._start || 0);
         sound._node.bufferSource.loopEnd = sound._stop || 0;
       }
       sound._node.bufferSource.playbackRate.setValueAtTime(sound._rate, Howler.ctx.currentTime);
@@ -2328,6 +2433,9 @@
 
       // Round up the duration to account for the lower precision in HTML5 Audio.
       parent._duration = Math.ceil(self._node.duration * 10) / 10;
+      if (parent._loopStart !== null && parent._loopStart >= parent._duration) {
+        parent._loopStart = 0;
+      }
 
       // Setup a sprite if none is defined.
       if (Object.keys(parent._sprite).length === 0) {
@@ -2491,6 +2599,10 @@
     // Set the duration.
     if (buffer && !self._duration) {
       self._duration = buffer.duration;
+    }
+
+    if (self._loopStart !== null && self._loopStart >= self._duration) {
+      self._loopStart = 0;
     }
 
     // Setup a sprite if none is defined.

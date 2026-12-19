@@ -1,22 +1,8 @@
 "use strict";
 /**
- * Regression tests covering the HTML5 audio loop mechanism and recovery of music liveness.
- *
- * Phase 1, Safe Loop Transition:
- *   Checks that the end handler in sound-howler.js seeks the stopped sound to
- *   loop_start before a single play() call, without replaying from 0 or using
- *   the old queue-drain workaround.
- *
- * Phase 2, Liveness Check and Position Recovery:
- *   Checks that playMusic() spots silently-dead music, that playSound() returns
- *   a playback ID, that _musicPositionCache keeps track of position for recovery,
- *   and that the heartbeat handles reactive dead-audio detection with exponential
- *   backoff (_musicDeadFrames, _recoveryAttempts, _recoverMusic, the _playLock check).
+ * Regression tests covering gapless Web Audio music loops and recovery of music liveness.
  */
 
-/**
- * Phase 1: check the end handler's source for the safe restart pattern.
- */
 function testSoundLoopMechanism() {
 	TestHarness.suite('Sound Loop Mechanism');
 
@@ -29,52 +15,45 @@ function testSoundLoopMechanism() {
 	}
 	var source = xhr.responseText;
 
-	var onendStart = source.indexOf("newHowl.on('end'");
-	TestHarness.assert(onendStart !== -1, 'Found end handler in sound-howler.js');
+	TestHarness.assertType(
+		typeof SoundHowler.registerLoopSound === 'function' ? SoundHowler.registerLoopSound : undefined,
+		'function',
+		'sound-howler exposes a controlled loop registration method'
+	);
+	TestHarness.assertType(
+		typeof SoundHowler.playLoop === 'function' ? SoundHowler.playLoop : undefined,
+		'function',
+		'sound-howler exposes a loop playback method'
+	);
+	TestHarness.assert(
+		source.indexOf('loopStart: loopStartSec') !== -1 && source.indexOf('html5: false') !== -1,
+		'looping sounds register a Web Audio Howl with native loop points'
+	);
+	TestHarness.assert(
+		source.indexOf('releaseBuffer()') !== -1,
+		'looping sounds release idle decoded buffers'
+	);
 
-	var onendBody = '';
-	if (onendStart !== -1) {
-		var braceStart = source.indexOf('{', onendStart);
-		if (braceStart !== -1) {
-			var depth = 1;
-			var pos = braceStart + 1;
-			while (pos < source.length && depth > 0) {
-				if (source[pos] === '{') depth++;
-				if (source[pos] === '}') depth--;
-				pos++;
-			}
-			onendBody = source.substring(braceStart, pos);
-		}
-	}
+	var howlerXhr = new XMLHttpRequest();
+	howlerXhr.open('GET', 'Javascript/howler.js/howler.js', false);
+	howlerXhr.send();
+	var howlerSource = (howlerXhr.status === 200 || howlerXhr.status === 0) ? howlerXhr.responseText : '';
+	TestHarness.assert(
+		/bufferSource\.loopStart\s*=/.test(howlerSource) && /bufferSource\.loopEnd\s*=/.test(howlerSource),
+		'Howler Web Audio buffer sources apply custom loop points'
+	);
 
-	TestHarness.assert(onendBody.length > 0, 'Extracted end handler body');
+	var playerXhr = new XMLHttpRequest();
+	playerXhr.open('GET', 'Javascript/player_sound.js', false);
+	playerXhr.send();
+	var playerSource = (playerXhr.status === 200 || playerXhr.status === 0) ? playerXhr.responseText : '';
 	TestHarness.assert(
-		onendBody.indexOf('setTimeout') !== -1,
-		'end handler defers the restart until Howler finishes its end cleanup'
+		playerSource.indexOf('SoundHowler.registerLoopSound(music_id') !== -1,
+		'player_sound registers music through the gapless loop method'
 	);
 	TestHarness.assert(
-		/newHowl\.seek\(loopStartSec,\s*endedId\)/.test(onendBody),
-		'end handler seeks the stopped sound to loop_start before playing'
-	);
-	TestHarness.assert(
-		/newHowl\.play\(endedId\)/.test(onendBody),
-		'end handler restarts the same sound in a single playback start'
-	);
-	TestHarness.assert(
-		onendBody.indexOf('newHowl.seek(loopStartSec, endedId)') < onendBody.indexOf('newHowl.play(endedId)'),
-		'seek runs before play so playback starts directly at loop_start'
-	);
-	TestHarness.assert(
-		onendBody.indexOf(".once('play'") === -1,
-		'end handler does not wait for a play event before seeking'
-	);
-	TestHarness.assert(
-		onendBody.indexOf('_loadQueue') === -1,
-		'end handler no longer calls the private _loadQueue method'
-	);
-	TestHarness.assert(
-		source.indexOf("newHowl.on('stop'") !== -1,
-		'stop cancels a pending loop restart'
+		playerSource.indexOf('html5: true') === -1,
+		'player_sound does not force looping music into an HTML5 audio element'
 	);
 }
 
@@ -107,32 +86,28 @@ function makeSilentWavDataUrl(sampleRate, seconds) {
 }
 
 function activeAudioPosition(howl) {
-	var position = 0;
-	if (!howl || !howl._sounds) return position;
-	for (var i = 0; i < howl._sounds.length; i++) {
-		var node = howl._sounds[i]._node;
-		if (node && Number.isFinite(node.currentTime)) {
-			position = Math.max(position, node.currentTime);
-		}
-	}
-	return position;
+	if (!howl || typeof howl.seek !== 'function') return 0;
+	var position = howl.seek();
+	return (typeof position === 'number' && isFinite(position)) ? position : 0;
 }
 
-/**
- * Behavioral check: after the first end event, HTML5 playback must resume at loop_start,
- * not at the start of the track. Muted playback avoids autoplay-policy blocks in browsers.
- */
+function loopBufferSource(howl) {
+	if (!howl || !howl._sounds || !howl._sounds.length) return null;
+	var node = howl._sounds[0]._node;
+	return node && node.bufferSource ? node.bufferSource : null;
+}
+
 function testSoundLoopControlledStart() {
 	TestHarness.suite('Sound Loop Controlled Start');
 	return new Promise(function(resolve) {
 		var id = 'music_loop_behavior_' + Date.now();
-		var loopStartMs = 1000;
+		var loopStartMs = 400;
 		var loopStartSec = loopStartMs / 1000;
+		var expectedDuration = 1;
 		var howl;
 		try {
-			howl = SoundHowler.registerSound(id, {
-				url: makeSilentWavDataUrl(8000, 2),
-				html5: true,
+			howl = SoundHowler.registerLoopSound(id, {
+				url: makeSilentWavDataUrl(8000, expectedDuration),
 				preload: false,
 				loop: { start: loopStartMs },
 				volume: 30
@@ -144,54 +119,207 @@ function testSoundLoopControlledStart() {
 			return;
 		}
 
+		var playEvents = 0;
+		var endEvents = 0;
+		howl.on('play', function() { playEvents++; });
+		howl.on('end', function() { endEvents++; });
+		var playResult = SoundHowler.playSound(id);
+		TestHarness.assert(typeof playResult === 'number', 'playSound returns a numeric playback ID for loop sounds');
+
 		var finished = false;
-		var endedObserved = false;
-		var restartPlayPositions = [];
-		var attachTimer = setInterval(function() {
-			if (!howl._sounds || !howl._sounds[0] || !howl._sounds[0]._node) return;
-			var node = howl._sounds[0]._node;
-			if (node.__loopBehaviorAttached) return;
-			node.__loopBehaviorAttached = true;
-			node.addEventListener('ended', function() {
-				endedObserved = true;
-			});
-			node.addEventListener('play', function() {
-				if (endedObserved) {
-					restartPlayPositions.push(Number(node.currentTime.toFixed(3)));
-				}
-			});
-		}, 5);
 		var timeout = setTimeout(function() {
 			if (finished) return;
 			finished = true;
-			clearInterval(attachTimer);
-			TestHarness.assert(false, 'Timed out waiting for the first end event');
+			TestHarness.assert(false, 'Timed out waiting for two gapless loop boundaries');
 			try { howl.stop(); SoundHowler.unloadSound(id); } catch (e) {}
 			resolve();
-		}, 8000);
+		}, 9000);
 
-		howl.once('end', function() {
-			setTimeout(function() {
+		function finish() {
+			if (finished) return;
+			finished = true;
+			clearTimeout(timeout);
+			clearInterval(poller);
+			TestHarness.assert(firstSource !== null, 'Loop playback created a Web Audio buffer source');
+			TestHarness.assert(firstSource && firstSource.loop === true, 'Loop source uses native Web Audio looping');
+			TestHarness.assert(
+				firstSource && Math.abs(firstSource.loopStart - loopStartSec) < 0.02,
+				'Loop source starts at loop_start (' + loopStartSec + 's)'
+			);
+			TestHarness.assert(
+				firstSource && firstSource.loopEnd > loopStartSec && Math.abs(firstSource.loopEnd - expectedDuration) < 0.05,
+				'Loop source ends at the track duration'
+			);
+			TestHarness.assert(firstWrapDone && secondWrapDone, 'Playback crossed two loop boundaries');
+			TestHarness.assert(loopBufferSource(howl) === firstSource, 'The same buffer source keeps playing across loop boundaries');
+			TestHarness.assertEqual(playEvents, 1, 'Looping does not call play again at the boundary');
+			TestHarness.assert(
+				minPositionAfterFirstWrap >= loopStartSec - 0.05,
+				'Playback never restarts at 0 after the first loop boundary (minimum ' + minPositionAfterFirstWrap.toFixed(3) + 's)'
+			);
+			try { howl.stop(); SoundHowler.unloadSound(id); } catch (e) {}
+			resolve();
+		}
+
+		var firstSource = null;
+		var firstWrapDone = false;
+		var secondWrapDone = false;
+		var sawHighBeforeFirstWrap = false;
+		var sawHighBeforeSecondWrap = false;
+		var minPositionAfterFirstWrap = Infinity;
+
+		var poller = setInterval(function() {
+			if (finished) return;
+			try {
+				var sourceNode = loopBufferSource(howl);
+				if (!sourceNode) return;
+				if (!firstSource) {
+					firstSource = sourceNode;
+					return;
+				}
+				var pos = howl.seek();
+				if (!firstWrapDone) {
+					if (pos > expectedDuration - 0.15) sawHighBeforeFirstWrap = true;
+					if (sawHighBeforeFirstWrap && pos >= loopStartSec - 0.05 && pos < expectedDuration - 0.2) {
+						firstWrapDone = true;
+						minPositionAfterFirstWrap = pos;
+					}
+				} else if (!secondWrapDone) {
+					if (pos < minPositionAfterFirstWrap) minPositionAfterFirstWrap = pos;
+					if (pos > expectedDuration - 0.15) sawHighBeforeSecondWrap = true;
+					if (sawHighBeforeSecondWrap && pos >= loopStartSec - 0.05 && pos < expectedDuration - 0.2) {
+						secondWrapDone = true;
+						if (pos < minPositionAfterFirstWrap) minPositionAfterFirstWrap = pos;
+						finish();
+					}
+				}
+			} catch (e) {
 				if (finished) return;
 				finished = true;
-				clearInterval(attachTimer);
 				clearTimeout(timeout);
-				var firstRestartPlay = restartPlayPositions.length ? restartPlayPositions[0] : null;
-				TestHarness.assert(
-					firstRestartPlay !== null && firstRestartPlay >= loopStartSec - 0.05,
-					'HTML5 loop restarts directly at loop_start without replaying from the beginning (first restart play at ' + firstRestartPlay + 's)'
-				);
-				var position = activeAudioPosition(howl);
-				TestHarness.assert(
-					position >= loopStartSec && position < howl.duration(),
-					'HTML5 loop restarts at loop_start (' + loopStartSec + 's), observed ' + position.toFixed(3) + 's'
-				);
-				try { howl.stop(); SoundHowler.unloadSound(id); } catch (e) {}
+				clearInterval(poller);
+				TestHarness.assert(false, 'Loop behavior test threw: ' + e);
+				try { howl.stop(); SoundHowler.unloadSound(id); } catch (cleanupError) {}
 				resolve();
-			}, 450);
-		});
+			}
+		}, 15);
+	});
+}
 
-		SoundHowler.playSound(id);
+function testSoundLoopTransitions() {
+	TestHarness.suite('Sound Loop Transitions');
+	return new Promise(function(resolve) {
+		var musicIdA = 930000 + Math.floor(Math.random() * 9999);
+		var musicIdB = musicIdA + 1;
+		var keyA = 'music_' + musicIdA;
+		var keyB = 'music_' + musicIdB;
+		var oldTrialData = (typeof trial_data !== 'undefined') ? trial_data : null;
+		var howlA;
+		var howlB;
+		var poll = null;
+
+		function waitFor(predicate, ms) {
+			return new Promise(function(done) {
+				var started = Date.now();
+				function check() {
+					var value = false;
+					try { value = predicate(); } catch (e) { value = false; }
+					if (value) { done(true); return; }
+					if (Date.now() - started >= ms) { done(false); return; }
+					setTimeout(check, 15);
+				}
+				check();
+			});
+		}
+
+		function cleanup() {
+			if (poll) clearInterval(poll);
+			try { stopMusic(); } catch (e) {}
+			try { if (howlA) SoundHowler.unloadSound(keyA); } catch (e) {}
+			try { if (howlB) SoundHowler.unloadSound(keyB); } catch (e) {}
+			trial_data = oldTrialData;
+			_appAudioSuspended = false;
+			_resumeMusicAfterSuspend = false;
+		}
+
+		(async function() {
+			try {
+				trial_data = { music: [null, { id: musicIdA, volume: 100, loop_start: 500, name: 'Loop A' }, { id: musicIdB, volume: 100, loop_start: 200, name: 'Loop B' }] };
+				howlA = SoundHowler.registerLoopSound(keyA, {
+					url: makeSilentWavDataUrl(8000, 1.5),
+					preload: false,
+					loop: { start: 500 },
+					volume: 100
+				});
+				howlB = SoundHowler.registerLoopSound(keyB, {
+					url: makeSilentWavDataUrl(8000, 1.5),
+					preload: false,
+					loop: { start: 200 },
+					volume: 100
+				});
+				howlA.mute(true);
+				howlB.mute(true);
+
+				SoundHowler.playSound(keyB);
+				var warmedB = await waitFor(function() { return howlB.playing() && !howlB._playLock && howlB.state() === 'loaded'; }, 5000);
+				TestHarness.assert(warmedB, 'Loop track B loads and plays for duration warmup');
+				howlB.stop();
+				var durationB = howlB.duration();
+				TestHarness.assert(durationB > 1.4, 'Loop track duration is available after lazy load');
+				TestHarness.assertEqual(howlB.seek(), 0, 'Stop resets loop position to 0');
+
+				current_music_id = MUSIC_STOP;
+				playMusic(musicIdA);
+				var startedA = await waitFor(function() { return howlA.playing() && !howlA._playLock && howlA.seek() > 0.25; }, 6000);
+				TestHarness.assert(startedA, 'Loop track A plays its intro');
+				TestHarness.assert(howlB.state() === 'unloaded', 'Playing a loop track releases idle decoded buffers');
+
+				var fadeEventsB = 0;
+				howlB.once('fade', function() { fadeEventsB++; });
+				var positionBefore = howlA.seek();
+				var expectedPosition = positionBefore % durationB;
+				var startOffsetSeen = null;
+				poll = setInterval(function() {
+					if (startOffsetSeen === null && loopBufferSource(howlB)) startOffsetSeen = howlB._sounds[0]._seek;
+				}, 5);
+
+				crossfadeMusic(musicIdB, true, 80, 200);
+				var startedB = await waitFor(function() { return howlB.playing() && !howlB._playLock && howlB.state() === 'loaded'; }, 6000);
+				TestHarness.assert(startedB, 'Same-position crossfade starts loop track B');
+				if (startOffsetSeen === null) startOffsetSeen = howlB._sounds[0]._seek;
+				var stoppedA = await waitFor(function() { return !howlA.playing(); }, 3000);
+				await new Promise(function(done) { setTimeout(done, 100); });
+				clearInterval(poll);
+				poll = null;
+
+				TestHarness.assert(stoppedA, 'Faded-out loop track A stops');
+				TestHarness.assertEqual(current_music_id, musicIdB, 'Crossfade makes track B current');
+				TestHarness.assert(
+					startOffsetSeen !== null && Math.abs(startOffsetSeen - expectedPosition) < 0.25,
+					'Same-position crossfade starts B at the current track position (expected about ' + expectedPosition.toFixed(3) + 's, started at ' + (startOffsetSeen === null ? 'null' : startOffsetSeen.toFixed(3)) + 's)'
+				);
+				TestHarness.assertEqual(fadeEventsB, 1, 'Pending fade starts after load and emits fade once');
+				TestHarness.assert(Math.abs(howlB.volume() - 0.8) < 0.03, 'Crossfade reaches its target volume (observed ' + howlB.volume().toFixed(2) + ')');
+				var sourceB = loopBufferSource(howlB);
+				TestHarness.assert(
+					sourceB && sourceB.loop === true && Math.abs(sourceB.loopStart - 0.2) < 0.02,
+					'Crossfaded loop track keeps its native loop points'
+				);
+
+				SoundHowler.setSoundPlaybackRate(keyB, 1.5);
+				TestHarness.assertEqual(howlB.rate(), 1.5, 'Loop sound accepts playback rate changes');
+				SoundHowler.setSoundPlaybackRate(keyB, 1);
+
+				fadeMusic(0, 120, stopMusic);
+				var stoppedByFade = await waitFor(function() { return current_music_id === MUSIC_STOP && !howlB.playing(); }, 3000);
+				TestHarness.assert(stoppedByFade, 'Music fade-out stops the loop at zero volume');
+			} catch (e) {
+				TestHarness.assert(false, 'Loop transition test threw: ' + e);
+			} finally {
+				cleanup();
+				resolve();
+			}
+		})();
 	});
 }
 
@@ -204,12 +332,15 @@ function testSoundHeartbeatRecoveryPosition() {
 		var oldTrialData = (typeof trial_data !== 'undefined') ? trial_data : null;
 		var howl = SoundHowler.registerSound(musicKey, {
 			url: audioUrl,
-			html5: true,
 			preload: false,
 			loop: { start: 1000 },
 			volume: 30
 		});
 		howl.mute(true);
+		TestHarness.assert(
+			howl._isGaplessLoop === true && typeof howl.releaseBuffer === 'function',
+			'registerSound routes controlled loops to the gapless loop player'
+		);
 		function waitFor(predicate, ms) {
 			return new Promise(function(done) {
 				var started = Date.now();
@@ -268,39 +399,10 @@ function testSoundHeartbeatRecoveryPosition() {
 function testSoundLivenessRecovery() {
 	TestHarness.suite('Sound Liveness Recovery');
 
-	// --- playSound returns a value, checked in source ---
-	var xhr = new XMLHttpRequest();
-	xhr.open('GET', 'Javascript/sound-howler.js', false);
-	xhr.send();
-	var howlerSource = (xhr.status === 200 || xhr.status === 0) ? xhr.responseText : '';
-
-	// Locate the playSound function body
-	var playSoundStart = howlerSource.indexOf('self.playSound = function');
-	var playSoundBody = '';
-	if (playSoundStart !== -1) {
-		var braceStart = howlerSource.indexOf('{', playSoundStart);
-		if (braceStart !== -1) {
-			var depth = 1;
-			var pos = braceStart + 1;
-			while (pos < howlerSource.length && depth > 0) {
-				if (howlerSource[pos] === '{') depth++;
-				if (howlerSource[pos] === '}') depth--;
-				pos++;
-			}
-			playSoundBody = howlerSource.substring(braceStart, pos);
-		}
-	}
-
-	TestHarness.assert(playSoundBody.length > 0, 'Extracted playSound function body');
-
-	// The 3 top-level sound.play() calls inside playSound must return their value.
-	// A 4th sound.play("loop") sits in an _onend callback and is fire-and-forget
-	// (the sprite intro→loop transition), so it does NOT need a return.
-	var returnPlayCalls = (playSoundBody.match(/return\s+sound\.play\(/g) || []).length;
-
-	TestHarness.assert(
-		returnPlayCalls >= 3,
-		'playSound has >= 3 return sound.play() calls (' + returnPlayCalls + ' found)'
+	TestHarness.assertType(
+		typeof SoundHowler.playLoop === 'function' ? SoundHowler.playLoop : undefined,
+		'function',
+		'SoundHowler exposes a loop playback method'
 	);
 
 	// --- playMusic liveness check, read from source ---

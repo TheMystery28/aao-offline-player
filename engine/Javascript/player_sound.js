@@ -11,8 +11,8 @@ Modules.load(new Object({
 	init : function()
 	{
 		// Pause playback while the app is hidden or loses focus, and resume
-		// only the music that was playing before. HTML5 Audio is not stopped
-		// by suspending the AudioContext, so music must be paused explicitly.
+		// only the music that was playing before. The AudioContext is also
+		// suspended so backgrounded Web Audio sources stop cleanly.
 		document.addEventListener('visibilitychange', function() {
 			if (document.hidden) {
 				_suspendAudioForApp();
@@ -68,8 +68,8 @@ Modules.load(new Object({
 
 			// On Android, audio has to load from the real localhost HTTP server
 			// rather than the custom aao:// protocol, because Chromium's shouldInterceptRequest
-			// corrupts media Range responses and produces net::ERR_FAILED on <audio>
-			// elements (see https://issues.chromium.org/issues/40739128).
+			// corrupts media Range responses and produces net::ERR_FAILED on media
+			// requests (see https://issues.chromium.org/issues/40739128).
 			// open_game() injects the audio_port query param on Android only.
 			const _audioBase = (function() {
 				const match = window.location.search.match(/[?&]audio_port=(\d+)/);
@@ -82,8 +82,9 @@ Modules.load(new Object({
 				return url;
 			}
 
-			// Register every music file with lazy loading so it streams on demand.
-			// The visibilitychange handler above suspends and resumes AudioContext
+			// Register every music file for lazy loading so tracks are decoded only
+			// when played. Controlled loops use Web Audio loop points; the
+			// visibilitychange handler above suspends and resumes the AudioContext
 			// to avoid the Android "Broken pipe" crash across background/foreground transitions.
 			const musicList = trial_data.music || [];
 			for(let i = 1; i < musicList.length; i++)
@@ -99,9 +100,8 @@ Modules.load(new Object({
 
 				let howl;
 				try {
-					howl = SoundHowler.registerSound(music_id, {
+					howl = SoundHowler.registerLoopSound(music_id, {
 						url: url,
-						html5: true,
 						preload: false,
 						loop: {
 							start: music.loop_start
@@ -350,8 +350,8 @@ function _resumeAudioForApp()
 
 // Heartbeat: cache the music position on each animation frame while playing
 // and detect silently dead audio on Android so it can recover automatically.
-// Caching is necessary because Howler's stop() resets <audio>.currentTime to 0,
-// which would leave howl.seek() useless for recovery after silent audio death.
+// Caching is necessary because stop() resets the position to 0, which would
+// leave seek() useless for recovery after silent audio death.
 // Dead-audio detection uses Howler's _playLock flag to tell whether
 // Howler has finished its play() attempt: when _playLock and playing()
 // are both false, the audio has genuinely died.
@@ -362,10 +362,9 @@ function _trackMusicPosition()
 		var howl = SoundHowler.getSoundById('music_' + current_music_id);
 		if(howl && howl.playing())
 		{
-			// Cache the position for recovery. With no arguments, Howler's seek()
-			// reads _sounds[0], which may be a stale stopped node after loop transitions.
-			// If seek() yields no positive position, scan _sounds for the actively playing node.
-			// This relies on html5: true; Web Audio doesn't use _node.currentTime.
+			// Cache the position for recovery. Web Audio loop sounds report their
+			// timeline position from seek(). The HTML5 fallback can expose a
+			// stale node from _sounds[0], so scan for an active node if needed.
 			let pos = howl.seek();
 			if(typeof pos !== 'number' || pos <= 0)
 			{
@@ -383,7 +382,7 @@ function _trackMusicPosition()
 			// The audio isn't playing, Howler has no pending play() attempt,
 			// the app sits in the foreground and is not suspended, and the sound finished loading.
 			// Checking state() avoids false positives during initial load
-			// (html5 + preload:false gives state='loading' while the file is fetched).
+			// (preload:false gives state='loading' while the file is fetched and decoded).
 			// The base grace period is 6 frames (~100ms at 60fps), and after 5
 			// failed attempts exponential backoff caps at 96 frames (~1.6s).
 			var gracePeriod = 6;
@@ -437,13 +436,13 @@ function playMusic(music_id)
 	var needsRestart = (current_music_id != music_id);
 	var recoveryPosition = 0;
 
-	// Liveness check: on Android WebView, the <audio> element can die
-	// silently (rejected play() Promise, OS audio session kill).
+	// Liveness check: on Android WebView, audio can die silently
+	// (OS audio session kill or a suspended audio context).
 	// Check howl.playing() to detect that and recover from the cached position.
 	if(!needsRestart && current_music_id != MUSIC_STOP)
 	{
 		var howl = SoundHowler.getSoundById(howler_id);
-		if(howl && !howl.playing() && !_appAudioSuspended)
+		if(howl && !howl.playing() && !howl._playLock && !_appAudioSuspended)
 		{
 			needsRestart = true;
 			recoveryPosition = _musicPositionCache;
@@ -508,11 +507,9 @@ function crossfadeMusic(to_music_id, same_position, to_volume, duration)
 
 		if(same_position) 
 		{
-			var newPosition = current_music_obj.seek() % to_music_obj.duration();
-			var playFromLoop = (to_music_obj._sprite.loop) && (newPosition * 1000 >= to_music_obj._sprite.loop[0]);
-
-			SoundHowler.playSound('music_' + to_music_id, playFromLoop);
-			to_music_obj.seek(newPosition);
+			var toDuration = to_music_obj.duration();
+			var newPosition = toDuration > 0 ? current_music_obj.seek() % toDuration : 0;
+			SoundHowler.playLoop('music_' + to_music_id, newPosition);
 		}
 		else {
 			SoundHowler.playSound('music_' + to_music_id);

@@ -56,7 +56,6 @@ function testSoundBackgroundPauses() {
 		var audioUrl = makeBackgroundWavDataUrl(8000, 2);
 		var music = SoundHowler.registerSound(musicKey, {
 			url: audioUrl,
-			html5: true,
 			preload: false,
 			loop: { start: 1000 },
 			volume: 30
@@ -110,11 +109,11 @@ function testSoundBackgroundPauses() {
 				SoundHowler.playSound(soundKey);
 				var startedMusic = await waitForBackgroundAudio(function() { return music.playing() && !music._playLock; }, 5000);
 				var startedSound = await waitForBackgroundAudio(function() { return sfx.playing() && !sfx._playLock; }, 5000);
-				TestHarness.assert(startedMusic, 'HTML5 music is playing before backgrounding');
+				TestHarness.assert(startedMusic, 'Looping music is playing before backgrounding');
 				TestHarness.assert(startedSound, 'HTML5 non-music sound is playing before backgrounding');
 
 				setHidden(true);
-				TestHarness.assert(!music.playing(), 'Backgrounding pauses HTML5 music');
+				TestHarness.assert(!music.playing(), 'Backgrounding pauses looping music');
 				TestHarness.assert(!sfx.playing(), 'Backgrounding stops non-music sounds');
 
 				setHidden(false);
@@ -123,7 +122,7 @@ function testSoundBackgroundPauses() {
 				TestHarness.assert(!sfx.playing(), 'Foregrounding does not resume non-music sounds');
 
 				window.dispatchEvent(new Event('blur'));
-				TestHarness.assert(!music.playing(), 'Window blur pauses HTML5 music');
+				TestHarness.assert(!music.playing(), 'Window blur pauses looping music');
 				window.dispatchEvent(new Event('focus'));
 				var resumedFocus = await waitForBackgroundAudio(function() { return music.playing() && !music._playLock; }, 5000);
 				TestHarness.assert(resumedFocus, 'Window focus resumes previously playing music');
@@ -187,7 +186,6 @@ function testSoundBlurStableWhileSuspended() {
 		var audioUrl = makeBackgroundWavDataUrl(8000, 3);
 		var music = SoundHowler.registerSound(musicKey, {
 			url: audioUrl,
-			html5: true,
 			preload: false,
 			loop: { start: 1000 },
 			volume: 30
@@ -196,15 +194,8 @@ function testSoundBlurStableWhileSuspended() {
 		var oldTrialData = (typeof trial_data !== 'undefined') ? trial_data : null;
 
 		function musicPosition() {
-			var position = 0;
-			if (!music || !music._sounds) return position;
-			for (var i = 0; i < music._sounds.length; i++) {
-				var node = music._sounds[i]._node;
-				if (node && Number.isFinite(node.currentTime)) {
-					position = Math.max(position, node.currentTime);
-				}
-			}
-			return position;
+			if (!music || typeof music.seek !== 'function') return 0;
+			return music.seek();
 		}
 
 		function cleanup() {
