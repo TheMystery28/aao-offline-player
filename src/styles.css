@@ -906,12 +906,31 @@
   accent-color: #4a90d9;
 }
 
+/* Native dropdowns ignore the theme's background on WebKitGTK, so they are
+   drawn here, arrow included. */
+select {
+  -webkit-appearance: none;
+  appearance: none;
+  background-color: var(--bg-input);
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right 0.85rem center, right 0.55rem center;
+  background-size: 0.3rem 0.3rem;
+  background-repeat: no-repeat;
+  color: var(--text-primary);
+}
+
+option {
+  background-color: var(--bg-input);
+  color: var(--text-primary);
+}
+
 .settings-group select {
-  background: var(--bg-input);
+  background-color: var(--bg-input);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-sm);
   color: var(--text-primary);
-  padding: 0.5rem 0.75rem;
+  padding: 0.5rem 2rem 0.5rem 0.75rem;
   font-size: var(--font-lg);
   cursor: pointer;
 }
