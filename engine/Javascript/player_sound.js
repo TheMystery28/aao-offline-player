@@ -7,7 +7,7 @@ Ace Attorney Online - Player sound loading
 // Module descriptor
 Modules.load(new Object({
 	name : 'player_sound',
-	dependencies : ['engine_events', 'trial', 'frame_data', 'sound-howler', 'loading_bar', 'language'],
+	dependencies : ['engine_events', 'engine_config', 'trial', 'frame_data', 'sound-howler', 'loading_bar', 'language'],
 	init : function()
 	{
 		// Pause playback while the app is hidden or loses focus, and resume
@@ -327,7 +327,7 @@ function _returnAudioToForeground()
 
 function _suspendAudioForApp()
 {
-	if(_appAudioSuspended) return;
+	if(_appAudioSuspended || (window.PauseClock && PauseClock.keepsPlaying())) return;
 	_appAudioSuspended = true;
 	_musicDeadFrames = 0;
 	var musicHowl = null;

@@ -147,6 +147,26 @@ function testSettingsPanel() {
 		TestHarness.assert(found['fullscreen'] === true, 'Fullscreen checkbox exists');
 	})();
 
+	// --- Playing on without focus is also a launcher setting ---
+	(function() {
+		if (!container) return;
+		var label = container.querySelector('[data-locale-content="keep_playing_unfocused"]');
+		var box = label && (label.closest('label') || label.parentNode).querySelector('input');
+		TestHarness.assert(!!box, 'The panel has the keep playing checkbox');
+		if (!box) return;
+		var realParent = window.parent;
+		var sent = [];
+		window.parent = { postMessage: function(data) { sent.push(data); } };
+		try {
+			box.click();
+			var told = sent.filter(function(m) { return m.type === 'aao-keep-playing'; });
+			TestHarness.assert(told.length === 1 && told[0].value === true, 'Ticking it in the game tells the launcher');
+		} finally {
+			window.parent = realParent;
+			EngineConfig.set('display.keepPlayingUnfocused', false);
+		}
+	})();
+
 	// --- Visibility driven by updateLayoutTier ---
 	(function() {
 		if (!container) return;

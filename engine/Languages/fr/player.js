@@ -29,6 +29,7 @@
 
 "player_settings" : "Réglages",
 "mute" : "Muet",
+"keep_playing_unfocused" : "Continuer quand la fenêtre est inactive",
 "instant_text_typing" : "Affichage du texte instantané",
 
 "player_saves" : "Sauvegardes",

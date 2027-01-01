@@ -23,6 +23,9 @@ pub struct AppConfig {
     /// Blur asset filenames during download progress to avoid spoilers.
     #[serde(default = "default_blur_spoilers")]
     pub blur_spoilers: bool,
+    /// Keep the game running while the app is not focused, instead of pausing it.
+    #[serde(default)]
+    pub keep_playing_unfocused: bool,
     /// Whether the one-time localStorage migration from http://localhost to aao:// finished.
     #[serde(default)]
     pub migration_complete: bool,
@@ -62,6 +65,7 @@ impl Default for AppConfig {
             concurrent_downloads: default_concurrent_downloads(),
             auto_save: default_auto_save(),
             blur_spoilers: default_blur_spoilers(),
+            keep_playing_unfocused: false,
             migration_complete: false,
             last_optimized_at: None,
             theme: default_theme(),
@@ -357,6 +361,7 @@ mod tests {
             concurrent_downloads: 5,
             auto_save: true,
             blur_spoilers: false,
+            keep_playing_unfocused: true,
             ..Default::default()
         };
         save_config(dir.path(), &config).unwrap();
@@ -389,6 +394,7 @@ mod tests {
             concurrent_downloads: 99,
             auto_save: true,
             blur_spoilers: true,
+            keep_playing_unfocused: true,
             ..Default::default()
         };
         validate(&mut config);
@@ -406,6 +412,7 @@ mod tests {
             concurrent_downloads: 3,
             auto_save: true,
             blur_spoilers: true,
+            keep_playing_unfocused: true,
             ..Default::default()
         };
         validate(&mut config);

@@ -29,6 +29,7 @@
 
 "player_settings" : "Opciones",
 "mute" : "Silenciar",
+"keep_playing_unfocused" : "Seguir reproduciendo sin el foco",
 "instant_text_typing" : "Texto instantáneo",
 
 "player_saves" : "Partidas Guardadas",

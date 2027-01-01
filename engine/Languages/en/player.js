@@ -29,6 +29,7 @@
 
 "player_settings" : "Settings",
 "mute" : "Mute",
+"keep_playing_unfocused" : "Keep playing when not focused",
 "instant_text_typing" : "Instant text typing",
 "night_mode" : "Night mode",
 "pixelated" : "Pixelated",

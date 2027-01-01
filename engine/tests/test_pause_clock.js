@@ -88,6 +88,34 @@ function testPauseClock() {
 			TestHarness.assert(PauseClock.isFrozen(), 'Hiding the app freezes the game');
 			hide(false);
 			TestHarness.assert(!PauseClock.isFrozen(), 'Showing a focused app resumes the game');
+
+			var setting = 'display.keepPlayingUnfocused';
+			var launcherSays = function(focused, keepPlaying) {
+				source.dispatchEvent(new MessageEvent('message', { data: { type: 'aao-app-focus', focused: focused, keepPlaying: keepPlaying } }));
+			};
+			try {
+				launcherSays(false, true);
+				TestHarness.assertEqual(EngineConfig.get(setting), true, 'The game takes the launcher setting');
+				TestHarness.assert(!PauseClock.isFrozen(), 'The launcher setting applies to the same message');
+				launcherSays(false, false);
+				TestHarness.assert(PauseClock.isFrozen(), 'Switching it off in the launcher pauses again');
+			} finally {
+				launcherSays(true, false);
+			}
+			TestHarness.assertEqual(EngineConfig.get(setting), false, 'Playing on without focus is off by default');
+			EngineConfig.set(setting, true);
+			try {
+				focus(false);
+				hide(true);
+				TestHarness.assert(!PauseClock.isFrozen() && !covered(), 'With the setting on the game keeps running unfocused and hidden');
+				EngineConfig.set(setting, false);
+				hide(true);
+				TestHarness.assert(PauseClock.isFrozen(), 'With the setting off again it pauses');
+			} finally {
+				EngineConfig.set(setting, false);
+				hide(false);
+				focus(true);
+			}
 		} catch (e) {
 			TestHarness.assert(false, 'Pause clock test threw: ' + e);
 		} finally {

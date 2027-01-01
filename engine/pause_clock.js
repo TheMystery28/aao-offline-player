@@ -121,6 +121,12 @@ var PauseClock = (function() {
 		});
 	}
 
+	// The player's choice to have the game carry on while the app is not in use.
+	// Read when needed: the settings are loaded after this script.
+	function keepsPlaying() {
+		return typeof EngineConfig !== 'undefined' && EngineConfig.get('display.keepPlayingUnfocused') === true;
+	}
+
 	function showCover(doc, visible) {
 		if (!visible) {
 			if (cover) cover.remove();
@@ -140,7 +146,7 @@ var PauseClock = (function() {
 		doc = doc || document;
 		var focused = true;
 		function update() {
-			var paused = !focused || doc.hidden;
+			var paused = (!focused || doc.hidden) && !keepsPlaying();
 			if (paused) freeze(doc);
 			else thaw();
 			showCover(doc, paused);
@@ -148,6 +154,10 @@ var PauseClock = (function() {
 		source.addEventListener('message', function(event) {
 			if (!event.data || event.data.type !== 'aao-app-focus') return;
 			focused = !!event.data.focused;
+			if (typeof event.data.keepPlaying === 'boolean' && typeof EngineConfig !== 'undefined'
+					&& event.data.keepPlaying !== keepsPlaying()) {
+				EngineConfig.set('display.keepPlayingUnfocused', event.data.keepPlaying);
+			}
 			update();
 		});
 		doc.addEventListener('visibilitychange', update);
@@ -157,6 +167,7 @@ var PauseClock = (function() {
 		freeze: freeze,
 		thaw: thaw,
 		followApp: followApp,
+		keepsPlaying: keepsPlaying,
 		isFrozen: function() { return frozen; }
 	};
 })();

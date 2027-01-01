@@ -234,7 +234,8 @@ export function initPlayer(ctx) {
   backBtn.addEventListener("click", showLauncher);
 
   if (window.__TAURI__ && window.__TAURI__.window) {
-    forwardAppFocus(window.__TAURI__.window.getCurrentWindow(), gameFrame, window);
+    forwardAppFocus(window.__TAURI__.window.getCurrentWindow(), gameFrame, window,
+      document.getElementById("settings-keep-playing"));
   }
 
   // The toolbar doubles as the window title bar:

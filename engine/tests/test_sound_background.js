@@ -393,6 +393,23 @@ function testSoundAppFocusFromLauncher() {
 				SoundHowler.unloadSound(nextKey);
 				trial_data = oldTrialData;
 
+				EngineConfig.set('display.keepPlayingUnfocused', true);
+				try {
+					SoundHowler.playSound(musicKey);
+					current_music_id = musicId;
+					TestHarness.assert(await playing(), 'Music plays before leaving the app');
+					appFocus(false);
+					window.dispatchEvent(new Event('blur'));
+					hiddenValue = true;
+					document.dispatchEvent(new Event('visibilitychange'));
+					TestHarness.assert(music.playing() && !_appAudioSuspended, 'With the setting on, music keeps playing unfocused and hidden');
+				} finally {
+					hiddenValue = false;
+					EngineConfig.set('display.keepPlayingUnfocused', false);
+					appFocus(true);
+					stopMusic();
+				}
+
 				sent.length = 0;
 				_requestAppFocus();
 				TestHarness.assertEqual(sent.length && sent[0].type, 'aao-app-focus-query', 'The game asks the launcher whether the app has focus');

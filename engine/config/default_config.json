@@ -28,6 +28,7 @@
         "blipVolume": 70,
         "expandEvidenceDescriptions": false,
         "mute": false,
+        "keepPlayingUnfocused": false,
         "hideHeader": false,
         "fullscreen": false
     },

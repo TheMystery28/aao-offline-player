@@ -29,6 +29,7 @@
 
 "player_settings" : "Einstellungen",
 "mute" : "Stumm",
+"keep_playing_unfocused" : "Ohne Fokus weiterlaufen",
 "instant_text_typing" : "Text sofort anzeigen",
 
 "player_saves" : "Spielstände",

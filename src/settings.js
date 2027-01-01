@@ -118,6 +118,7 @@ export function initSettings(invoke, Channel, statusMsg) {
   });
 
   const settingsAutoSave = document.getElementById("settings-autosave");
+  const settingsKeepPlaying = document.getElementById("settings-keep-playing");
   const settingsBlurSpoilers = document.getElementById("settings-blur-spoilers");
 
   function loadSettings() {
@@ -126,6 +127,7 @@ export function initSettings(invoke, Channel, statusMsg) {
       settingsConcurrency.value = settings.concurrent_downloads;
       concurrencyValue.textContent = settings.concurrent_downloads;
       if (settingsAutoSave) settingsAutoSave.checked = settings.auto_save;
+      if (settingsKeepPlaying) settingsKeepPlaying.checked = settings.keep_playing_unfocused;
       if (settingsBlurSpoilers) settingsBlurSpoilers.checked = settings.blur_spoilers;
       if (settingsTheme) settingsTheme.value = settings.theme || "default";
       applyLauncherTheme(settingsTheme ? settingsTheme.value : "default");
@@ -143,6 +145,7 @@ export function initSettings(invoke, Channel, statusMsg) {
       language: settingsLanguage.value,
       concurrent_downloads: parseInt(settingsConcurrency.value, 10),
       auto_save: settingsAutoSave ? settingsAutoSave.checked : true,
+      keep_playing_unfocused: settingsKeepPlaying ? settingsKeepPlaying.checked : false,
       blur_spoilers: settingsBlurSpoilers ? settingsBlurSpoilers.checked : true,
       theme: settingsTheme ? settingsTheme.value : "default",
       custom_css: settingsCustomCss ? settingsCustomCss.value : ""
@@ -179,6 +182,7 @@ export function initSettings(invoke, Channel, statusMsg) {
   });
 
   if (settingsAutoSave) settingsAutoSave.addEventListener("change", debounceSave);
+  if (settingsKeepPlaying) settingsKeepPlaying.addEventListener("change", debounceSave);
   if (settingsBlurSpoilers) settingsBlurSpoilers.addEventListener("change", debounceSave);
 
   function buildStorageSection(label, size, parts, indent) {
