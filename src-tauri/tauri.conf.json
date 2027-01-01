@@ -36,6 +36,7 @@
       "../engine/localstorage_bridge.html": "engine/localstorage_bridge.html",
       "../engine/localstorage_migrate.html": "engine/localstorage_migrate.html",
       "../engine/bridge.js": "engine/bridge.js",
+      "../engine/pause_clock.js": "engine/pause_clock.js",
       "../engine/Javascript/": "engine/Javascript/",
       "../engine/CSS/": "engine/CSS/",
       "../engine/Languages/": "engine/Languages/",

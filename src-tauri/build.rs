@@ -69,6 +69,7 @@ fn generate_engine_embed() {
     // Rebuild whenever a static engine file changes
     println!("cargo:rerun-if-changed=../engine/player.html");
     println!("cargo:rerun-if-changed=../engine/bridge.js");
+    println!("cargo:rerun-if-changed=../engine/pause_clock.js");
     println!("cargo:rerun-if-changed=../engine/localstorage_bridge.html");
     println!("cargo:rerun-if-changed=../engine/localstorage_migrate.html");
     println!("cargo:rerun-if-changed=../engine/Javascript");

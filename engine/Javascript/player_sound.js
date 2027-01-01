@@ -309,7 +309,7 @@ function _requestAppFocus()
 
 function _returnAudioToForeground()
 {
-	if(document.hidden) return;
+	if(document.hidden || (window.PauseClock && PauseClock.isFrozen())) return;
 	if(_resumeAudioForApp()) return;
 	if(_appAudioSuspended) return;
 	// Recover music that died while the app was in the foreground.
