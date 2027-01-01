@@ -200,6 +200,12 @@
 
     <div id="inspect-lightbox" class="inspect-lightbox hidden" role="dialog" aria-modal="true" aria-labelledby="inspect-lightbox-caption" tabindex="-1">
       <img id="inspect-lightbox-image" class="inspect-lightbox-image" src="" alt="" />
+      <canvas id="inspect-lightbox-canvas" class="inspect-lightbox-image hidden"></canvas>
+      <div id="inspect-timeline" class="inspect-timeline hidden">
+        <button type="button" id="inspect-timeline-play" class="small-btn">Pause</button>
+        <input type="range" id="inspect-timeline-slider" min="0" step="1" aria-label="Position in the animation" />
+        <span id="inspect-timeline-label"></span>
+      </div>
       <div id="inspect-lightbox-caption" class="inspect-lightbox-caption"></div>
     </div>
   </body>

@@ -1,25 +1,56 @@
 import { buildInspectData, inspectImageClickAction } from './inspectModel.js';
 import { applySpoilerBlur, removeSpoilerBlur } from './helpers.js';
 import { loopingGif } from './gifLoop.js';
+import { createMediaCopies, releaseOtherPlayers, retryFailedStart } from './mediaCopy.js';
+import { createGifPlayer } from './gifPlayer.js';
 
 let inspectRequestId = 0;
 let inspectLightboxTrigger = null;
 let inspectLightboxBound = false;
 let inspectLightboxHistoryPushed = false;
-// In-memory copies made so that play-once GIFs loop; freed with the list.
-let loopingCopies = [];
+// Copies of the listed assets: looping GIFs and playable audio.
+const mediaCopies = createMediaCopies();
+let gifPlayer = null;
+let lightboxShown = 0;
 
-// Runs once the thumbnail has loaded, so only the assets on screen are read.
-async function loopThumbnail(el, url) {
+async function loopedCopy(blob) {
+  const looping = loopingGif(new Uint8Array(await blob.arrayBuffer()));
+  return looping && new Blob([looping], { type: 'image/gif' });
+}
+
+// A long list holds many sounds, so each is read when its row comes into view.
+function loadWhenVisible(player, url) {
+  const watcher = new IntersectionObserver(function (entries) {
+    if (!entries.some(function (entry) { return entry.isIntersecting; })) return;
+    watcher.disconnect();
+    mediaCopies.use(player, url);
+  });
+  watcher.observe(player);
+}
+
+function lightboxPlayer() {
+  if (!gifPlayer) {
+    const byId = function (id) { return document.getElementById(id); };
+    gifPlayer = createGifPlayer({
+      canvas: byId('inspect-lightbox-canvas'),
+      bar: byId('inspect-timeline'),
+      button: byId('inspect-timeline-play'),
+      slider: byId('inspect-timeline-slider'),
+      label: byId('inspect-timeline-label')
+    });
+  }
+  return gifPlayer;
+}
+
+// Swap the picture for the scrubbable player once an animation is decoded.
+async function showTimeline(image, url) {
+  const shown = ++lightboxShown;
   try {
     const bytes = new Uint8Array(await (await fetch(url)).arrayBuffer());
-    const looping = loopingGif(bytes);
-    if (!looping || !el.isConnected) return;
-    const copy = URL.createObjectURL(new Blob([looping], { type: 'image/gif' }));
-    loopingCopies.push(copy);
-    el.src = copy;
+    if (shown !== lightboxShown || !isInspectLightboxOpen()) return;
+    if (lightboxPlayer().show(bytes)) image.classList.add('hidden');
   } catch (e) {
-    console.warn('[INSPECT] Could not loop ' + url + ': ' + e.message);
+    console.warn('[INSPECT] No timeline for ' + url + ': ' + e.message);
   }
 }
 
@@ -32,6 +63,8 @@ function hideInspectLightbox(restoreFocus) {
   const box = document.getElementById('inspect-lightbox');
   if (!box || box.classList.contains('hidden')) return false;
   box.classList.add('hidden');
+  lightboxShown++;
+  lightboxPlayer().stop();
   const trigger = inspectLightboxTrigger;
   inspectLightboxTrigger = null;
   if (restoreFocus && trigger && document.contains(trigger) && typeof trigger.focus === 'function') {
@@ -58,6 +91,9 @@ function bindInspectLightbox() {
   if (box) {
     box.addEventListener('click', closeInspectLightbox);
   }
+  // Using the controls must not close the view.
+  const bar = document.getElementById('inspect-timeline');
+  if (bar) bar.addEventListener('click', function (e) { e.stopPropagation(); });
   window.addEventListener('popstate', function () {
     if (!isInspectLightboxOpen()) return;
     inspectLightboxHistoryPushed = false;
@@ -71,8 +107,17 @@ function bindInspectLightbox() {
       return;
     }
     if (e.key === 'Tab') {
+      // Keep focus inside the view: itself, then the timeline controls.
       e.preventDefault();
-      if (box) box.focus();
+      const stops = [box].concat(bar && !bar.classList.contains('hidden') ? Array.from(bar.querySelectorAll('button, input')) : []);
+      const at = stops.indexOf(document.activeElement);
+      stops[(at + (e.shiftKey ? stops.length - 1 : 1)) % stops.length].focus();
+    } else if (e.key === ' ' && e.target.tagName !== 'BUTTON') {
+      e.preventDefault();
+      lightboxPlayer().toggle();
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      lightboxPlayer().step(e.key === 'ArrowLeft' ? -1 : 1);
     }
   });
 }
@@ -97,8 +142,11 @@ function openInspectLightbox(trigger, img, caption) {
   image.src = trigger.src || img.url;
   image.alt = img.name;
   if (captionEl) captionEl.textContent = caption;
+  lightboxPlayer().stop();
+  image.classList.remove('hidden');
   box.classList.remove('hidden');
   box.focus();
+  if (/\.gif(\?|$)/i.test(img.url)) showTimeline(image, img.url);
 }
 
 function imageCaption(img, showCases) {
@@ -148,11 +196,10 @@ function renderInspectData(data, showCases) {
   setCount('inspect-audio-count', data.audio.length);
   setCount('inspect-failed-count', data.failed.length);
 
+  mediaCopies.release();
   const imgGrid = document.getElementById('inspect-image-grid');
   if (imgGrid) {
     imgGrid.innerHTML = '';
-    loopingCopies.forEach(function (copy) { URL.revokeObjectURL(copy); });
-    loopingCopies = [];
     if (data.images.length === 0) {
       setEmptyMessage(imgGrid, 'No images.');
     } else {
@@ -160,7 +207,8 @@ function renderInspectData(data, showCases) {
         const el = document.createElement('img');
         const caption = imageCaption(img, showCases);
         el.className = 'inspect-image-item';
-        el.addEventListener('load', function () { loopThumbnail(el, img.url); }, { once: true });
+        // Once loaded, so that only the assets on screen are read.
+        el.addEventListener('load', function () { mediaCopies.use(el, img.url, loopedCopy); }, { once: true });
         el.src = img.url;
         el.alt = img.name;
         el.title = caption;
@@ -215,10 +263,16 @@ function renderInspectData(data, showCases) {
 
         const player = document.createElement('audio');
         player.controls = true;
-        player.src = aud.url;
+        // One decoder per row, all opened at once, makes some fail at random on Linux.
+        player.preload = 'none';
+        retryFailedStart(player);
+        player.addEventListener('play', function () {
+          releaseOtherPlayers(audioList.querySelectorAll('audio'), player);
+        });
         row.appendChild(info);
         row.appendChild(player);
         audioList.appendChild(row);
+        loadWhenVisible(player, aud.url);
       });
     }
   }
