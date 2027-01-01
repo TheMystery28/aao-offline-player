@@ -1,10 +1,27 @@
 import { buildInspectData, inspectImageClickAction } from './inspectModel.js';
 import { applySpoilerBlur, removeSpoilerBlur } from './helpers.js';
+import { loopingGif } from './gifLoop.js';
 
 let inspectRequestId = 0;
 let inspectLightboxTrigger = null;
 let inspectLightboxBound = false;
 let inspectLightboxHistoryPushed = false;
+// In-memory copies made so that play-once GIFs loop; freed with the list.
+let loopingCopies = [];
+
+// Runs once the thumbnail has loaded, so only the assets on screen are read.
+async function loopThumbnail(el, url) {
+  try {
+    const bytes = new Uint8Array(await (await fetch(url)).arrayBuffer());
+    const looping = loopingGif(bytes);
+    if (!looping || !el.isConnected) return;
+    const copy = URL.createObjectURL(new Blob([looping], { type: 'image/gif' }));
+    loopingCopies.push(copy);
+    el.src = copy;
+  } catch (e) {
+    console.warn('[INSPECT] Could not loop ' + url + ': ' + e.message);
+  }
+}
 
 export function isInspectLightboxOpen() {
   const box = document.getElementById('inspect-lightbox');
@@ -76,7 +93,8 @@ function openInspectLightbox(trigger, img, caption) {
     }
   }
   inspectLightboxTrigger = trigger;
-  image.src = img.url;
+  // The thumbnail already holds the looping copy when one was needed.
+  image.src = trigger.src || img.url;
   image.alt = img.name;
   if (captionEl) captionEl.textContent = caption;
   box.classList.remove('hidden');
@@ -133,6 +151,8 @@ function renderInspectData(data, showCases) {
   const imgGrid = document.getElementById('inspect-image-grid');
   if (imgGrid) {
     imgGrid.innerHTML = '';
+    loopingCopies.forEach(function (copy) { URL.revokeObjectURL(copy); });
+    loopingCopies = [];
     if (data.images.length === 0) {
       setEmptyMessage(imgGrid, 'No images.');
     } else {
@@ -140,6 +160,7 @@ function renderInspectData(data, showCases) {
         const el = document.createElement('img');
         const caption = imageCaption(img, showCases);
         el.className = 'inspect-image-item';
+        el.addEventListener('load', function () { loopThumbnail(el, img.url); }, { once: true });
         el.src = img.url;
         el.alt = img.name;
         el.title = caption;
