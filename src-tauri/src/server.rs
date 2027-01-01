@@ -13,6 +13,7 @@
 //!
 //! All paths resolve against a configurable base directory.
 
+use crate::downloader::asset_paths::is_data_path;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -281,8 +282,7 @@ pub struct ServerConfig {
     /// Base directory holding engine files (player.html, Javascript/, CSS/, etc.).
     /// On Android and iOS this is the read-only bundled resources directory.
     pub engine_dir: PathBuf,
-    /// Writable data directory holding case/, defaults/, and config.json.
-    /// Desktop uses the same directory as engine_dir; mobile uses the app's private data directory.
+    /// Writable data directory holding case/, defaults/, plugins/ and config.json.
     pub data_dir: PathBuf,
 }
 
@@ -413,14 +413,12 @@ fn handle_request(request: tiny_http::Request, config: &ServerConfig) {
 
 /// Resolves URL paths to filesystem paths for serving requests.
 ///
-/// Routes writable data (case/, defaults/) to `data_dir` and static engine
-/// files (JS, CSS, HTML, img, Languages) to `engine_dir`. Desktop keeps both
-/// directories the same. On Android and iOS they differ: engine_dir holds the
-/// read-only bundled resources, while data_dir is the app's private writable
-/// storage.
+/// Routes user data (see `asset_paths::is_data_path`) to `data_dir` and static
+/// engine files (JS, CSS, HTML, img, Languages) to `engine_dir`. The two are the
+/// same folder on Windows and mobile; on Linux the engine is read-only inside the
+/// package and data_dir is a separate writable folder.
 ///
-/// Resolves a sanitized relative path against `data_dir` (case/, defaults/,
-/// plugins/) and `engine_dir` (static engine files), with the optional
+/// Resolves a sanitized relative path against `data_dir` or `engine_dir`, with the optional
 /// case-insensitive fallback used on case-sensitive filesystems and VFS
 /// pointer chasing at the end.
 pub(crate) struct PathResolver {
@@ -453,11 +451,8 @@ impl PathResolver {
         // Pipeline: locate a candidate file, then resolve VFS pointers at the end.
         let mut candidate: Option<PathBuf> = None;
 
-        // Route case/, defaults/, and plugins/ to the writable data directory.
-        if relative.starts_with("case/")
-            || relative.starts_with("defaults/")
-            || relative.starts_with("plugins/")
-        {
+        // User data comes from the writable data directory.
+        if is_data_path(relative) {
             let path = self.data_dir.join(relative);
             if path.is_file() {
                 candidate = Some(path);
@@ -476,7 +471,7 @@ impl PathResolver {
         // Case-insensitive fallback for the case-sensitive Linux and Android filesystems.
         #[cfg(not(target_os = "windows"))]
         if candidate.is_none() && self.case_insensitive {
-            let base = if relative.starts_with("case/") || relative.starts_with("defaults/") {
+            let base = if is_data_path(relative) {
                 self.data_dir.join(relative)
             } else {
                 self.engine_dir.join(relative)
@@ -1981,5 +1976,30 @@ mod tests {
                 rel
             );
         }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    #[test]
+    fn test_split_plugins_resolve_case_insensitively_from_data_dir() {
+        let engine = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(data.path().join("plugins")).unwrap();
+        std::fs::write(data.path().join("plugins/MyPlugin.js"), "// plugin").unwrap();
+
+        let config = test_config_split(engine.path(), data.path());
+        let path = resolve_path(&config, "plugins/myplugin.js");
+        assert!(path.is_some_and(|p| p.starts_with(data.path())));
+    }
+
+    #[test]
+    fn test_split_engine_config_resolves_from_data_dir() {
+        let engine = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        std::fs::write(data.path().join("engine_config.json"), "{}").unwrap();
+
+        let config = test_config_split(engine.path(), data.path());
+        let path = resolve_path(&config, "engine_config.json");
+        assert!(path.is_some_and(|p| p.starts_with(data.path())));
+        assert!(resolve_path(&config, "config.json").is_none(), "launcher settings are not served");
     }
 }

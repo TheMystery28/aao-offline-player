@@ -1,5 +1,7 @@
 use std::path::{Path, PathBuf};
 
+include!("src/runtime_entries.rs");
+
 fn main() {
     tauri_build::build();
     generate_engine_embed();
@@ -106,25 +108,7 @@ fn collect_engine_files(base: &Path, dir: &Path, files: &mut Vec<String>) {
         let relative = path.strip_prefix(base).unwrap();
         let name = relative.to_str().unwrap().replace('\\', "/");
 
-        // Ignore runtime data, dev-only directories, and config files
-        if name == "case"
-            || name.starts_with("case/")
-            || name == "defaults"
-            || name.starts_with("defaults/")
-            || name == "assets"
-            || name.starts_with("assets/")
-            || name == "tests"
-            || name.starts_with("tests/")
-            || name == "config.json"
-            || name == "collections.json"
-            || name == "saves_backup.json"
-            || name == "dedup_index.redb"
-            || name == ".server_port"
-            || name == "plugins"
-            || name.starts_with("plugins/")
-            || name == "plugins_examples"
-            || name.starts_with("plugins_examples/")
-        {
+        if is_runtime_entry(&name) {
             continue;
         }
 

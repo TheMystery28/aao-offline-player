@@ -380,6 +380,18 @@ export function initPlayer(ctx) {
   // Kick off the startup restore.
   restoreSavesFromBackup();
 
+  // The engine's settings live in the WebView; keep a copy in the data folder.
+  window.addEventListener("message", function (event) {
+    if (event.data && event.data.type === "engine_config_changed" && event.data.data) {
+      try {
+        invoke("backup_engine_config", { config: JSON.parse(event.data.data) })
+          .catch(function (e) { console.warn("[CONFIG] Engine settings backup failed:", e); });
+      } catch (e) {
+        console.warn("[CONFIG] Failed to parse engine settings:", e);
+      }
+    }
+  });
+
   // Catch manual save and delete events from the engine and back them up to disk
   // right away. This avoids the localStorage flush race on Android: saves go
   // straight to Rust.

@@ -46,6 +46,8 @@
 
       <section id="cases">
         <h2>Your Library <button id="new-collection-btn" type="button" class="small-btn collection-btn">+ Collection</button></h2>
+        <p id="library-fallback" class="library-notice hidden" role="status"></p>
+        <div id="library-offer" class="library-notice hidden" role="region" aria-label="Library found in another folder"></div>
         <div class="library-controls">
           <input type="text" id="library-search" placeholder="Search cases..." />
         </div>
@@ -128,6 +130,7 @@
               <span id="data-dir-path" class="data-dir-text">Loading...</span>
               <button id="open-data-dir-btn" type="button" class="small-btn">Open</button>
             </div>
+            <button id="import-library-btn" type="button" class="small-btn hidden">Import library from folder...</button>
           </div>
 
           <div class="settings-group">

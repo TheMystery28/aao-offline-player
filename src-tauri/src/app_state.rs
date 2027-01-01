@@ -13,8 +13,8 @@ use crate::downloader::cancel::Cancellation;
 use crate::downloader::dedup::DedupIndex;
 
 // Engine files embedded at compile time by build.rs through include_bytes!.
-// Android uses these to extract engine files onto the writable filesystem.
-// This avoids Tauri's fs plugin, which corrupts binary data on Android.
+// Mobile and Windows extract them next to the user's data. On Android this also
+// avoids Tauri's fs plugin, which corrupts binary data.
 include!(concat!(env!("OUT_DIR"), "/engine_embed.rs"));
 
 /// Immutable state shared across the application.
@@ -34,9 +34,9 @@ pub(crate) struct AppPaths {
     // --- Directories ---
     /// Static engine files (JS, CSS, HTML, img, Languages), read-only on mobile.
     pub(crate) engine_dir: PathBuf,
-    /// Writable data directory holding case/, defaults/, and config.json.
+    /// Writable data directory holding case/, defaults/, plugins/ and config.json.
     ///
-    /// Matches engine_dir on desktop. On Android and iOS it points to the app's private data dir.
+    /// Matches engine_dir on Windows and mobile; see `data_dir::resolve`.
     pub(crate) data_dir: PathBuf,
     // --- Downloads ---
     /// Per-operation cancellation using a generation counter. Each operation
@@ -57,6 +57,9 @@ pub(crate) struct MutableConfig(pub(crate) Mutex<config::AppConfig>);
 
 const ENGINE_VERSION_FILE: &str = ".engine_version";
 
+/// Write the embedded engine into `dest` unless it already holds this version. Used where
+/// the binary is the source of the engine: mobile, and Windows so that replacing only the
+/// executable is a complete update.
 pub(crate) fn ensure_engine_files(dest: &std::path::Path) -> Result<(), crate::error::AppError> {
     let version_path = dest.join(ENGINE_VERSION_FILE);
     if let Ok(current) = std::fs::read_to_string(&version_path) {

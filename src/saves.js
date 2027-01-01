@@ -501,7 +501,21 @@ export function initSaves(ctx) {
    * Existing save timestamps are kept; only new ones are added.
    * Resolves to { success, merged } or rejects.
    */
+  // Imported saves go into the WebView store, so mirror the merged result to disk.
   function writeGameSaves(savesJson) {
+    return mergeIntoGameStore(savesJson).then(function (result) {
+      if (!result.success || !result.merged) return result;
+      return readGameSaves()
+        .then(function (all) { return all ? invoke("backup_saves", { saves: all }) : null; })
+        .then(function () { return result; })
+        .catch(function (e) {
+          console.warn("[SAVE] Backup after import failed:", e);
+          return result;
+        });
+    });
+  }
+
+  function mergeIntoGameStore(savesJson) {
     return invoke("get_server_url").then(function (serverUrl) {
       const bridgeId = "write_" + (++bridgeIdCounter);
       debugLog("[SAVE]", bridgeId, "writeGameSaves starting");

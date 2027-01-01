@@ -1001,6 +1001,17 @@
   background: rgba(255, 50, 50, 0.08);
 }
 
+.library-notice {
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  padding: 0.6em 0.9em;
+  overflow-wrap: anywhere;
+}
+
+.library-notice button {
+  margin-right: 0.5em;
+}
+
 .settings-hint {
   color: var(--text-dimmed);
   font-size: var(--font-sm);

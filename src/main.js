@@ -34,6 +34,7 @@ const { invoke, Channel } = window.__TAURI__.core;
 import { createKnownIds } from './knownIds.js';
 import { debugLog } from './debug.js';
 import { initSettings } from './settings.js';
+import { initLibraryLocation } from './libraryLocation.js';
 import { initImport } from './importSection.js';
 import { initPlayer } from './player.js';
 import { initDownload } from './download.js';
@@ -236,6 +237,14 @@ window.addEventListener("DOMContentLoaded", async function () {
   ctx.loadSettings = settingsFns.loadSettings;
   ctx.loadStorageInfo = settingsFns.loadStorageInfo;
   ctx.getTheme = settingsFns.getTheme;
+
+  // --- Library location ---
+  initLibraryLocation({
+    invoke: invoke,
+    Channel: Channel,
+    statusMsg: statusMsg,
+    isBusy: function () { return ctx.downloadInProgress(); }
+  });
 
   // --- Import module ---
   initImport({

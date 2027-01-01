@@ -8,10 +8,14 @@ mod app_state;
 mod collections;
 mod commands;
 mod config;
+mod data_dir;
 mod downloader;
 pub mod error;
 mod importer;
 mod library_cache;
+mod library_import;
+#[cfg(test)]
+mod runtime_entries;
 mod server;
 pub mod utils;
 
@@ -22,6 +26,7 @@ use std::sync::Arc;
 use tauri::Manager;
 
 use app_state::{AppPaths, MutableConfig};
+use commands::library::LibraryState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 /// Initialize and run the Tauri application.
@@ -133,63 +138,17 @@ pub fn run() {
         .setup(|app| {
             // Pick engine_dir and data_dir for the current platform.
             //
-            // Desktop (Windows/macOS/Linux):
-            //   engine_dir = resource_dir/engine (installed) or source engine/ (dev mode)
-            //   data_dir = engine_dir (everything lives in one writable directory)
-            //
-            // Mobile (Android/iOS):
-            //   data_dir = app_data_dir/engine (writable private storage)
-            //   Engine files ship inside the APK, not on the filesystem.
-            //   First launch extracts them from APK assets into data_dir.
-            //   engine_dir = data_dir (both point to the same writable directory)
-            let (engine_dir, data_dir) = if cfg!(target_os = "android") || cfg!(target_os = "ios") {
-                let dir = app.path().app_data_dir()
-                    .map_err(|e| format!("Failed to resolve app data dir: {}", e))?
-                    .join("engine");
-                fs::create_dir_all(&dir)
-                    .map_err(|e| format!("Failed to create data directory: {}", e))?;
-
-                // Extract the bundled engine on first launch and refresh it when
-                // the embedded engine version changes. Mobile bundle resources live
-                // inside the APK rather than on the filesystem.
-                app_state::ensure_engine_files(&dir)
-                    .map_err(|e| format!("Failed to extract engine files: {}", e))?;
-
-                // Both directory paths point to the same writable location on mobile
-                (dir.clone(), dir)
-            } else {
-                // Desktop: dev mode serves straight from the source engine/ tree, so edits
-                // show up without copying anything to target/debug/engine/. Release
-                // builds use resource_dir/engine, which the installer bundles.
-                let engine_dir = if cfg!(debug_assertions) {
-                    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-                    // SAFETY: CARGO_MANIFEST_DIR is a compile-time path, so it always has a parent
-                    manifest_dir.parent().unwrap().join("engine")
-                } else {
-                    app.path()
-                        .resource_dir()
-                        .ok()
-                        .map(|d| d.join("engine"))
-                        .filter(|d| d.exists())
-                        .unwrap_or_else(|| {
-                            let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-                            // SAFETY: CARGO_MANIFEST_DIR is a compile-time path, so it always has a parent
-                            manifest_dir.parent().unwrap().join("engine")
-                        })
-                };
-                // In dev mode data_dir stays under target/debug/engine for runtime data
-                // (cases, defaults, config). In release it matches engine_dir.
-                let data_dir = if cfg!(debug_assertions) {
-                    app.path()
-                        .resource_dir()
-                        .ok()
-                        .map(|d| d.join("engine"))
-                        .filter(|d| d.exists())
-                        .unwrap_or_else(|| engine_dir.clone())
-                } else {
-                    engine_dir.clone()
-                };
-                (engine_dir, data_dir)
+            // Mobile: both are app_data_dir/engine. Engine files ship inside the APK
+            // and are extracted there on first launch and after updates.
+            // Desktop development: engine from the source tree, data under target/debug/engine.
+            // Desktop release: see data_dir::resolve.
+            let (engine_dir, data_dir, library) = match locate(app) {
+                Ok(found) => found,
+                Err(e) => {
+                    log::error!("{e}");
+                    report_startup_failure(app.handle(), &e.to_string());
+                    return Ok(());
+                }
             };
 
             // Load user config from the writable data directory
@@ -267,6 +226,7 @@ pub fn run() {
                 dedup_index,
                 storage_cache: config::StorageCache::new(),
             });
+            app.manage(library);
             // Store mutable config, locked only by settings commands
             app.manage(MutableConfig(Mutex::new(app_config)));
 
@@ -292,6 +252,11 @@ pub fn run() {
             commands::cases::delete_case,
             // save commands
             commands::saves::backup_saves,
+            commands::saves::backup_engine_config,
+            // library location commands
+            commands::library::get_library_status,
+            commands::library::dismiss_library_offer,
+            commands::library::import_library,
             commands::saves::load_saves_backup,
             commands::saves::read_saves_for_export,
             commands::saves::find_latest_save,
@@ -310,6 +275,7 @@ pub fn run() {
             commands::settings::open_data_dir,
             // dialog commands
             commands::dialogs::pick_folder,
+            commands::dialogs::pick_library_folder,
             commands::dialogs::pick_import_file,
             commands::dialogs::pick_export_file,
             commands::dialogs::pick_export_plugin_file,
@@ -344,4 +310,99 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+/// Resolve the engine and data folders, extracting the engine where the binary owns it.
+fn locate(app: &tauri::App) -> Result<(PathBuf, PathBuf, LibraryState), error::AppError> {
+    let path_error = |what: &str, e: tauri::Error| format!("Failed to resolve the {what}: {e}");
+
+    if cfg!(any(target_os = "android", target_os = "ios")) {
+        let dir = app
+            .path()
+            .app_data_dir()
+            .map_err(|e| path_error("app data folder", e))?
+            .join("engine");
+        fs::create_dir_all(&dir)?;
+        app_state::ensure_engine_files(&dir)?;
+        return Ok((dir.clone(), dir, LibraryState::default()));
+    }
+
+    // SAFETY: CARGO_MANIFEST_DIR is a compile-time path, so it always has a parent
+    let source_engine = PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("engine");
+    let resource_engine = app.path().resource_dir().map(|d| d.join("engine"));
+
+    if cfg!(debug_assertions) {
+        // Serve the source tree so edits show up without copying anything to target/.
+        let data_dir = resource_engine
+            .ok()
+            .filter(|d| d.exists())
+            .unwrap_or_else(|| source_engine.clone());
+        return Ok((source_engine, data_dir, LibraryState::default()));
+    }
+
+    let resource_engine = resource_engine.map_err(|e| path_error("resource folder", e))?;
+    let app_dir = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| path_error("local app data folder", e))?;
+    let environment = data_dir::Environment {
+        data_override: std::env::var("AAO_DATA_DIR").ok(),
+        appimage: std::env::var_os("APPIMAGE").map(PathBuf::from),
+        appdir: std::env::var_os("APPDIR").map(PathBuf::from),
+        exe: std::env::current_exe()?,
+        windows: cfg!(target_os = "windows"),
+        resource_engine: resource_engine.clone(),
+        profile_dir: app_dir.join("engine"),
+    };
+    let found = data_dir::resolve(&environment)?;
+    if found.extract_engine {
+        app_state::ensure_engine_files(&found.engine_dir).map_err(|e| {
+            format!("Failed to update the engine files in {}: {e}", found.engine_dir.display())
+        })?;
+    }
+
+    // Read before this launch writes its own line.
+    let mut other_dirs = app
+        .path()
+        .app_log_dir()
+        .map(|dir| data_dir::logged_data_dirs(&dir))
+        .unwrap_or_default();
+    // A read-only folder may still hold the library the profile copy should offer.
+    other_dirs.push(resource_engine);
+    other_dirs.extend(environment.appimage.as_deref().and_then(|file| {
+        Some(file.parent()?.join(data_dir::APPIMAGE_DATA_DIR))
+    }));
+
+    let record_file = app_dir.join("known_libraries.json");
+    let mut record = data_dir::LibraryRecord::load(&record_file);
+    record.note_start(&found.data_dir, &other_dirs);
+    if let Err(e) = record.save(&record_file) {
+        log::warn!("Could not record the data folder: {e}");
+    }
+
+    let library = LibraryState {
+        record_file: Some(record_file),
+        other_dirs,
+        profile_fallback: found.profile_fallback,
+        lock: Mutex::new(()),
+    };
+    Ok((found.engine_dir, found.data_dir, library))
+}
+
+/// A release build has no console, so say why it cannot start and then exit.
+fn report_startup_failure(app: &tauri::AppHandle, message: &str) {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+
+    if let Some(window) = app.get_webview_window("main") {
+        if let Err(e) = window.hide() {
+            log::warn!("Could not hide the window: {e}");
+        }
+    }
+    let handle = app.clone();
+    // Non-blocking: setup runs on the main thread, where blocking_show would freeze.
+    app.dialog()
+        .message(message)
+        .title("AAO Offline Player cannot start")
+        .kind(MessageDialogKind::Error)
+        .show(move |_| handle.exit(1));
 }

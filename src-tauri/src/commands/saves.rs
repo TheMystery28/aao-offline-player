@@ -31,13 +31,18 @@ pub fn backup_saves(
     paths: State<'_, AppPaths>,
     saves: serde_json::Value,
 ) -> Result<(), AppError> {
-    let data_dir = &paths.data_dir;
-    let path = data_dir.join("saves_backup.json");
-    let json = serde_json::to_string(&saves)
-        .map_err(|e| format!("Failed to serialize saves: {}", e))?;
-    fs::write(&path, json)
-        .map_err(|e| format!("Failed to write saves backup: {}", e))?;
+    write_mirror(&paths.data_dir, "saves_backup.json", &saves)?;
     Ok(())
+}
+
+/// Mirror the engine's settings into the data directory so the folder carries them.
+/// The engine reads the file back over the asset server when the WebView has none.
+#[tauri::command]
+pub fn backup_engine_config(
+    paths: State<'_, AppPaths>,
+    config: serde_json::Value,
+) -> Result<(), AppError> {
+    write_mirror(&paths.data_dir, crate::downloader::asset_paths::ENGINE_CONFIG_FILE, &config)
 }
 
 /// Read the game saves backup from the data directory.
@@ -121,5 +126,35 @@ pub fn find_latest_save(
             "saveString": save_string
         }))),
         _ => Ok(None),
+    }
+}
+
+/// Replace a file that mirrors WebView storage, through a temporary file so a crash
+/// mid-write cannot destroy the previous copy.
+fn write_mirror(data_dir: &std::path::Path, name: &str, value: &serde_json::Value) -> Result<(), AppError> {
+    let json = serde_json::to_string(value)
+        .map_err(|e| format!("Failed to serialize {name}: {e}"))?;
+    crate::utils::write_atomic(&data_dir.join(name), json.as_bytes())
+        .map_err(|e| format!("Failed to write {name}: {e}"))?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mirrored_files_are_replaced_whole() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("saves_backup.json");
+        fs::write(&path, "previous").unwrap();
+        // A folder where the temporary file goes makes the write fail part way.
+        fs::create_dir(dir.path().join("saves_backup.json.tmp")).unwrap();
+        assert!(write_mirror(dir.path(), "saves_backup.json", &serde_json::json!({"1": {}})).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "previous");
+
+        fs::remove_dir(dir.path().join("saves_backup.json.tmp")).unwrap();
+        write_mirror(dir.path(), "saves_backup.json", &serde_json::json!({"1": {}})).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "{\"1\":{}}");
     }
 }

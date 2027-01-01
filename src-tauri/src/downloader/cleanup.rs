@@ -5,11 +5,11 @@
 use std::fs;
 use std::path::Path;
 
-/// Remove every `*.part` file under `case/` and `defaults/`.
+/// Remove every `*.part` file under the user data folders.
 /// Returns how many files were removed.
 pub fn remove_part_files(data_dir: &Path) -> usize {
     let mut removed = 0;
-    for base in ["case", "defaults"] {
+    for base in crate::downloader::asset_paths::DATA_DIRS {
         let dir = data_dir.join(base);
         removed += walk_and_remove_parts(&dir);
     }
@@ -35,4 +35,17 @@ fn walk_and_remove_parts(dir: &Path) -> usize {
         }
     }
     removed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn removes_leftovers_under_plugins() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join("plugins/assets")).unwrap();
+        fs::write(dir.path().join("plugins/assets/a.png.part"), "half").unwrap();
+        assert_eq!(remove_part_files(dir.path()), 1);
+    }
 }

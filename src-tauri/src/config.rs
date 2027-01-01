@@ -118,11 +118,8 @@ pub fn load_config(data_dir: &Path) -> AppConfig {
 pub fn save_config(data_dir: &Path, config: &AppConfig) -> Result<(), crate::error::AppError> {
     let json = serde_json::to_string_pretty(config)
         .map_err(|e| format!("Failed to serialize config: {}", e))?;
-    let tmp_path = config_path(data_dir).with_extension("json.tmp");
-    std::fs::write(&tmp_path, json)
+    crate::utils::write_atomic(&config_path(data_dir), json.as_bytes())
         .map_err(|e| format!("Failed to write config: {}", e))?;
-    std::fs::rename(&tmp_path, config_path(data_dir))
-        .map_err(|e| format!("Failed to commit config: {}", e))?;
     Ok(())
 }
 
@@ -236,6 +233,13 @@ pub struct StorageCache {
 impl StorageCache {
     pub fn new() -> Self {
         Self { inner: Arc::new(std::sync::Mutex::new(None)) }
+    }
+
+    /// Forget the cached scan after the data folder changes underneath it.
+    pub fn invalidate(&self) {
+        if let Ok(mut guard) = self.inner.lock() {
+            *guard = None;
+        }
     }
 
     /// Return the cached value while it's younger than `ttl`; otherwise compute and cache it.

@@ -1,6 +1,20 @@
 /// Typed constructors for asset index paths.
 /// The one place these paths get built, so format!() path strings don't spread across the codebase.
 
+/// Engine settings mirrored out of the WebView; the engine reads it back over the asset server.
+pub const ENGINE_CONFIG_FILE: &str = "engine_config.json";
+
+/// Top-level folders that hold user data.
+pub const DATA_DIRS: [&str; 3] = ["case", "defaults", "plugins"];
+
+/// Whether an asset path is served from the data directory instead of the engine directory.
+pub fn is_data_path(relative: &str) -> bool {
+    relative == ENGINE_CONFIG_FILE
+        || relative
+            .split_once('/')
+            .is_some_and(|(top, _)| DATA_DIRS.contains(&top))
+}
+
 /// Path for a case-specific asset: `case/{id}/assets/{filename}`
 pub fn case_asset(case_id: u32, filename: &str) -> String {
     format!("case/{}/assets/{}", case_id, filename)

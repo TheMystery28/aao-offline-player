@@ -147,7 +147,7 @@ pub fn resolve_path(path: &Path, data_dir: &Path, engine_dir: &Path) -> PathBuf 
     for _ in 0..MAX_RESOLVE_DEPTH {
         match read_vfs_pointer(&current) {
             Some(target) => {
-                let resolved = if target.starts_with("case/") || target.starts_with("defaults/") {
+                let resolved = if crate::downloader::asset_paths::is_data_path(&target) {
                     data_dir.join(&target)
                 } else {
                     engine_dir.join(&target)
@@ -390,5 +390,18 @@ mod tests {
         // First read caches None; the second read must still return None
         assert_eq!(read_vfs_pointer(&path), None);
         assert_eq!(read_vfs_pointer(&path), None);
+    }
+
+    #[test]
+    fn test_vfs_alias_into_plugins_resolves_from_data_dir() {
+        let engine = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        fs::create_dir_all(data.path().join("plugins")).unwrap();
+        fs::write(data.path().join("plugins/real.js"), "// real").unwrap();
+        let alias = data.path().join("plugins/alias.js");
+        write_vfs_pointer(&alias, "plugins/real.js").unwrap();
+
+        let resolved = resolve_path(&alias, data.path(), engine.path());
+        assert_eq!(resolved, data.path().join("plugins/real.js"));
     }
 }

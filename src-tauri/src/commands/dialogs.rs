@@ -116,3 +116,30 @@ pub async fn pick_export_plugin_file(app: tauri::AppHandle, default_name: String
 pub async fn pick_export_save_file(app: tauri::AppHandle, default_name: String) -> Result<Option<String>, AppError> {
     pick_save_file(&app, "Export saves as .aaosave", "AAO Save", "aaosave", &default_name)
 }
+
+/// Pick a folder holding a library from another copy of the app.
+///
+/// Returns `None` if the user cancels. Not offered on Android.
+#[tauri::command]
+pub async fn pick_library_folder(_app: tauri::AppHandle) -> Result<Option<String>, AppError> {
+    #[cfg(not(target_os = "android"))]
+    {
+        use tauri_plugin_dialog::DialogExt;
+        let picked = _app
+            .dialog()
+            .file()
+            .set_title("Select the folder of another AAO Offline Player library")
+            .blocking_pick_folder();
+        match picked {
+            Some(folder) => {
+                let path = folder.into_path().map_err(|e| format!("Invalid path: {}", e))?;
+                Ok(Some(path.to_string_lossy().into_owned()))
+            }
+            None => Ok(None),
+        }
+    }
+    #[cfg(target_os = "android")]
+    {
+        Ok(None)
+    }
+}

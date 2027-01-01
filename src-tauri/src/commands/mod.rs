@@ -16,4 +16,5 @@ pub mod settings;
 pub mod dialogs;
 pub mod import;
 pub mod export;
+pub mod library;
 pub mod plugins;
