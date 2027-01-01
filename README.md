@@ -13,10 +13,22 @@ A desktop and mobile app (Tauri v2) for downloading, managing, and playing Ace A
 |----------|------|------------|
 | **Windows** | `AAO-Offline-Player-Windows-portable.zip` | Extract the ZIP anywhere and run `AAO Offline Player.exe`. No installation is needed. |
 | **Linux** | `AAO-Offline-Player_amd64.AppImage` | `chmod +x` the file and run it |
-| **Linux (Debian/Ubuntu)** | `AAO-Offline-Player_amd64.deb` | Install with `sudo dpkg -i AAO-Offline-Player_amd64.deb` |
 | **Android** | `AAO-Offline-Player-universal.apk` | Enable "Install from unknown sources" in your device settings, then open the APK |
 
 3. Once the app is open, paste an AAO case URL or case ID into the download bar and click **Download**
+
+### Where your library is kept
+
+| Platform | Folder |
+|----------|--------|
+| **Windows** | `engine\` next to `AAO Offline Player.exe` |
+| **Linux** | `aao-data/` next to the AppImage |
+
+Both builds are portable: move the folder and the library moves with it. To update, extract the new ZIP over the old folder, or replace the `.exe` or `.AppImage` file.
+
+If you start the app somewhere new while a library exists elsewhere on the same computer, it offers to copy or move it. **Settings → Import library from folder** does the same for a folder you pick, for example one brought from another computer. Files you already have are never replaced.
+
+If the app's folder is read-only, the library goes to your user profile and the app says so. Set `AAO_DATA_DIR` to an absolute path to choose another location.
 
 ### How it works
 

@@ -60,10 +60,10 @@ jobs:
           New-Item -ItemType Directory -Path portable -Force
           Copy-Item "src-tauri\target\release\aao-offline-player.exe" "portable\AAO Offline Player.exe"
           Copy-Item -Recurse "engine" "portable\engine"
-          Remove-Item -Recurse -Force "portable\engine\case" -ErrorAction SilentlyContinue
-          Remove-Item -Recurse -Force "portable\engine\defaults" -ErrorAction SilentlyContinue
-          Remove-Item -Force "portable\engine\collections.json" -ErrorAction SilentlyContinue
-          Remove-Item -Force "portable\engine\config.json" -ErrorAction SilentlyContinue
+          # Users extract a new ZIP over their old folder, so it must carry no user data.
+          $userData = "case", "defaults", "plugins", "config.json", "collections.json", "saves_backup.json", "library_cache.json", "engine_config.json", "dedup_index.redb", ".server_port", ".engine_version"
+          $found = $userData | Where-Object { Test-Path "portable\engine\$_" }
+          if ($found) { throw "User data in the portable ZIP: $found" }
           Compress-Archive -Path "portable\*" -DestinationPath "AAO-Offline-Player-Windows-portable.zip"
 
       - name: Upload artifacts
@@ -132,20 +132,17 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tauriScript: npx tauri
-          args: --bundles deb,appimage
+          args: --bundles appimage
 
       - name: Rename Linux artifacts
         run: |
-          mv src-tauri/target/release/bundle/deb/*.deb AAO-Offline-Player_amd64.deb
           mv src-tauri/target/release/bundle/appimage/*.AppImage AAO-Offline-Player_amd64.AppImage
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v7
         with:
           name: release-linux
-          path: |
-            AAO-Offline-Player_amd64.deb
-            AAO-Offline-Player_amd64.AppImage
+          path: AAO-Offline-Player_amd64.AppImage
           compression-level: 0 # These files are already compressed binaries.
 
   android:
@@ -316,6 +313,5 @@ jobs:
           generate_release_notes: true
           files: |
             artifacts/release-windows/**/*.zip
-            artifacts/release-linux/**/*.deb
             artifacts/release-linux/**/*.AppImage
             artifacts/release-android/**/*.apk
