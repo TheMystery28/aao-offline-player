@@ -62,6 +62,18 @@ function testPauseClock() {
 			await wait(80);
 			TestHarness.assertEqual(moving.playState, 'running', 'A freeze right after thawing does not lose the animation');
 
+			var realAgent = Object.getOwnPropertyDescriptor(navigator, 'userAgent');
+			Object.defineProperty(navigator, 'userAgent', { configurable: true, get: function() { return 'Mozilla/5.0 (Linux; Android 14; wv)'; } });
+			try {
+				EngineConfig.set('display.keepPlayingUnfocused', true);
+				TestHarness.assert(!PauseClock.canKeepPlaying() && !PauseClock.keepsPlaying(), 'Android has no keep playing option, whatever was saved');
+			} finally {
+				EngineConfig.set('display.keepPlayingUnfocused', false);
+				delete navigator.userAgent;
+				if (realAgent) Object.defineProperty(navigator, 'userAgent', realAgent);
+			}
+			TestHarness.assert(PauseClock.canKeepPlaying(), 'The desktop has the option');
+
 			var source = new EventTarget();
 			var doc = new EventTarget();
 			doc.hidden = false;

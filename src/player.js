@@ -1,6 +1,6 @@
 import { debugLog } from './debug.js';
 import { createRuntimeFailureStore } from './runtimeFailures.js';
-import { forwardAppFocus } from "./appFocus.js";
+import { setUpAppFocus } from "./appFocus.js";
 import { onDragGesture } from "./windowDrag.js";
 
 /**
@@ -234,8 +234,13 @@ export function initPlayer(ctx) {
   backBtn.addEventListener("click", showLauncher);
 
   if (window.__TAURI__ && window.__TAURI__.window) {
-    forwardAppFocus(window.__TAURI__.window.getCurrentWindow(), gameFrame, window,
-      document.getElementById("settings-keep-playing"));
+    setUpAppFocus({
+      userAgent: navigator.userAgent,
+      appWindow: window.__TAURI__.window.getCurrentWindow(),
+      gameFrame,
+      messageTarget: window,
+      keepPlayingBox: document.getElementById("settings-keep-playing"),
+    });
   }
 
   // The toolbar doubles as the window title bar:

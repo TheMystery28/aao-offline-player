@@ -147,6 +147,21 @@ function testSettingsPanel() {
 		TestHarness.assert(found['fullscreen'] === true, 'Fullscreen checkbox exists');
 	})();
 
+	// --- Android has no choice about pausing ---
+	(function() {
+		if (!container) return;
+		var find = function() { return container.querySelector('[data-locale-content="keep_playing_unfocused"]'); };
+		Object.defineProperty(navigator, 'userAgent', { configurable: true, get: function() { return 'Mozilla/5.0 (Linux; Android 14; wv)'; } });
+		try {
+			SettingsPanel._init();
+			TestHarness.assert(!find(), 'The Android panel has no keep playing checkbox');
+		} finally {
+			delete navigator.userAgent;
+			SettingsPanel._init();
+		}
+		TestHarness.assert(!!find(), 'The desktop panel has it');
+	})();
+
 	// --- Playing on without focus is also a launcher setting ---
 	(function() {
 		if (!container) return;

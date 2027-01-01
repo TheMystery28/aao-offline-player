@@ -638,13 +638,16 @@ var SettingsPanel = (function() {
 		addClass(displayContent, 'settings-section-content');
 
 		addCheckbox(displayContent, 'display.mute', 'mute');
-		const keepPlaying = addCheckbox(displayContent, 'display.keepPlayingUnfocused', 'keep_playing_unfocused');
-		// Also a launcher setting: tell the launcher so that it is remembered there.
-		registerEventHandler(keepPlaying, 'change', function() {
-			if (window.parent && window.parent !== window) {
-				window.parent.postMessage({ type: 'aao-keep-playing', value: keepPlaying.getValue() }, '*');
-			}
-		}, false);
+		if(!window.PauseClock || PauseClock.canKeepPlaying())
+		{
+			const keepPlaying = addCheckbox(displayContent, 'display.keepPlayingUnfocused', 'keep_playing_unfocused');
+			// Also a launcher setting: tell the launcher so that it is remembered there.
+			registerEventHandler(keepPlaying, 'change', function() {
+				if (window.parent && window.parent !== window) {
+					window.parent.postMessage({ type: 'aao-keep-playing', value: keepPlaying.getValue() }, '*');
+				}
+			}, false);
+		}
 		addCheckbox(displayContent, 'display.instantText', 'instant_text_typing');
 		addCheckbox(displayContent, 'display.nightMode', 'night_mode');
 		addCheckbox(displayContent, 'display.pixelated', 'pixelated');

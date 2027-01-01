@@ -123,8 +123,13 @@ var PauseClock = (function() {
 
 	// The player's choice to have the game carry on while the app is not in use.
 	// Read when needed: the settings are loaded after this script.
+	// Android has no such choice: the game always pauses when the app is hidden.
+	function canKeepPlaying() {
+		return !/Android/i.test(navigator.userAgent);
+	}
+
 	function keepsPlaying() {
-		return typeof EngineConfig !== 'undefined' && EngineConfig.get('display.keepPlayingUnfocused') === true;
+		return canKeepPlaying() && typeof EngineConfig !== 'undefined' && EngineConfig.get('display.keepPlayingUnfocused') === true;
 	}
 
 	function showCover(doc, visible) {
@@ -168,6 +173,7 @@ var PauseClock = (function() {
 		thaw: thaw,
 		followApp: followApp,
 		keepsPlaying: keepsPlaying,
+		canKeepPlaying: canKeepPlaying,
 		isFrozen: function() { return frozen; }
 	};
 })();

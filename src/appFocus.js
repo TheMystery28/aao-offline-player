@@ -26,3 +26,14 @@ export function forwardAppFocus(appWindow, gameFrame, messageTarget, keepPlaying
     send(await appWindow.isFocused());
   });
 }
+
+// Android's window never reports being focused (tao answers false), which left
+// the game paused for good. There the page's visibility alone pauses the game,
+// so the focus is not forwarded and its setting is not offered.
+export function setUpAppFocus({ userAgent, appWindow, gameFrame, messageTarget, keepPlayingBox }) {
+  if (/Android/i.test(userAgent)) {
+    keepPlayingBox?.closest(".settings-group")?.classList.add("hidden");
+    return;
+  }
+  forwardAppFocus(appWindow, gameFrame, messageTarget, keepPlayingBox);
+}

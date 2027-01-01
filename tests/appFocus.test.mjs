@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { forwardAppFocus } from "../src/appFocus.js";
+import { forwardAppFocus, setUpAppFocus } from "../src/appFocus.js";
 
 function setup(focused, keepPlaying = false) {
   const sent = [];
@@ -66,4 +66,33 @@ test("another window cannot change the setting", async () => {
   await receive({ type: "aao-keep-playing", value: true }, {});
   assert.equal(checkbox.checked, false);
   assert.equal(saved(), 0);
+});
+
+const parts = () => {
+  let listened = 0;
+  const hidden = [];
+  const group = { classList: { add: (name) => hidden.push(name) } };
+  return {
+    appWindow: { onFocusChanged: () => { listened++; }, isFocused: async () => false },
+    gameFrame: { contentWindow: { postMessage() {} } },
+    messageTarget: new EventTarget(),
+    keepPlayingBox: { checked: false, closest: () => group },
+    listened: () => listened,
+    hidden,
+  };
+};
+
+// Android reports every window as unfocused, which left the game paused for good.
+test("on Android the window's focus is not used and the setting is hidden", () => {
+  const p = parts();
+  setUpAppFocus({ ...p, userAgent: "Mozilla/5.0 (Linux; Android 14; wv)" });
+  assert.equal(p.listened(), 0);
+  assert.deepEqual(p.hidden, ["hidden"]);
+});
+
+test("on desktop focus is forwarded and the setting stays", () => {
+  const p = parts();
+  setUpAppFocus({ ...p, userAgent: "Mozilla/5.0 (X11; Linux x86_64)" });
+  assert.equal(p.listened(), 1);
+  assert.deepEqual(p.hidden, []);
 });
