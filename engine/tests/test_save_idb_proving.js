@@ -88,3 +88,120 @@ function testSaveIdbBridgeUsesIdb() {
 		'localstorage_bridge.html does not use localStorage.getItem'
 	);
 }
+
+// Collect what the engine posts to the launcher while fn runs.
+function captureLauncherMessages(fn) {
+	var messages = [];
+	var realParent = window.parent;
+	window.parent = { postMessage: function(data) { messages.push(data); } };
+	return fn(messages).then(
+		function() { window.parent = realParent; return messages; },
+		function(e) { window.parent = realParent; throw e; }
+	);
+}
+
+function readGameSavesDB() {
+	return new Promise(function(resolve) {
+		GameSavesDB.get(function(raw) { resolve(raw ? JSON.parse(raw) : {}); });
+	});
+}
+
+function writeGameSavesDB(value) {
+	return new Promise(function(resolve) { GameSavesDB.set(JSON.stringify(value), resolve); });
+}
+
+function testQuickSaveReachesTheSaveStore() {
+	TestHarness.suite('Save IDB: Quick Save');
+	var realGetSaveString = window.getSaveString;
+	var realTrial = window.trial_information;
+	var realStatus = window.player_status;
+	var previous;
+	window.getSaveString = function() { return '{"quick":true}'; };
+	window.trial_information = { id: 424242 };
+	window.player_status = { current_frame_index: 1 };
+	window.localStorage.removeItem('game_saves');
+
+	return readGameSavesDB().then(function(all) {
+		previous = all;
+		return captureLauncherMessages(function() {
+			document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyS', key: 's', ctrlKey: true, bubbles: true }));
+			return new Promise(function(resolve) { setTimeout(resolve, 300); });
+		});
+	}).then(function(messages) {
+		return readGameSavesDB().then(function(all) {
+			var saved = all[424242] ? Object.keys(all[424242]).map(function(k) { return all[424242][k]; }) : [];
+			TestHarness.assert(saved.indexOf('{"quick":true}') !== -1, 'Ctrl+S stores the save where the save list reads it');
+			TestHarness.assert(
+				messages.some(function(m) { return m.type === 'save_data_changed' && m.data.indexOf('424242') !== -1; }),
+				'Ctrl+S tells the launcher to back the save up'
+			);
+		});
+	}).then(function() {
+		window.getSaveString = realGetSaveString;
+		window.trial_information = realTrial;
+		window.player_status = realStatus;
+		return writeGameSavesDB(previous);
+	});
+}
+
+function testStrandedQuickSavesAreRecovered() {
+	TestHarness.suite('Save IDB: Recover localStorage Saves');
+	var previous;
+	return readGameSavesDB().then(function(all) {
+		previous = all;
+		return writeGameSavesDB({ '7': { '100': 'in-store' } });
+	}).then(function() {
+		window.localStorage.setItem('game_saves', JSON.stringify({ '7': { '100': 'stale', '200': 'stranded' } }));
+		return readGameSavesDB();
+	}).then(function(all) {
+		TestHarness.assertEqual(all['7']['200'], 'stranded', 'a save left in localStorage appears');
+		TestHarness.assertEqual(all['7']['100'], 'in-store', 'the stored save is not replaced');
+		TestHarness.assertEqual(window.localStorage.getItem('game_saves'), null, 'localStorage is emptied once merged');
+		return writeGameSavesDB(previous);
+	});
+}
+
+function testEngineSettingsAreMirrored() {
+	TestHarness.suite('EngineConfig: Data Folder Mirror');
+	var stored = window.localStorage.getItem('aao_engine_config');
+	var RealXHR = window.XMLHttpRequest;
+
+	return captureLauncherMessages(function() {
+		EngineConfig.set('display.fullscreen', true);
+		return Promise.resolve();
+	}).then(function(messages) {
+		TestHarness.assert(
+			messages.some(function(m) {
+				return m.type === 'engine_config_changed' && JSON.parse(m.data).display.fullscreen === true;
+			}),
+			'a changed setting is reported to the launcher'
+		);
+
+		// A WebView with no settings of its own reads the folder's copy.
+		window.localStorage.removeItem('aao_engine_config');
+		window.XMLHttpRequest = function() {
+			var real = new RealXHR();
+			var mirrored = false;
+			var fake = {
+				open: function(method, url, async) {
+					mirrored = url === 'engine_config.json';
+					if (!mirrored) real.open(method, url, async);
+				},
+				send: function() {
+					if (mirrored) { fake.status = 200; fake.responseText = '{"display":{"fullscreen":true}}'; return; }
+					real.send();
+					fake.status = real.status;
+					fake.responseText = real.responseText;
+				}
+			};
+			return fake;
+		};
+		EngineConfig._init();
+		window.XMLHttpRequest = RealXHR;
+		TestHarness.assertEqual(EngineConfig.get('display.fullscreen'), true, 'settings are restored from the data folder');
+
+		if (stored === null) window.localStorage.removeItem('aao_engine_config');
+		else window.localStorage.setItem('aao_engine_config', stored);
+		EngineConfig._init();
+	});
+}

@@ -79,20 +79,23 @@ var InputManager = (function() {
 		if (player_status.current_frame_index === 0) return;
 		if (player_status.proceed_timer && !player_status.proceed_timer_met) return;
 		if (player_status.proceed_typing && !player_status.proceed_typing_met) return;
-		var gs = JSON.parse(window.localStorage.getItem('game_saves')) || {};
-		if (!gs[trial_information.id]) gs[trial_information.id] = {};
-		var saveStr = getSaveString();
-		gs[trial_information.id][(new Date()).getTime()] = saveStr;
-		window.localStorage.setItem('game_saves', JSON.stringify(gs));
-		EngineEvents.emit('save:created', { saveData: JSON.parse(saveStr) });
-		if (typeof refreshSavesList === 'function') refreshSavesList();
+		GameSavesDB.get(function(raw) {
+			addGameSave(raw ? (JSON.parse(raw) || {}) : {}, function() {
+				if (typeof refreshSavesList === 'function') refreshSavesList();
+			});
+		});
 	}
 
 	function handleLoadLatest() {
 		if (typeof loadSaveString === 'undefined' || typeof player_status === 'undefined') return;
 		if (player_status.proceed_timer && !player_status.proceed_timer_met) return;
 		if (player_status.proceed_typing && !player_status.proceed_typing_met) return;
-		var gs = JSON.parse(window.localStorage.getItem('game_saves'));
+		GameSavesDB.get(function(raw) {
+			loadLatestSave(raw ? JSON.parse(raw) : null);
+		});
+	}
+
+	function loadLatestSave(gs) {
 		if (!gs) return;
 		var latestDate = 0, latestPartId = null, latestStr = null;
 		var parts = [trial_information.id];

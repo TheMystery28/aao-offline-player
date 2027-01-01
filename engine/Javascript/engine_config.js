@@ -21,6 +21,8 @@ Modules.load(new Object({
 var EngineConfig = (function() {
 	const STORAGE_KEY = 'aao_engine_config';
 	const CONFIG_PATH = 'config/default_config.json';
+	// Copy of the stored settings kept in the data folder by the launcher.
+	const MIRROR_PATH = 'engine_config.json';
 
 	let defaults = {};
 	let config = {};
@@ -133,31 +135,47 @@ var EngineConfig = (function() {
 		}
 	}
 
+	// Settings from the data folder, for a WebView that has none of its own
+	function readMirror() {
+		try {
+			const xhr = new XMLHttpRequest();
+			xhr.open('GET', MIRROR_PATH, false);
+			xhr.send();
+			return xhr.status === 200 ? xhr.responseText : null;
+		} catch (e) {
+			return null;
+		}
+	}
+
 	// Load the localStorage overlay
 	function loadFromStorage() {
 		try {
-			const stored = window.localStorage.getItem(STORAGE_KEY);
+			const stored = window.localStorage.getItem(STORAGE_KEY) || readMirror();
 			if (stored) {
 				const parsed = JSON.parse(stored);
 				migrateStorage(parsed);
 				deepMerge(config, parsed);
 			}
 		} catch (e) {
-			console.warn('[EngineConfig] Failed to load from localStorage:', e.message);
+			console.warn('[EngineConfig] Failed to load stored settings:', e.message);
 		}
 	}
 
-	// Store only non-default values in localStorage
+	// Store only non-default values in localStorage, and report them to the launcher
 	function saveToStorage() {
 		try {
 			const diff = getDiff(defaults, config);
+			const json = JSON.stringify(diff || {});
 			if (diff && Object.keys(diff).length > 0) {
-				window.localStorage.setItem(STORAGE_KEY, JSON.stringify(diff));
+				window.localStorage.setItem(STORAGE_KEY, json);
 			} else {
 				window.localStorage.removeItem(STORAGE_KEY);
 			}
+			if (window.parent && window.parent !== window) {
+				window.parent.postMessage({ type: 'engine_config_changed', data: json }, '*');
+			}
 		} catch (e) {
-			console.warn('[EngineConfig] Failed to save to localStorage:', e.message);
+			console.warn('[EngineConfig] Failed to save settings:', e.message);
 		}
 	}
 

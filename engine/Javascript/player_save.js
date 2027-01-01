@@ -40,21 +40,41 @@ var GameSavesDB = (function() {
 		req.onerror   = function(e) { callback(e.target.error, null); };
 	}
 
-	// Read the game_saves JSON string, falling back to localStorage once for migration.
+	// Move saves left in localStorage (older versions, and quick save until now) into the
+	// store, without replacing any, then hand back the merged JSON string.
+	function absorbLocalStorage(stored, callback) {
+		var legacy = null;
+		try { legacy = window.localStorage ? window.localStorage.getItem('game_saves') : null; } catch (ex) {}
+		if (!legacy) { callback(stored); return; }
+		var merged;
+		try {
+			var all = stored ? JSON.parse(stored) : {};
+			var old = JSON.parse(legacy);
+			Object.keys(old).forEach(function(trialId) {
+				if (!all[trialId]) all[trialId] = {};
+				Object.keys(old[trialId]).forEach(function(date) {
+					if (!(date in all[trialId])) all[trialId][date] = old[trialId][date];
+				});
+			});
+			merged = JSON.stringify(all);
+		} catch (ex) {
+			console.warn('[SAVE] Could not read saves in localStorage:', ex.message);
+			callback(stored);
+			return;
+		}
+		set(merged, function(success) {
+			if (success) window.localStorage.removeItem('game_saves');
+			callback(merged);
+		});
+	}
+
+	// Read the game_saves JSON string.
 	function get(callback) {
 		openDB(function(err, db) {
 			if (err) { callback(null); return; }
 			var tx  = db.transaction(STORE_NAME, 'readonly');
 			var req = tx.objectStore(STORE_NAME).get(KEY);
-			req.onsuccess = function(e) {
-				var data = e.target.result || null;
-				if (data !== null) { callback(data); return; }
-				// Migrate once from localStorage, where older versions stored saves
-				var legacy = null;
-				try { legacy = window.localStorage ? window.localStorage.getItem('game_saves') : null; } catch (ex) {}
-				if (legacy) { set(legacy, function() {}); }
-				callback(legacy);
-			};
+			req.onsuccess = function(e) { absorbLocalStorage(e.target.result || null, callback); };
 			req.onerror = function() { callback(null); };
 		});
 	}
@@ -72,6 +92,32 @@ var GameSavesDB = (function() {
 
 	return { get: get, set: set };
 })();
+
+// Tell the launcher the saves changed so it mirrors them to the data folder.
+function reportGameSaves(savesJson)
+{
+	if (window.parent && window.parent !== window) {
+		window.parent.postMessage({ type: 'save_data_changed', data: savesJson }, '*');
+	}
+}
+
+// Add a save of the current state to a parsed game_saves object and store it.
+function addGameSave(gameSaves, done)
+{
+	if (!gameSaves[trial_information.id]) {
+		gameSaves[trial_information.id] = {};
+	}
+	var saveStr = getSaveString();
+	gameSaves[trial_information.id][(new Date()).getTime()] = saveStr;
+	var savesJson = JSON.stringify(gameSaves);
+	GameSavesDB.set(savesJson, function(success) {
+		if (success) {
+			EngineEvents.emit('save:created', { saveData: JSON.parse(saveStr) });
+			reportGameSaves(savesJson);
+		}
+		if (done) done(success);
+	});
+}
 
 function getSaveData()
 {
@@ -277,21 +323,7 @@ function refreshSavesList()
 						alert(l('save_explain'));
 						gs = {};
 					}
-					if(!gs[trial_information.id])
-					{
-						gs[trial_information.id] = {};
-					}
-					var saveStr = getSaveString();
-					gs[trial_information.id][(new Date()).getTime()] = saveStr;
-					var finalSaveData = JSON.stringify(gs);
-					GameSavesDB.set(finalSaveData, function() {
-						EngineEvents.emit('save:created', { saveData: JSON.parse(saveStr) });
-						// Back up to the launcher immediately, bypassing the localStorage flush race on Android
-						if (window.parent && window.parent !== window) {
-							window.parent.postMessage({ type: 'save_data_changed', data: finalSaveData }, '*');
-						}
-						refreshSavesList();
-					});
+					addGameSave(gs, function() { refreshSavesList(); });
 				});
 			}
 		}, false);
