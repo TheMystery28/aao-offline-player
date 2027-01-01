@@ -1,5 +1,7 @@
 import { debugLog } from './debug.js';
 import { createRuntimeFailureStore } from './runtimeFailures.js';
+import { forwardAppFocus } from "./appFocus.js";
+import { onDragGesture } from "./windowDrag.js";
 
 /**
  * Player module: owns the game iframe, toolbar, and save backup and restore.
@@ -231,12 +233,15 @@ export function initPlayer(ctx) {
 
   backBtn.addEventListener("click", showLauncher);
 
+  if (window.__TAURI__ && window.__TAURI__.window) {
+    forwardAppFocus(window.__TAURI__.window.getCurrentWindow(), gameFrame, window);
+  }
+
   // The toolbar doubles as the window title bar:
   // - In fullscreen, dragging leaves fullscreen and then starts a window drag
   // - Outside fullscreen, dragging moves the window
   const toolbarEl = document.getElementById("player-toolbar");
-  toolbarEl.addEventListener("mousedown", async function(e) {
-    if (e.target === backBtn || e.buttons !== 1) return;
+  onDragGesture(toolbarEl, async function() {
     try {
       if (!window.__TAURI__ || !window.__TAURI__.window) return;
       const win = window.__TAURI__.window.getCurrentWindow();
@@ -248,12 +253,10 @@ export function initPlayer(ctx) {
         if (frame && frame.contentWindow) {
           frame.contentWindow.postMessage({ type: 'aao-set-config', path: 'display.fullscreen', value: false }, '*');
         }
-        win.startDragging();
-      } else {
-        win.startDragging();
       }
+      win.startDragging();
     } catch (err) {}
-  });
+  }, backBtn);
 
   // Handle messages posted by the engine iframe.
   window.addEventListener("message", async function(e) {

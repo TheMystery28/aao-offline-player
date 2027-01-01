@@ -254,3 +254,154 @@ function testSoundBlurStableWhileSuspended() {
 		})();
 	});
 }
+
+function testSoundAppFocusFromLauncher() {
+	TestHarness.suite('Sound Launcher App Focus');
+	return new Promise(function(resolve) {
+		var musicId = 920000 + Math.floor(Math.random() * 99999);
+		var musicKey = 'music_' + musicId;
+		var music = SoundHowler.registerSound(musicKey, {
+			url: makeBackgroundWavDataUrl(8000, 3),
+			preload: false,
+			loop: { start: 1000 },
+			volume: 30
+		});
+		music.mute(true);
+		var realParent = window.parent;
+		var sent = [];
+		var hiddenValue = false;
+		var descriptor = Object.getOwnPropertyDescriptor(document, 'hidden');
+
+		function appFocus(focused) {
+			window.dispatchEvent(new MessageEvent('message', { data: { type: 'aao-app-focus', focused: focused } }));
+		}
+
+		function playing() {
+			return waitForBackgroundAudio(function() { return music.playing() && !music._playLock; }, 5000);
+		}
+
+		function cleanup() {
+			window.parent = realParent;
+			try { delete document.hidden; } catch (e) {}
+			if (descriptor) {
+				try { Object.defineProperty(document, 'hidden', descriptor); } catch (e) {}
+			}
+			try { stopMusic(); } catch (e) {}
+			try { SoundHowler.unloadSound(musicKey); } catch (e) {}
+			_appAudioSuspended = false;
+			_resumeMusicAfterSuspend = false;
+		}
+
+		(async function() {
+			try {
+				window.parent = { postMessage: function(data) { sent.push(data); } };
+				Object.defineProperty(document, 'hidden', {
+					configurable: true,
+					get: function() { return hiddenValue; }
+				});
+				current_music_id = musicId;
+				SoundHowler.playSound(musicKey);
+				TestHarness.assert(await playing(), 'Music is playing inside the launcher');
+
+				window.dispatchEvent(new Event('blur'));
+				TestHarness.assert(music.playing(), 'Focus leaving the game frame for the launcher keeps music playing');
+
+				appFocus(false);
+				TestHarness.assert(!music.playing(), 'The app losing focus pauses music');
+
+				appFocus(true);
+				TestHarness.assert(await playing(), 'The app regaining focus resumes music without a click in the game');
+
+				hiddenValue = true;
+				document.dispatchEvent(new Event('visibilitychange'));
+				TestHarness.assert(!music.playing(), 'Hiding the app still pauses music');
+				hiddenValue = false;
+				document.dispatchEvent(new Event('visibilitychange'));
+				TestHarness.assert(await playing(), 'Showing the app again resumes music');
+
+				var nextId = musicId + 1;
+				var nextKey = 'music_' + nextId;
+				var next = SoundHowler.registerSound(nextKey, {
+					url: makeBackgroundWavDataUrl(8000, 3),
+					preload: false,
+					loop: { start: 1000 },
+					volume: 30
+				});
+				next.mute(true);
+				var oldTrialData = trial_data;
+				trial_data = { music: [null,
+					{ id: nextId, volume: 100, loop_start: 1000, name: 'Next Track' },
+					{ id: nextId + 1, volume: 100, loop_start: 1000, name: 'Crossfade Track' }
+				] };
+				appFocus(false);
+				playMusic(nextId);
+				await new Promise(function(done) { setTimeout(done, 400); });
+				var heldAt = next.seek();
+				await new Promise(function(done) { setTimeout(done, 400); });
+				TestHarness.assert(!next.playing() || Howler.ctx.state !== 'running', 'A track change while unfocused stays silent');
+				TestHarness.assert(Math.abs(next.seek() - heldAt) < 0.05, 'A track changed while unfocused does not advance');
+				appFocus(true);
+				TestHarness.assert(await waitForBackgroundAudio(function() { return next.playing() && !next._playLock && next.seek() > 0.2; }, 5000), 'The new track plays once the app regains focus');
+				var fadeId = nextId + 1;
+				var fadeKey = 'music_' + fadeId;
+				var fade = SoundHowler.registerSound(fadeKey, {
+					url: makeBackgroundWavDataUrl(8000, 3),
+					preload: false,
+					loop: { start: 1000 },
+					volume: 30
+				});
+				fade.mute(true);
+				appFocus(false);
+				crossfadeMusic(fadeId, false, 100, 100);
+				await new Promise(function(done) { setTimeout(done, 400); });
+				TestHarness.assert(!fade.playing() && !next.playing(), 'A crossfade while unfocused stays silent');
+				appFocus(true);
+				TestHarness.assert(await waitForBackgroundAudio(function() { return fade.playing() && !fade._playLock; }, 5000), 'The crossfaded track plays once the app regains focus');
+				TestHarness.assert(!next.playing(), 'The track that was faded away does not come back');
+
+				var realPlay = SoundHowler.playSound;
+				var effects = 0;
+				var textDisplay = new TextDisplay(null, null);
+				var blips = 0;
+				textDisplay.current_voice_id = 1;
+				textDisplay.voices[1] = { play: function() { blips++; } };
+				var typeSome = function() {
+					textDisplay.timeSinceBlip = 10000;
+					return new Promise(function(done) {
+						textDisplay.typeText(document.createElement('p'), 'abc', 10, done);
+						setTimeout(done, 1500);
+					});
+				};
+				SoundHowler.playSound = function() { effects++; };
+				try {
+					appFocus(false);
+					playSound(1);
+					await typeSome();
+					TestHarness.assertEqual(effects, 0, 'Sound effects are silent while unfocused');
+					TestHarness.assertEqual(blips, 0, 'Text blips are silent while unfocused');
+					_appAudioSuspended = false;
+					playSound(1);
+					await typeSome();
+					TestHarness.assertEqual(effects, 1, 'Sound effects play when focused');
+					TestHarness.assert(blips > 0, 'Text blips play when focused');
+				} finally {
+					SoundHowler.playSound = realPlay;
+				}
+
+				stopMusic();
+				SoundHowler.unloadSound(fadeKey);
+				SoundHowler.unloadSound(nextKey);
+				trial_data = oldTrialData;
+
+				sent.length = 0;
+				_requestAppFocus();
+				TestHarness.assertEqual(sent.length && sent[0].type, 'aao-app-focus-query', 'The game asks the launcher whether the app has focus');
+			} catch (e) {
+				TestHarness.assert(false, 'Launcher app focus test threw: ' + e);
+			} finally {
+				cleanup();
+				resolve();
+			}
+		})();
+	});
+}

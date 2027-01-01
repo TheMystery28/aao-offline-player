@@ -198,6 +198,7 @@
 		['Sound Liveness Recovery', typeof testSoundLivenessRecovery === 'function' ? testSoundLivenessRecovery : null],
 		['Sound Background Pause', typeof testSoundBackgroundPauses === 'function' ? testSoundBackgroundPauses : null],
 		['Sound Background Blur Stability', typeof testSoundBlurStableWhileSuspended === 'function' ? testSoundBlurStableWhileSuspended : null],
+		['Sound Launcher App Focus', typeof testSoundAppFocusFromLauncher === 'function' ? testSoundAppFocusFromLauncher : null],
 			['Display', typeof testDisplay === 'function' ? testDisplay : null],
 			['Expression Engine', typeof testExpressionEngine === 'function' ? testExpressionEngine : null],
 			['Language', typeof testLanguage === 'function' ? testLanguage : null],

@@ -17,28 +17,26 @@ Modules.load(new Object({
 			if (document.hidden) {
 				_suspendAudioForApp();
 			} else {
-				_resumeAudioForApp();
+				_returnAudioToForeground();
+			}
+		});
+		// Inside the launcher, this frame losing focus only means that focus
+		// moved around the window: the launcher reports the app's own focus.
+		window.addEventListener('message', function(event) {
+			if (!event.data || event.data.type !== 'aao-app-focus') return;
+			if (event.data.focused) {
+				_returnAudioToForeground();
+			} else {
+				_suspendAudioForApp();
 			}
 		});
 		window.addEventListener('blur', function() {
-			_suspendAudioForApp();
+			if (!_isInsideLauncher()) _suspendAudioForApp();
 		});
 		window.addEventListener('focus', function() {
-			if (document.hidden) return;
-			if (_resumeAudioForApp()) return;
-			if (_appAudioSuspended) return;
-			// Recover music that died while the app was in the foreground.
-			if(current_music_id && current_music_id != MUSIC_STOP)
-			{
-				var howl = SoundHowler.getSoundById('music_' + current_music_id);
-				if(howl && !howl.playing() && !howl._playLock)
-				{
-					console.warn('[SOUND] Recovery triggered by window focus');
-					_recoverMusic();
-					if(!_musicPositionRAF) _trackMusicPosition();
-				}
-			}
+			if (!_isInsideLauncher()) _returnAudioToForeground();
 		});
+		_requestAppFocus();
 
 		if(trial_data)
 		{
@@ -299,6 +297,34 @@ function _pauseHowlForApp(howl)
 	howl.pause();
 }
 
+function _isInsideLauncher()
+{
+	return !!window.parent && window.parent !== window;
+}
+
+function _requestAppFocus()
+{
+	if(_isInsideLauncher()) window.parent.postMessage({ type: 'aao-app-focus-query' }, '*');
+}
+
+function _returnAudioToForeground()
+{
+	if(document.hidden) return;
+	if(_resumeAudioForApp()) return;
+	if(_appAudioSuspended) return;
+	// Recover music that died while the app was in the foreground.
+	if(current_music_id && current_music_id != MUSIC_STOP)
+	{
+		var howl = SoundHowler.getSoundById('music_' + current_music_id);
+		if(howl && !howl.playing() && !howl._playLock)
+		{
+			console.warn('[SOUND] Recovery triggered by app focus');
+			_recoverMusic();
+			if(!_musicPositionRAF) _trackMusicPosition();
+		}
+	}
+}
+
 function _suspendAudioForApp()
 {
 	if(_appAudioSuspended) return;
@@ -426,7 +452,7 @@ function _recoverMusic()
 // Exported functions
 function playSound(sound_id)
 {
-	SoundHowler.playSound('sound_' + sound_id);
+	if(!_appAudioSuspended) SoundHowler.playSound('sound_' + sound_id);
 	EngineEvents.emit('sound:play', { soundId: sound_id });
 }
 
@@ -459,7 +485,9 @@ function playMusic(music_id)
 		{
 			activeHowl.seek(recoveryPosition);
 		}
-		SoundHowler.playSound(howler_id);
+		// A track chosen while the app is not focused starts when it is again.
+		if(_appAudioSuspended) _resumeMusicAfterSuspend = true;
+		else SoundHowler.playSound(howler_id);
 
 		current_music_id = music_id;
 		_musicPositionCache = recoveryPosition;
@@ -476,6 +504,13 @@ function crossfadeMusic(to_music_id, same_position, to_volume, duration)
 	{
 		// Only the volume needs adjusting.
 		fadeMusic(to_volume, duration);
+	}
+
+	else if(_appAudioSuspended)
+	{
+		// Nothing to fade while silent: switch tracks and wait for focus.
+		playMusic(to_music_id);
+		SoundHowler.setSoundVolume('music_' + to_music_id, getRowById('music', to_music_id).volume * (to_volume / 100));
 	}
 
 	else if(current_music_id == MUSIC_STOP)

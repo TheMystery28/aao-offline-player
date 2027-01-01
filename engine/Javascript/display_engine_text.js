@@ -470,7 +470,7 @@ function TextDisplay(character_display, screen_display)
 						// Play a text blip once enough time has passed AND the character is alphanumeric
 						var blip_delay_ms = getVoiceDelay(self.current_voice_id);
 
-						if(self.timeSinceBlip >= blip_delay_ms && BLIP_CHAR_PATTERN.test(next_char))
+						if(self.timeSinceBlip >= blip_delay_ms && BLIP_CHAR_PATTERN.test(next_char) && !_appAudioSuspended)
 						{
 							self.voices[self.current_voice_id].play();
 							self.timeSinceBlip = 0;
